@@ -1,0 +1,99 @@
+/* Peek (DESIGN.md §7.9, §8.5): scrim, and a card with a 40 px header; main places the page below it. Tokens only. */
+
+.scrim {
+  position: absolute;
+  inset: 0;
+  background: var(--color-scrim);
+}
+
+/* The card and the band around it where its edges and corners take the pointer (Peek.tsx sets its box and cursor). */
+.frame {
+  position: absolute;
+  touch-action: none;
+}
+
+.card {
+  position: absolute;
+  box-sizing: border-box;
+  overflow: hidden;
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-modal);
+}
+
+/* Moving, it lifts a little: a stronger shadow, as a dragged row gets. */
+.card[data-lifted] {
+  box-shadow: var(--shadow-modal), var(--shadow-lift);
+}
+
+.header {
+  box-sizing: border-box;
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  block-size: var(--size-header);
+  padding-inline: var(--space-3) var(--space-2);
+  border-block-end: var(--size-hairline) solid var(--color-divider);
+  color: var(--color-fg-muted);
+  font: var(--text-label);
+}
+
+.siteIcon {
+  flex: none;
+  color: var(--color-fg-subtle);
+}
+
+/* The site's name and title click as they did; only the header's empty part moves the card. */
+.siteIcon,
+.host,
+.title,
+.action {
+  cursor: default;
+}
+
+.host {
+  flex: none;
+  color: var(--color-fg);
+  font-weight: 600;
+}
+
+.title {
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The header's empty part, where the card is dragged from: a long title never squeezes it out. */
+.flex {
+  flex: 1;
+  align-self: stretch;
+  min-inline-size: var(--space-12);
+}
+
+.action {
+  display: inline-flex;
+  flex: none;
+  gap: var(--space-1);
+  align-items: center;
+  block-size: var(--size-icon-button);
+  padding-inline: var(--space-2);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-fg-muted);
+  transition: background var(--duration-fade-fast) var(--ease-standard);
+}
+
+.action:hover {
+  background: var(--color-item-hover);
+  color: var(--color-fg);
+}
+
+.keycap {
+  padding-inline: var(--space-1);
+  border-radius: var(--radius-xs);
+  background: var(--color-item-hover);
+  color: var(--color-fg-subtle);
+  font: var(--text-micro);
+}

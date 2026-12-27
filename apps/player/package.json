@@ -1,0 +1,28 @@
+{
+  "name": "@chord/player",
+  "private": true,
+  "version": "0.3.1",
+  "description": "Chord Player: Netflix, Spotify and the other Widevine services, for Chord",
+  "homepage": "https://github.com/FaidersAltamar/mandy-browser",
+  "author": {
+    "name": "Faider Altamar",
+    "url": "https://www.instagram.com/faidersaltamar"
+  },
+  "license": "MIT",
+  "type": "module",
+  "main": "./out/main/index.js",
+  "productName": "Chord Player",
+  "scripts": {
+    "build": "electron-vite build",
+    "package": "node scripts/package.mjs",
+    "smoke": "node scripts/smoke.mjs",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "devDependencies": {
+    "@chord/player-protocol": "workspace:*",
+    "@chord/tokens": "workspace:*",
+    "electron-builder": "26.18.0",
+    "electron-vite": "6.0.0",
+    "vite": "8.4.3"
+  }
+}

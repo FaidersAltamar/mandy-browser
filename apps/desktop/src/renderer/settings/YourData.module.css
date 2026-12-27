@@ -1,0 +1,131 @@
+/* Settings → Your data. Tokens only; the bar and the problem card are shared/ImportPanel.module.css. */
+
+/* The Export card: rows of the group, divided as its rows are. */
+.card {
+  display: flex;
+  flex-direction: column;
+}
+
+.card > * + * {
+  box-shadow: 0 calc(var(--size-hairline) * -1) 0 var(--color-divider);
+}
+
+/* The passphrase's two fields and Suggest one, label on the left as Settings' rows are. */
+.fields {
+  display: grid;
+  grid-template-columns: calc(var(--size-slider-width) * 0.6) 1fr;
+  gap: var(--space-2) var(--space-3);
+  align-items: center;
+  padding: var(--space-3) var(--space-4);
+}
+
+.field {
+  display: contents;
+}
+
+.input {
+  inline-size: auto;
+  min-inline-size: 0;
+}
+
+.input[aria-invalid] {
+  box-shadow: 0 0 0 var(--size-hairline) var(--color-danger);
+}
+
+/* What's wrong sits under its field, in the field's column. */
+.problem {
+  grid-column: 2;
+  color: var(--color-danger);
+  font: var(--text-small);
+}
+
+.suggest {
+  display: flex;
+  grid-column: 2;
+  gap: var(--space-3);
+  align-items: center;
+}
+
+.suggest > button {
+  flex: none;
+  white-space: nowrap;
+}
+
+/* The bar and what Chord is doing, then the buttons, at the card's foot. */
+.actions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+}
+
+.buttons {
+  display: flex;
+  gap: var(--space-2);
+  justify-content: flex-end;
+}
+
+/* From a Chord file: what Chord is doing while it reads, inset as the rows are. */
+.note {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  color: var(--color-fg-muted);
+  font: var(--text-small);
+}
+
+/* A line across both of the fields' columns. */
+.span {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
+/* Each change the file's settings would make, under their switch's row. */
+.changes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0 var(--space-4) var(--space-3) calc(var(--space-4) + var(--space-3));
+  color: var(--color-fg-muted);
+  font: var(--text-small);
+}
+
+/* It belongs to the row above: no divider between them. */
+.card > .changes {
+  box-shadow: none;
+}
+
+/* The small print under the switches. */
+.small {
+  margin: 0;
+  color: var(--color-fg-muted);
+  font: var(--text-small);
+}
+
+/* Sync: the computers that sync, a row each, divided as the card's rows are. */
+.computers {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.computers > * + * {
+  box-shadow: 0 calc(var(--size-hairline) * -1) 0 var(--color-divider);
+}
+
+/* This computer's name, being changed: the field where its name was, and Done. */
+.rename {
+  display: grid;
+  flex: 1;
+  grid-template-columns: auto 1fr auto;
+  gap: var(--space-3);
+  align-items: center;
+}
+
+@media (forced-colors: active) {
+  .input[aria-invalid] {
+    outline: var(--size-focus-ring) solid Mark;
+  }
+}

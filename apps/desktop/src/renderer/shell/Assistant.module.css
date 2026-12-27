@@ -1,0 +1,1762 @@
+/* The assistant's panel (DESIGN.md §7.8): a calm, untinted frame for reading. Tokens only. */
+
+.panel {
+  position: absolute;
+  inset-block: var(--size-strip) var(--size-frame-inset);
+  inset-inline-end: var(--size-frame-inset);
+
+  /* In the smallest window it lies over part of the sidebar: nothing of the sidebar's (its resize edge, a row's hidden
+     close button) is hit through it. A peeking sidebar and what's dragged still go over it. */
+  z-index: calc(var(--z-sticky) + 1);
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  inline-size: var(--size-assistant-width);
+  overflow: hidden;
+  border-radius: var(--radius-frame);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-frame);
+  color: var(--color-fg);
+  font: var(--text-body);
+
+  /* The message box's limits are shares of its height. */
+  container-type: size;
+}
+
+:global(:root[data-platform='darwin']) .panel {
+  inset-block-start: var(--size-frame-inset);
+}
+
+/* ---------- Header ---------- */
+
+.header {
+  display: flex;
+  flex: none;
+  gap: var(--space-1);
+  align-items: center;
+  block-size: var(--size-header);
+  padding-inline: var(--space-3) var(--space-2);
+  box-shadow: 0 var(--size-hairline) 0 var(--color-divider);
+}
+
+.title {
+  flex: 1;
+  font: var(--text-label);
+}
+
+/* A chat with no name yet shows the assistant's icon: it has no name either. */
+.title > svg {
+  display: block;
+  color: var(--color-fg-muted);
+}
+
+/* The context meter: a quiet pie that fills as the chat uses the model's context; the tooltip says how much. */
+.meter {
+  display: grid;
+  flex: none;
+  place-items: center;
+  inline-size: var(--size-hit-min);
+  block-size: var(--size-hit-min);
+  border-radius: var(--radius-full);
+  color: var(--color-fg-subtle);
+}
+
+.meter:hover {
+  background: var(--color-item-hover);
+}
+
+.meter[data-full] {
+  color: var(--color-accent);
+}
+
+.meter svg {
+  inline-size: var(--size-icon);
+  block-size: var(--size-icon);
+  transform: rotate(-90deg);
+}
+
+.meterTrack,
+.meterFill {
+  fill: none;
+}
+
+.meterTrack {
+  stroke: currentColor;
+}
+
+.meterFill {
+  stroke: currentColor;
+  transition: stroke-dasharray var(--duration-fade-fast) var(--ease-standard);
+}
+
+.rename {
+  flex: 1;
+  min-inline-size: 0;
+  block-size: var(--size-icon-button);
+  padding-inline: var(--space-2);
+  border: 0;
+  border-radius: var(--radius-sm);
+  outline: 0;
+  background: var(--color-item-hover);
+  color: var(--color-fg);
+  font: var(--text-label);
+}
+
+.chip {
+  display: inline-flex;
+  flex: none;
+  gap: var(--space-1);
+  align-items: center;
+  max-inline-size: 60%;
+  block-size: var(--size-hit-min);
+  padding-inline: var(--space-2);
+  border: 0;
+  border-radius: var(--radius-full);
+  background: var(--color-item-hover);
+  color: var(--color-fg-muted);
+  font: var(--text-small);
+}
+
+.chip:hover {
+  color: var(--color-fg);
+}
+
+.iconButton {
+  display: grid;
+  flex: none;
+  place-items: center;
+  inline-size: var(--size-icon-button);
+  block-size: var(--size-icon-button);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-fg-muted);
+}
+
+.iconButton:hover {
+  background: var(--color-item-hover);
+  color: var(--color-fg);
+}
+
+.menu {
+  position: absolute;
+  inset-block-start: calc(var(--size-header) - var(--space-1));
+  inset-inline-end: var(--space-2);
+  z-index: var(--z-popover);
+  display: flex;
+  flex-direction: column;
+  min-inline-size: calc(var(--size-assistant-width) / 2);
+  max-inline-size: calc(var(--size-assistant-width) - var(--space-4));
+  max-block-size: 60vh;
+  margin: 0;
+  padding: var(--space-1);
+  overflow: hidden auto;
+  border-radius: var(--radius-md);
+  background: var(--color-surface-raised);
+  box-shadow: var(--shadow-popover);
+  list-style: none;
+}
+
+/* A menu's labelled part (a provider's models, recent chats). */
+.menuGroup {
+  display: flex;
+  flex-direction: column;
+}
+
+.menuLabel {
+  padding: var(--space-2) var(--space-2) var(--space-1);
+  color: var(--color-fg-subtle);
+  font: var(--text-micro);
+  letter-spacing: var(--text-micro-tracking);
+}
+
+.menuItem {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  box-sizing: border-box;
+  inline-size: 100%;
+  min-inline-size: 0;
+  block-size: var(--size-row);
+  padding-inline: var(--space-2);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-fg);
+  font: var(--text-body);
+  text-align: start;
+}
+
+.menuItem:hover {
+  background: var(--color-item-hover);
+}
+
+.menuItem[aria-checked='true'] {
+  font: var(--text-label);
+}
+
+/* A local model's size, at the end of its row. */
+.menuSize {
+  flex: none;
+  margin-inline-start: auto;
+  color: var(--color-fg-subtle);
+  font: var(--text-small);
+}
+
+/* The model in use, as Settings marks it; its place is kept on the others, so the sizes line up. */
+.menuCheck {
+  flex: none;
+  margin-inline-start: auto;
+  color: var(--color-accent);
+}
+
+.menuSize + .menuCheck {
+  margin-inline-start: 0;
+}
+
+.menuCheck[data-off] {
+  visibility: hidden;
+}
+
+.danger {
+  color: var(--color-danger);
+}
+
+/* ---------- States ---------- */
+
+.intro,
+.setup {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-6) var(--space-4);
+  overflow: auto;
+}
+
+/* Setup under the introduction shares its column: no second inset, just a little more room above. */
+.intro .setup {
+  margin-block-start: var(--space-3);
+  padding: 0;
+  overflow: visible;
+}
+
+.introTitle {
+  margin: 0;
+  font: var(--text-heading);
+  letter-spacing: var(--text-heading-tracking);
+}
+
+.setupTitle {
+  margin: 0;
+  font: var(--text-title);
+}
+
+.providers {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.provider {
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-raised);
+  box-shadow: 0 0 0 var(--size-hairline) var(--color-divider);
+}
+
+/* Ollama's: what can go wrong, under both, as wide as the card. */
+.provider[data-note] {
+  flex-wrap: wrap;
+}
+
+.providerText {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-inline-size: 0;
+}
+
+.providerNote {
+  flex: 1 0 100%;
+  margin: 0;
+  color: var(--color-fg-muted);
+  font: var(--text-small);
+}
+
+.providerName {
+  font: var(--text-label);
+}
+
+.centerNote {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  align-items: center;
+  margin: auto var(--space-4);
+  color: var(--color-fg-muted);
+  text-align: center;
+}
+
+.centerNote p,
+.newer p {
+  margin: 0;
+}
+
+/* Under a newer Chord's chat, where its message box would be. */
+.newer {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: var(--space-3);
+  align-items: flex-start;
+  margin: var(--space-3);
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--color-selection);
+  font: var(--text-small);
+}
+
+/* In a window too short for all of it, the note's words give way (they scroll) before the message box and Send do. */
+.firstUse {
+  display: flex;
+  flex: 0 100 auto;
+  min-block-size: 0;
+  flex-direction: column;
+  gap: var(--space-2);
+  align-items: flex-start;
+  margin: var(--space-3) var(--space-3) 0;
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--color-selection);
+  font: var(--text-small);
+}
+
+.firstUse p {
+  flex: 0 1 auto;
+  min-block-size: 3lh;
+  margin: 0;
+  overflow: hidden auto;
+  scrollbar-color: var(--color-divider) transparent;
+  scrollbar-width: thin;
+}
+
+.scopeRow {
+  position: relative;
+  display: flex;
+  flex: none;
+  gap: var(--space-2);
+  align-items: center;
+  padding: var(--space-2) var(--space-3) 0;
+  font: var(--text-small);
+}
+
+/* The reading choices' menu: under its button, as wide as the panel allows, each choice with what it means. */
+.scopeMenu {
+  inset-block-start: calc(100% + var(--space-1));
+  inset-inline: var(--space-3);
+  min-inline-size: 0;
+}
+
+.scopeItem {
+  flex-direction: column;
+  gap: var(--space-0);
+  align-items: flex-start;
+  block-size: auto;
+  padding-block: var(--space-2);
+  text-align: start;
+}
+
+.scopeHint {
+  color: var(--color-fg-muted);
+  font: var(--text-small);
+  white-space: normal;
+}
+
+/* Settings' "Nothing": set there, not per chat, so it's a word rather than a choice. */
+.scopeFixed {
+  flex: 1;
+  color: var(--color-fg);
+  font: var(--text-label);
+}
+
+.empty {
+  /* This scrolls in what the message box leaves, some of it always (as .timelineWrap). */
+  box-sizing: border-box;
+  min-block-size: min(calc(var(--space-16) + var(--space-12)), 25cqb);
+  overflow: hidden auto;
+  scrollbar-color: var(--color-divider) transparent;
+  scrollbar-width: thin;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-3);
+  justify-content: safe center;
+  padding: var(--space-6) var(--space-4);
+}
+
+/* With the first-use note above and no chat yet, the greeting gives way first: the note is for reading. */
+.firstUse ~ .empty {
+  min-block-size: var(--space-12);
+}
+
+.emptyTitle {
+  margin: 0;
+  color: var(--color-fg-muted);
+  font: var(--text-title);
+}
+
+.suggestions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  align-items: flex-start;
+}
+
+.suggestion {
+  min-block-size: var(--size-icon-button);
+  padding: var(--space-1) var(--space-3);
+  border: 0;
+  border-radius: var(--radius-full);
+  background: var(--color-item-hover);
+  color: var(--color-fg);
+  font: var(--text-small);
+  text-align: start;
+}
+
+.suggestion:hover {
+  background: var(--color-item-active-bg);
+  box-shadow: var(--shadow-raised);
+}
+
+/* ---------- Timeline ---------- */
+
+.timelineWrap {
+  position: relative;
+  display: flex;
+  flex: 1;
+  box-sizing: border-box;
+
+  /* A waiting card's answers show, however tall the message box was made. */
+  min-block-size: min(calc(var(--space-16) + var(--space-12)), 25cqb);
+}
+
+.timeline {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4) var(--space-4) var(--space-6);
+  overflow: hidden auto;
+  scrollbar-color: var(--color-divider) transparent;
+  scrollbar-width: thin;
+  user-select: text;
+}
+
+.userWrap {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--space-1);
+}
+
+/* A soft accent-tinted bubble for what you wrote; the assistant's replies are unbubbled for calm reading. */
+.user {
+  max-inline-size: 85%;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-lg);
+  background: var(--color-selection);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* Images you sent with a message, above it; and ones waiting in the composer, as chips. */
+.userImages {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  justify-content: flex-end;
+  margin-block-end: var(--space-1);
+}
+
+.userImage {
+  max-inline-size: calc(var(--space-8) * 5);
+  max-block-size: calc(var(--space-8) * 4);
+  border-radius: var(--radius-sm);
+  outline: var(--size-hairline) solid var(--color-divider);
+  object-fit: cover;
+}
+
+.imageChip {
+  display: inline-flex;
+  gap: var(--space-0);
+  align-items: center;
+  padding: var(--space-0);
+  border-radius: var(--radius-xs);
+  background: var(--color-item-hover);
+}
+
+.imageChipThumb {
+  block-size: var(--space-6);
+  max-inline-size: calc(var(--space-6) * 2);
+  border-radius: var(--radius-xs);
+  object-fit: cover;
+}
+
+.attachedNote {
+  max-inline-size: 85%;
+  margin: 0;
+  overflow: hidden;
+  color: var(--color-fg-subtle);
+  font: var(--text-micro);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.assistant {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.reply {
+  max-inline-size: 64ch;
+  overflow-wrap: anywhere;
+}
+
+.reply p,
+.reply ul,
+.reply ol,
+.reply pre,
+.reply blockquote,
+.table {
+  margin: 0 0 var(--space-2);
+}
+
+.reply > :last-child,
+.reply blockquote > :last-child {
+  margin-block-end: 0;
+}
+
+.reply ul,
+.reply ol {
+  padding-inline-start: var(--space-5);
+}
+
+/* A point's own list, close under it. */
+.reply li > ul,
+.reply li > ol {
+  margin-block-end: 0;
+}
+
+.reply code,
+.reply pre {
+  border-radius: var(--radius-xs);
+  background: var(--color-item-hover);
+  font-family: ui-monospace, 'Cascadia Code', Menlo, monospace;
+}
+
+.reply code {
+  padding: 0 var(--space-1);
+}
+
+.reply pre {
+  padding: var(--space-2);
+  overflow-x: auto;
+  white-space: pre;
+}
+
+.heading {
+  font: var(--text-label);
+}
+
+/* Somebody's words, or a page's: as in reader view. */
+.reply blockquote {
+  padding-inline-start: var(--space-3);
+  border-inline-start: var(--size-focus-ring) solid var(--color-divider);
+  color: var(--color-fg-muted);
+}
+
+.reply hr {
+  margin: var(--space-3) 0;
+  border: 0;
+  border-block-start: var(--size-hairline) solid var(--color-divider);
+}
+
+/* One wider than the panel scrolls sideways by itself; the chat never does. */
+.table {
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-color: var(--color-divider) transparent;
+  scrollbar-width: thin;
+}
+
+.table table {
+  border-collapse: collapse;
+}
+
+.table th,
+.table td {
+  max-inline-size: 28ch;
+  padding: var(--space-1) var(--space-3) var(--space-1) 0;
+  border-block-end: var(--size-hairline) solid var(--color-divider);
+
+  /* A word is never cut to make room: the table scrolls. */
+  overflow-wrap: break-word;
+  text-align: start;
+  vertical-align: top;
+  white-space: pre-line;
+}
+
+.table th {
+  font: var(--text-label);
+}
+
+.table tr > :last-child {
+  padding-inline-end: 0;
+}
+
+.table [data-align='center'] {
+  text-align: center;
+}
+
+.table [data-align='end'] {
+  text-align: end;
+}
+
+.link {
+  display: inline;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-accent);
+  font: inherit;
+  text-align: start;
+  text-decoration: underline;
+  text-decoration-thickness: var(--size-hairline);
+  overflow-wrap: anywhere;
+}
+
+/* Images Codex made: the whole picture at the reply's width, with Copy and Save over its corner on hover or focus. */
+.madeImages {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-block-start: var(--space-2);
+}
+
+.madeImage {
+  position: relative;
+  margin: 0;
+}
+
+.madeImage img {
+  display: block;
+  inline-size: 100%;
+  block-size: auto;
+  border-radius: var(--radius-sm);
+  outline: var(--size-hairline) solid var(--color-divider);
+  background: var(--color-item-hover);
+}
+
+.madeImageActions {
+  position: absolute;
+  inset-block-start: var(--space-1);
+  inset-inline-end: var(--space-1);
+  display: flex;
+  gap: var(--space-1);
+  opacity: 0;
+  transition: opacity var(--duration-fade-fast) var(--ease-standard);
+}
+
+.madeImage:hover .madeImageActions,
+.madeImage:focus-within .madeImageActions {
+  opacity: 1;
+}
+
+.imageAction {
+  display: grid;
+  place-items: center;
+  inline-size: var(--size-icon-button);
+  block-size: var(--size-icon-button);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-raised);
+  box-shadow: var(--shadow-raised);
+  color: var(--color-fg);
+}
+
+.imageAction:hover {
+  background: var(--color-accent);
+  color: var(--color-accent-fg);
+}
+
+/* While Codex makes one: a square where it will be. */
+.making {
+  display: grid;
+  place-items: center;
+  inline-size: 100%;
+  aspect-ratio: 1;
+  border-radius: var(--radius-sm);
+  background: var(--color-item-hover);
+  color: var(--color-fg-muted);
+  font: var(--text-small);
+}
+
+/* A tab a reply names by its handle: its title, in a soft pill, kept to one short line; clicking it shows the tab. */
+.tabName {
+  display: inline-block;
+  max-inline-size: 24ch;
+  padding: 0 var(--space-1);
+  overflow: hidden;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: var(--color-selection);
+  color: var(--color-fg);
+  font: inherit;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: bottom;
+}
+
+.tabName:hover {
+  background: var(--color-accent);
+  color: var(--color-accent-fg);
+}
+
+/* Citations: small numbered pills; clicking one shows the quote in its tab. */
+.cite {
+  display: inline-grid;
+  place-items: center;
+  min-inline-size: var(--space-4);
+  block-size: var(--space-4);
+  margin-inline: var(--space-0) var(--space-1);
+  padding: 0 var(--space-1);
+  border: 0;
+  border-radius: var(--radius-full);
+  background: var(--color-selection);
+  color: var(--color-fg);
+  font: var(--text-glyph);
+  white-space: nowrap;
+  vertical-align: text-top;
+}
+
+.cite:hover {
+  background: var(--color-accent);
+  color: var(--color-accent-fg);
+}
+
+.messageActions {
+  display: flex;
+  gap: var(--space-0);
+  opacity: 0;
+  transition: opacity var(--duration-fade-fast) var(--ease-standard);
+}
+
+.messageActions:focus-within,
+.userWrap:hover .messageActions,
+.assistant:hover .messageActions {
+  opacity: 1;
+}
+
+.working {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  margin: 0;
+  color: var(--color-fg-muted);
+  font: var(--text-small);
+}
+
+/* A page may have text meant for an AI: over the answer it may have steered, quiet enough to be wrong now and then. */
+.planted {
+  display: flex;
+  gap: var(--space-2);
+  margin-block-end: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+  background: color-mix(in oklab, var(--color-warning) 12%, transparent);
+  font: var(--text-small);
+}
+
+.planted > svg {
+  flex: none;
+  margin-block-start: var(--space-0);
+  color: var(--color-warning);
+}
+
+.plantedText {
+  min-inline-size: 0;
+}
+
+.plantedText p {
+  margin: 0;
+}
+
+.plantedShow {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+}
+
+.plantedPassage {
+  margin: var(--space-1) 0 0;
+  padding-inline-start: var(--space-2);
+  border-inline-start: var(--size-hairline) solid var(--color-divider);
+  color: var(--color-fg-muted);
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+/* A model's name can be long and has no spaces. */
+.loading {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.pulse {
+  flex: none;
+  inline-size: var(--space-2);
+  block-size: var(--space-2);
+  border-radius: var(--radius-full);
+  background: var(--color-accent);
+}
+
+.statusLine,
+.errorLine {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+  margin: 0;
+  color: var(--color-fg-muted);
+  font: var(--text-small);
+}
+
+.errorLine {
+  color: var(--color-danger);
+}
+
+.divider {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  margin: var(--space-2) 0;
+  color: var(--color-fg-subtle);
+  font: var(--text-micro);
+  letter-spacing: var(--text-micro-tracking);
+}
+
+.divider::before,
+.divider::after {
+  flex: 1;
+  block-size: var(--size-hairline);
+  background: var(--color-divider);
+  content: '';
+}
+
+/* One quiet line per turn for what the assistant looked at; it opens to show each step. */
+.toolRow {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+/* A long turn's earlier updates, folded (mocks/assistant-long-turns.html, approved 2026-11-25). */
+.earlier {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.earlierButton {
+  display: inline-flex;
+  gap: var(--space-1);
+  align-items: center;
+  align-self: stretch;
+  margin-inline-start: calc(-1 * var(--space-2));
+  padding: var(--space-1) var(--space-2);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-fg-muted);
+  font: var(--text-small);
+  text-align: start;
+}
+
+.earlierButton:hover {
+  background: var(--color-item-hover);
+}
+
+.earlierChevron[data-open] {
+  transform: rotate(90deg);
+}
+
+/* Open: the earlier updates in place, muted, behind a hairline. */
+.folded {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding-inline-start: var(--space-3);
+  border-inline-start: var(--size-hairline) solid var(--color-divider);
+  color: var(--color-fg-muted);
+}
+
+.toolSummary {
+  display: inline-flex;
+  gap: var(--space-1);
+  align-items: center;
+  align-self: flex-start;
+  max-inline-size: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-fg-subtle);
+  font: var(--text-small);
+}
+
+.toolSummary:hover {
+  color: var(--color-fg-muted);
+}
+
+/* #395: a note's count, beside its words and never clipped with them (the row's own colour and size). */
+.toolTimes {
+  flex: none;
+  white-space: nowrap;
+}
+
+.chevron {
+  flex: none;
+  transition: transform var(--spring-snappy-duration) var(--spring-snappy);
+}
+
+.toolSummary[aria-expanded='true'] .chevron {
+  transform: rotate(180deg);
+}
+
+.toolDetails {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+  padding-inline-start: var(--space-3);
+  border-inline-start: var(--size-hairline) solid var(--color-divider);
+  color: var(--color-fg-muted);
+  font: var(--text-small);
+  list-style: none;
+  overflow-wrap: anywhere;
+}
+
+.approval {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-raised);
+  box-shadow: 0 0 0 var(--size-hairline) var(--color-divider);
+}
+
+.approval[data-pending] {
+  box-shadow: 0 0 0 var(--size-focus-ring) var(--color-accent);
+}
+
+.approvalTitle {
+  margin: 0;
+  font: var(--text-label);
+  overflow-wrap: anywhere;
+}
+
+.targets {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-0);
+  margin: 0;
+  padding: 0;
+  color: var(--color-fg-muted);
+  font: var(--text-small);
+  list-style: none;
+}
+
+.approvalActions,
+.approvalOutcome {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+/* Four buttons wrap rather than clip in the 380 px panel (Neon's SF1 on #151). */
+.approvalActions {
+  flex-wrap: wrap;
+}
+
+/* A card's first moment (promptInputDelay): its answers can't be pressed yet, and look it. */
+.approvalActions [data-waiting] {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* A card's lines: a long address wraps anywhere, and a very long one scrolls so the buttons stay in reach. */
+.approvalText {
+  overflow-wrap: anywhere;
+  max-height: 14em;
+  overflow-y: auto;
+}
+
+/* What it types, whole, in a box that scrolls past about six lines. */
+.approvalLong {
+  margin: 0;
+  max-height: 9.5em;
+  overflow-y: auto;
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-sm);
+  background: var(--color-item-hover);
+  font: var(--text-small);
+  font-family: ui-monospace, 'Cascadia Code', Menlo, monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* A fill card (D16): each field's label over its value, a checkbox to leave it out, Fill always in reach. */
+.fill p {
+  margin: 0;
+}
+
+.fillFields {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fillField {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.fillLabel {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  min-inline-size: 0;
+  font: var(--text-small);
+}
+
+.fillKeep {
+  flex: none;
+  margin: 0;
+  accent-color: var(--color-accent);
+}
+
+.fillRequired {
+  flex: none;
+  margin-inline-start: auto;
+  color: var(--color-fg-subtle);
+  font: var(--text-micro);
+  letter-spacing: var(--text-micro-tracking);
+}
+
+.fillInput {
+  box-sizing: border-box;
+  inline-size: 100%;
+  min-block-size: var(--size-icon-button);
+  padding: var(--space-1) var(--space-2);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: var(--color-item-hover);
+  color: var(--color-fg);
+  font: var(--text-small);
+  resize: vertical;
+}
+
+.fillInput:disabled {
+  opacity: 0.5;
+}
+
+.fillNote {
+  color: var(--color-danger);
+  font: var(--text-small);
+}
+
+/* Fill stays at the timeline's bottom edge while a long card scrolls under it. */
+.fillActions {
+  position: sticky;
+  inset-block-end: 0;
+  padding-block: var(--space-2) 0;
+  background: var(--color-surface-raised);
+}
+
+.jump {
+  position: absolute;
+  inset-block-end: var(--space-3);
+  inset-inline-start: 50%;
+  display: inline-flex;
+  gap: var(--space-1);
+  align-items: center;
+  block-size: var(--size-icon-button);
+  padding-inline: var(--space-3);
+  border: 0;
+  border-radius: var(--radius-full);
+  background: var(--color-surface-raised);
+  box-shadow: var(--shadow-popover);
+  color: var(--color-fg);
+  font: var(--text-small);
+  transform: translateX(-50%);
+}
+
+/* ---------- Composer ---------- */
+
+/* When there's no room for all of it, its queue gives way first, then the box: Send and Stop are always whole. */
+.composer {
+  position: relative;
+  display: flex;
+  flex: 0 1 auto;
+  min-block-size: 0;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3) var(--space-3);
+  box-shadow: 0 calc(var(--size-hairline) * -1) 0 var(--color-divider);
+}
+
+.queue {
+  display: flex;
+  flex: 0 100 auto;
+  flex-direction: column;
+  min-block-size: var(--size-icon-button);
+  overflow: hidden auto;
+  scrollbar-color: var(--color-divider) transparent;
+  scrollbar-width: thin;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.queued {
+  display: flex;
+  flex: none;
+  gap: var(--space-1);
+  align-items: center;
+  padding-inline: var(--space-2) var(--space-0);
+  border-radius: var(--radius-sm);
+  background: var(--color-item-hover);
+  color: var(--color-fg-muted);
+  font: var(--text-small);
+}
+
+.chips {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.chips .chip {
+  max-inline-size: 100%;
+  padding-inline-end: var(--space-0);
+}
+
+.chipX,
+.addChip {
+  display: grid;
+  flex: none;
+  place-items: center;
+  inline-size: var(--size-hit-min);
+  block-size: var(--size-hit-min);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-full);
+  background: transparent;
+  color: var(--color-fg-muted);
+}
+
+.addChip {
+  background: var(--color-item-hover);
+}
+
+.chipX:hover,
+.addChip:hover {
+  color: var(--color-fg);
+}
+
+.picker {
+  position: absolute;
+  inset-block-end: 100%;
+  inset-inline: var(--space-3);
+  z-index: var(--z-popover);
+  display: flex;
+  flex-direction: column;
+  max-block-size: 40vh;
+  margin: 0;
+  padding: var(--space-1);
+  overflow: hidden auto;
+  border-radius: var(--radius-md);
+  background: var(--color-surface-raised);
+  box-shadow: var(--shadow-popover);
+  list-style: none;
+}
+
+.pickerRow {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  inline-size: 100%;
+  padding: var(--space-1) var(--space-2);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-fg);
+  text-align: start;
+}
+
+.pickerRow:hover {
+  background: var(--color-item-hover);
+}
+
+.inputRow {
+  display: flex;
+  gap: var(--space-2);
+  align-items: flex-end;
+
+  /* One line of the box, or Send. */
+  min-block-size: calc(var(--size-icon-button) + 2 * var(--space-2));
+  padding: var(--space-2);
+  border-radius: var(--radius-md);
+  background: var(--color-item-hover);
+}
+
+.input {
+  flex: 1;
+  min-inline-size: 0;
+  box-sizing: border-box;
+  max-block-size: min(40cqb, 100%);
+  padding: var(--space-1);
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--color-fg);
+  font: var(--text-body);
+  resize: none;
+
+  /* As tall as its text, wrapped lines included. */
+  field-sizing: content;
+}
+
+/* As tall as you made it, by a share of the panel: one line at least, and at most 60% (BoxEdge.tsx's MOST), or what there's room for. */
+.input[data-sized] {
+  block-size: max(calc(1lh + 2 * var(--space-1)), calc(var(--box-share) * 100cqb));
+  max-block-size: min(60cqb, 100%);
+  field-sizing: fixed;
+}
+
+/* The line above it, with split view's pill on it while the pointer or the keyboard is there. */
+.boxEdge {
+  position: absolute;
+  inset-block-start: calc(var(--space-1) * -1);
+  inset-inline: 0;
+  z-index: var(--z-raised);
+  display: grid;
+  place-items: center;
+  block-size: var(--space-2);
+  cursor: row-resize;
+  touch-action: none;
+}
+
+.boxEdge::after {
+  inline-size: var(--space-8);
+  block-size: var(--space-1);
+  border-radius: var(--radius-full);
+  background: color-mix(in oklab, var(--color-fg) 30%, transparent);
+  opacity: 0;
+  transition: opacity var(--duration-fade-fast) var(--ease-standard);
+  content: '';
+}
+
+.boxEdge:hover::after,
+.boxEdge:focus-visible::after,
+.boxEdge[data-active]::after {
+  opacity: 1;
+}
+
+.boxEdge[data-active]::after {
+  background: color-mix(in oklab, var(--color-fg) 50%, transparent);
+}
+
+.boxEdge:focus-visible {
+  outline: none;
+}
+
+.boxEdge:focus-visible::after {
+  background: var(--color-focus-ring);
+}
+
+@media (forced-colors: active) {
+  .boxEdge::after,
+  .boxEdge[data-active]::after {
+    background: CanvasText;
+  }
+
+  .boxEdge:focus-visible::after {
+    background: Highlight;
+  }
+}
+
+/* The same colors as the chat's, and no arrows, which a box this small has no room for (Windows and Linux draw them on a thin one). */
+.input::-webkit-scrollbar {
+  inline-size: var(--space-2);
+}
+
+.input::-webkit-scrollbar-thumb {
+  border-radius: var(--radius-full);
+  background: var(--color-divider);
+}
+
+.input::placeholder {
+  color: var(--color-fg-subtle);
+}
+
+.send,
+.stop {
+  display: grid;
+  flex: none;
+  place-items: center;
+  inline-size: var(--size-icon-button);
+  block-size: var(--size-icon-button);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-full);
+  background: var(--color-accent);
+  color: var(--color-accent-fg);
+}
+
+.send:disabled {
+  opacity: 0.35;
+}
+
+.stop {
+  background: var(--color-fg);
+  color: var(--color-surface);
+}
+
+/* ---------- Dictation (S21) ---------- */
+
+/* What its ring goes round. */
+.dictate {
+  position: relative;
+}
+
+/* While it listens the box is the sign: what's typed above, and what it's doing below. Where there's little room what's typed gives way. */
+.inputRow[data-dictating] {
+  position: relative;
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.inputRow[data-dictating]:has(.input:not([data-empty]), .input[data-sized]) {
+  min-block-size: calc(1lh + 2 * var(--space-1) + var(--size-icon-button) + 3 * var(--space-2));
+}
+
+.inputRow[data-dictating] .input {
+  flex: 0 1 auto;
+  min-block-size: calc(1lh + 2 * var(--space-1));
+}
+
+/* Made taller, the box stays as tall, with that row in it. */
+.inputRow[data-dictating] .input[data-sized] {
+  block-size: max(calc(1lh + 2 * var(--space-1)), calc(var(--box-share) * 100cqb - var(--size-icon-button) - var(--space-2)));
+  max-block-size: calc(60cqb - var(--size-icon-button) - var(--space-2));
+}
+
+/* Its text is shown over it, with what you say. (Also as offered words go in, when it isn't dictated in any more.) */
+.inputRow:has([data-live-words]) {
+  position: relative;
+}
+
+/* Nothing typed, or that: no empty line, but the box keeps the keyboard. */
+.inputRow[data-dictating] .input[data-empty]:not([data-sized]),
+.inputRow:has([data-live-words]) .input[data-behind][data-behind] {
+  position: absolute;
+  inline-size: var(--size-hairline);
+  min-block-size: 0;
+  block-size: var(--size-hairline);
+  padding: 0;
+  opacity: 0;
+}
+
+/* The box's text while you talk, with what came: as the box shows it. */
+.liveText {
+  overflow: hidden auto;
+  cursor: text;
+  user-select: text;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+}
+
+.liveEnd {
+  display: inline-block;
+  inline-size: calc(var(--size-hairline) * 2);
+  block-size: 1em;
+  margin-inline-end: calc(var(--size-hairline) * -2);
+  background: var(--color-accent);
+  vertical-align: text-bottom;
+}
+
+.live {
+  display: flex;
+  flex: none;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+.liveDot {
+  flex: none;
+  inline-size: var(--space-2);
+  block-size: var(--space-2);
+  margin-inline-start: var(--space-1);
+  border-radius: var(--radius-full);
+  background: var(--color-danger);
+}
+
+.liveSpin {
+  flex: none;
+  box-sizing: border-box;
+  inline-size: var(--space-3);
+  block-size: var(--space-3);
+  margin-inline-start: var(--space-1);
+  border: calc(var(--size-hairline) * 2) solid var(--color-divider);
+  border-block-start-color: var(--color-fg-muted);
+  border-radius: var(--radius-full);
+  animation: live-spin var(--duration-spin) linear infinite;
+}
+
+:root[data-reduced-motion] .liveSpin {
+  animation: none;
+}
+
+@keyframes live-spin {
+  to {
+    rotate: 1turn;
+  }
+}
+
+.liveWord {
+  font: var(--text-label);
+}
+
+.liveGrow {
+  flex: 1;
+}
+
+.liveBars {
+  display: flex;
+  flex: 1;
+  gap: calc(var(--space-1) * 0.75);
+  align-items: center;
+  justify-content: center;
+  min-inline-size: 0;
+  block-size: var(--size-icon-lg);
+  overflow: hidden;
+}
+
+.liveBars i {
+  flex: none;
+  inline-size: calc(var(--space-1) * 0.75);
+  block-size: 100%;
+  border-radius: var(--radius-full);
+  background: var(--color-accent);
+}
+
+.liveTime {
+  color: var(--color-fg-muted);
+  font: var(--text-small);
+  font-variant-numeric: tabular-nums;
+}
+
+.dictationLine {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  margin: 0;
+  padding-inline: var(--space-1);
+  color: var(--color-fg-muted);
+  font: var(--text-small);
+}
+
+.dictationProblem,
+.dictationMaybe {
+  color: var(--color-fg);
+}
+
+.dictationProblem svg,
+.dictationMaybe svg {
+  flex: none;
+}
+
+.dictationProblem svg {
+  color: var(--color-danger);
+}
+
+.dictationMaybe svg {
+  color: var(--color-fg-muted);
+}
+
+.dictationProblem span,
+.dictationMaybe span {
+  flex: 1;
+}
+
+@media (forced-colors: active) {
+  .liveDot,
+  .liveEnd,
+  .liveBars i {
+    forced-color-adjust: none;
+    background: CanvasText;
+  }
+}
+
+/* ---------- The speech model's card ---------- */
+
+/* It needs the chat's place more, where the panel is low. */
+@container (height <= 560px) {
+  .panel:has(.speechCard) :is(.empty, .timelineWrap) {
+    min-block-size: 0;
+  }
+
+  .panel:has(.speechCard) .empty {
+    padding-block: 0;
+  }
+}
+
+/* A long message gives way first, down to one line, and then the card. */
+.panel:has(.speechCard) .inputRow {
+  flex-shrink: 1000;
+}
+
+/* Where there's little room its words scroll, between its title and its buttons, and the box under it stays whole. */
+.speechCard {
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column;
+  min-block-size: 0;
+  overflow: hidden auto;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-raised);
+  box-shadow: var(--shadow-popover);
+  color: var(--color-fg-muted);
+  font: var(--text-small);
+}
+
+.speechCard p {
+  margin: 0;
+}
+
+.speechCard b,
+.speechCard .link,
+.speechCard .speechTitle {
+  color: var(--color-fg);
+}
+
+.speechCard .speechTitle {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  font: var(--text-title);
+}
+
+.speechTitle span {
+  flex: 1;
+}
+
+.speechText {
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-block-size: 2lh;
+  overflow-y: auto;
+}
+
+.speechCard .speechTerms {
+  flex: none;
+}
+
+.speechLicensed {
+  display: block;
+  margin-top: var(--space-1);
+  font: var(--text-micro);
+  text-wrap: balance;
+}
+
+@container (height > 560px) {
+  .speechCard [data-low] {
+    display: none;
+  }
+}
+
+.speechActions {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  justify-content: flex-end;
+  margin-block-start: var(--space-1);
+}
+
+.speechLeft {
+  margin-inline-end: auto;
+}
+
+.speechActions [data-waiting] {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* Lower still (a small window at 150%): what *Download* takes you into has its place, and one line of the words. */
+@container (height <= 420px) {
+  .speechCard {
+    gap: var(--space-1);
+    padding: var(--space-2);
+  }
+
+  .speechText {
+    min-block-size: 1lh;
+  }
+
+  .speechActions {
+    margin-block-start: 0;
+  }
+}
+
+.speechBar {
+  overflow: hidden;
+  block-size: var(--space-1);
+  margin-block-start: var(--space-1);
+  border-radius: var(--radius-full);
+  background: var(--color-item-hover);
+}
+
+/* Scaled, not resized: the compositor moves it. */
+.speechBar span {
+  display: block;
+  block-size: 100%;
+  background: var(--color-accent);
+  transform-origin: left center;
+  transition: transform var(--duration-fade-base) var(--ease-standard);
+}
+
+@media (forced-colors: active) {
+  .speechBar {
+    border: var(--size-hairline) solid CanvasText;
+  }
+
+  .speechBar span {
+    forced-color-adjust: none;
+    background: CanvasText;
+  }
+}
+
+/* ---------- Shared ---------- */
+
+.primary,
+.secondary,
+.quiet {
+  display: inline-flex;
+  flex: none;
+  gap: var(--space-1);
+  align-items: center;
+  block-size: var(--size-icon-button);
+  padding-inline: var(--space-3);
+  border: 0;
+  border-radius: var(--radius-sm);
+  font: var(--text-label);
+}
+
+.primary {
+  background: var(--color-accent);
+  color: var(--color-accent-fg);
+}
+
+.secondary {
+  background: var(--color-item-hover);
+  color: var(--color-fg);
+}
+
+/* An acting card's Allow for paying, deleting or data to another site (S18 M2e-2a): as the agents' card's. */
+.primary.allowDanger {
+  background: var(--color-danger);
+  color: var(--color-surface);
+}
+
+.quiet {
+  align-self: flex-start;
+  padding-inline: var(--space-2);
+  background: transparent;
+  color: var(--color-fg-muted);
+}
+
+.secondary:hover,
+.quiet:hover {
+  background: var(--color-item-active-bg);
+  color: var(--color-fg);
+}
+
+.muted {
+  color: var(--color-fg-muted);
+  font: var(--text-small);
+}
+
+.flex {
+  flex: 1;
+}
+
+.ellipsis {
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---------- Windows High Contrast (DESIGN.md §10) ---------- */
+
+@media (forced-colors: active) {
+  .menuItem[aria-checked='true'] .menuCheck {
+    color: HighlightText;
+  }
+
+  .menuItem[aria-checked='true'],
+  .scopeOption[aria-checked='true'] {
+    forced-color-adjust: none;
+    background: Highlight;
+    color: HighlightText;
+  }
+
+  .panel,
+  .menu,
+  .picker,
+  .user,
+  .approval,
+  .firstUse {
+    border: var(--size-hairline) solid CanvasText;
+  }
+}
+
+/* The sidebar docked on the right: the panel sits beside it, under the window's strip. */
+:global(:root[data-sidebar-right]) .panel {
+  inset-block-start: var(--size-strip);
+  inset-inline-end: var(--size-sidebar-width);
+}

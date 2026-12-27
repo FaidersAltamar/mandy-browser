@@ -1,0 +1,87 @@
+/* Settings → Asistente → Con tu propia clave de API: one block per service. Tokens only. */
+
+.service {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border-block-start: var(--size-hairline) solid var(--color-divider);
+}
+
+.head {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+.name {
+  font: var(--text-body);
+  font-weight: 600;
+}
+
+.status {
+  flex: 1;
+  color: var(--color-fg-muted);
+  font: var(--text-small);
+}
+
+.status[data-on] {
+  color: var(--color-accent);
+}
+
+.keyRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+.input {
+  box-sizing: border-box;
+  flex: 1;
+  min-inline-size: 12rem;
+  padding: var(--space-2);
+  border: 0;
+  border-radius: var(--radius-sm);
+  outline: 0;
+  background: var(--color-item-hover);
+  color: var(--color-fg);
+  font: var(--text-small);
+  resize: vertical;
+}
+
+.input:focus-visible {
+  box-shadow: 0 0 0 var(--size-focus-ring) var(--color-accent);
+}
+
+.button {
+  padding: var(--space-1) var(--space-3);
+  border: 0;
+  border-radius: var(--radius-full);
+  background: var(--color-accent);
+  color: var(--color-accent-fg);
+  font: var(--text-small);
+}
+
+.button:disabled {
+  opacity: 0.5;
+}
+
+.test {
+  margin: 0;
+  color: var(--color-danger);
+  font: var(--text-small);
+}
+
+.test[data-ok] {
+  color: var(--color-accent);
+}
+
+.models {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.modelsLabel {
+  color: var(--color-fg-muted);
+  font: var(--text-small);
+}

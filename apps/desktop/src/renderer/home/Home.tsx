@@ -1,0 +1,216 @@
+/**
+ * Mandy's home page (chord://home): what a new tab opens on. Inicio greets you, takes an address, a search or a
+ * question for the assistant, and shows the sites you visit most; Actividad is what outside agents did, step by step;
+ * Tareas are the assistant's scheduled tasks and what they found.
+ */
+import type { HomeSite, HomeSnapshot, ScheduledResult, SystemInfo } from '@chord/ipc';
+import { ArrowRight, Bot, CalendarClock, Download, House, Search, Sparkles } from 'lucide-react';
+import { useEffect, useState, type CSSProperties } from 'react';
+import { ChordMark } from '../shared/ChordMark';
+import { Favicon } from '../shared/Favicon';
+import { useLive, type Live } from '../shared/live';
+import { chordStyle, useRootColorScheme } from '../shared/theme';
+import { ActivityView } from './Activity';
+import { api } from './api';
+import styles from './Home.module.css';
+import { TasksView } from './Tasks';
+
+type Route = 'inicio' | 'actividad' | 'tareas';
+
+const ROUTES: { id: Route; label: string; title: string; icon: typeof House }[] = [
+  { id: 'inicio', label: 'Inicio', title: 'Inicio', icon: House },
+  { id: 'actividad', label: 'Actividad de agentes', title: 'Actividad de agentes', icon: Bot },
+  { id: 'tareas', label: 'Tareas programadas', title: 'Tareas programadas', icon: CalendarClock },
+];
+
+function routeOf(hash: string): Route {
+  const id = decodeURIComponent(hash.replace(/^#/, ''));
+  return id === 'actividad' || id === 'tareas' ? id : 'inicio';
+}
+
+export function HomePage({ info: infoSource, snapshot: snapshotSource }: { info: Live<SystemInfo>; snapshot: Live<HomeSnapshot> }) {
+  const info = useLive(infoSource);
+  const snapshot = useLive(snapshotSource);
+  const [route, setRoute] = useState<Route>(() => routeOf(location.hash));
+
+  useEffect(() => {
+    const follow = () => setRoute(routeOf(location.hash));
+    window.addEventListener('hashchange', follow);
+    return () => window.removeEventListener('hashchange', follow);
+  }, []);
+
+  useEffect(() => {
+    document.title = ROUTES.find((r) => r.id === route)!.title;
+  }, [route]);
+
+  const { style, appearance } = chordStyle(snapshot.theme ? { theme: snapshot.theme } : null, info, snapshot.interface);
+  useRootColorScheme(appearance);
+
+  const go = (to: Route) => {
+    location.hash = to === 'inicio' ? '' : to;
+    setRoute(to);
+  };
+
+  return (
+    <div className={styles.page} style={style as CSSProperties}>
+      <nav className={styles.nav} aria-label="Secciones">
+        {ROUTES.map(({ id, label, icon: Icon }) => (
+          <button key={id} type="button" className={styles.navItem} aria-current={route === id ? 'page' : undefined} onClick={() => go(id)}>
+            <Icon size={15} strokeWidth={1.75} aria-hidden />
+            {label}
+          </button>
+        ))}
+      </nav>
+      {route === 'inicio' && <Inicio snapshot={snapshot} appearance={appearance} go={go} />}
+      {route === 'actividad' && <ActivityView agentsOn={snapshot.agents} />}
+      {route === 'tareas' && <TasksView />}
+    </div>
+  );
+}
+
+function greeting(now: Date): string {
+  const h = now.getHours();
+  return h < 6 ? 'Buenas noches' : h < 13 ? 'Buenos días' : h < 20 ? 'Buenas tardes' : 'Buenas noches';
+}
+
+function Inicio({ snapshot, appearance, go }: { snapshot: HomeSnapshot; appearance: ReturnType<typeof chordStyle>['appearance']; go(to: Route): void }) {
+  const [text, setText] = useState('');
+  const [asking, setAsking] = useState(false);
+  const [sites, setSites] = useState<HomeSite[] | null>(null);
+  const [fresh, setFresh] = useState<ScheduledResult[]>([]);
+  const [live, setLive] = useState(0);
+  const [hello] = useState(() => greeting(new Date()));
+
+  useEffect(() => {
+    void api.home.sites().then(setSites);
+    const loadResults = () => void api.schedules.view().then((v) => setFresh(v.results.filter((r) => !r.seen).slice(0, 3)));
+    const loadLive = () => void api.activity.list('', 'live', 20).then((list) => setLive(list.length));
+    loadResults();
+    loadLive();
+    const offResults = api.schedules.onChange(loadResults);
+    const offLive = api.activity.onChange(loadLive);
+    return () => {
+      offResults();
+      offLive();
+    };
+  }, []);
+
+  const ask = asking && snapshot.assistant;
+  const submit = () => {
+    const value = text.trim();
+    if (!value) return;
+    if (ask) {
+      void api.home.ask(value);
+      setText('');
+    } else void api.home.go(value);
+  };
+
+  return (
+    <main className={styles.inicio}>
+      <div className={styles.hero}>
+        <ChordMark className={styles.logo} />
+        <h1 className={styles.greeting}>
+          {hello}
+          {snapshot.chord ? <span className={styles.greetingChord}> · {snapshot.chord.name}</span> : null}
+        </h1>
+      </div>
+
+      <form
+        className={styles.box}
+        data-asking={ask || undefined}
+        onSubmit={(e) => {
+          e.preventDefault();
+          submit();
+        }}
+      >
+        {ask ? <Sparkles size={18} strokeWidth={1.75} aria-hidden /> : <Search size={18} strokeWidth={1.75} aria-hidden />}
+        <input
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          placeholder={ask ? 'Pregúntale lo que quieras a Mandy' : 'Busca o escribe una dirección'}
+          aria-label={ask ? 'Pregunta para Mandy' : 'Buscar o escribir una dirección'}
+          spellCheck={false}
+          autoFocus
+        />
+        {snapshot.assistant && (
+          <div className={styles.modes} role="radiogroup" aria-label="Qué hace la caja">
+            <button type="button" role="radio" aria-checked={!ask} className={styles.mode} onClick={() => setAsking(false)}>
+              Buscar
+            </button>
+            <button type="button" role="radio" aria-checked={ask} className={styles.mode} onClick={() => setAsking(true)}>
+              <Sparkles size={13} strokeWidth={2} aria-hidden />
+              Preguntar
+            </button>
+          </div>
+        )}
+        <button type="submit" className={styles.submit} aria-label={ask ? 'Preguntar' : 'Ir'} disabled={!text.trim()}>
+          <ArrowRight size={16} strokeWidth={2} />
+        </button>
+      </form>
+
+      {ask && snapshot.prompts.length > 0 && (
+        <div className={styles.prompts} role="group" aria-label="Tus prompts">
+          {snapshot.prompts.map((p) => (
+            <button key={p.id} type="button" className={styles.prompt} title={p.text} onClick={() => setText(p.text)}>
+              {p.name}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {(live > 0 || fresh.length > 0) && (
+        <div className={styles.notes}>
+          {live > 0 && (
+            <button type="button" className={styles.note} data-live onClick={() => go('actividad')}>
+              <span className={styles.liveDot} aria-hidden />
+              {live === 1 ? 'Un agente está trabajando ahora' : `${live} agentes están trabajando ahora`}
+              <ArrowRight size={14} strokeWidth={2} aria-hidden />
+            </button>
+          )}
+          {fresh.map((r) => (
+            <button key={r.id} type="button" className={styles.note} onClick={() => go('tareas')}>
+              <CalendarClock size={14} strokeWidth={1.75} aria-hidden />
+              <span className={styles.noteName}>{r.name}</span>
+              <span className={styles.noteText}>{r.ok ? r.text.replace(/[#*_`>]/g, '').slice(0, 120) : 'No se pudo completar'}</span>
+            </button>
+          ))}
+        </div>
+      )}
+
+      {sites && sites.length > 0 && (
+        <section aria-labelledby="sites-title" className={styles.sitesSection}>
+          <h2 id="sites-title" className={styles.sectionTitle}>
+            Los que más visitas
+          </h2>
+          <ul className={styles.sites}>
+            {sites.map((site) => (
+              <li key={site.host}>
+                <a
+                  className={styles.site}
+                  href={site.url}
+                  title={site.url}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    void api.home.go(site.url);
+                  }}
+                >
+                  <span className={styles.siteIcon}>
+                    <Favicon url={site.url} title={site.title} favicon={null} appearance={appearance} />
+                  </span>
+                  <span className={styles.siteName}>{site.host}</span>
+                </a>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {snapshot.importHint && (
+        <button type="button" className={styles.importHint} onClick={() => void api.home.importData()}>
+          <Download size={14} strokeWidth={1.75} aria-hidden />
+          Trae tus marcadores, historial y contraseñas de otro navegador
+        </button>
+      )}
+    </main>
+  );
+}

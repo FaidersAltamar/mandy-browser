@@ -1,0 +1,1168 @@
+/* Popover cards (DESIGN.md §7.1): raised surfaces over the page. Tokens only. */
+
+/*
+ * Sized by its cards, anchored top-right. The padding holds their shadow (shadow-card, which ends inside it);
+ * it stays small because the view takes the page's clicks even where it's clear.
+ */
+.root {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-end: 0;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  align-items: flex-end;
+  inline-size: max-content;
+  padding: var(--space-3);
+  color: var(--color-fg);
+}
+
+/* Under a page's own card, even in part: it can't be used, and what's in it looks it (as a button that waits). The
+   card itself stays solid: seen through it, a page's words would read as the card's. */
+.root[data-covered] > * {
+  pointer-events: none;
+}
+
+.root[data-covered] > * > * {
+  opacity: 0.45;
+}
+
+/* A card came, went or moved: no clicks for a moment (Popover.tsx' useSettling). */
+.root[data-settling] > * {
+  pointer-events: none;
+}
+
+/* But for what never waits: find and Effects, which ask nothing, and a card's Cancel. */
+.root[data-settling] > :is([role='search'], [data-yours]),
+.root[data-settling] [data-cancel] {
+  pointer-events: auto;
+}
+
+.card {
+  box-sizing: border-box;
+  inline-size: var(--size-popover-card);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-raised);
+  box-shadow: var(--shadow-card);
+  animation: card-in var(--spring-overlay-duration) var(--spring-overlay);
+}
+
+@keyframes card-in {
+  from {
+    opacity: 0;
+    transform: translateY(calc(var(--space-1) * -1));
+  }
+}
+
+.muted {
+  flex: none;
+  color: var(--color-fg-muted);
+}
+
+.iconButton {
+  display: grid;
+  flex: none;
+  place-items: center;
+  inline-size: var(--size-hit-min);
+  block-size: var(--size-hit-min);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--color-fg-muted);
+  transition: background-color var(--duration-fade-fast) var(--ease-standard);
+}
+
+.iconButton:disabled {
+  opacity: 0.4;
+}
+
+.iconButton:hover:not(:disabled) {
+  background: var(--color-item-hover);
+  color: var(--color-fg);
+}
+
+/* ---------- Find bar ---------- */
+
+.findRow {
+  display: flex;
+  gap: var(--space-1);
+  align-items: center;
+  block-size: var(--size-url-pill);
+  padding-inline: var(--space-3) var(--space-1);
+}
+
+.findInput {
+  flex: 1;
+  min-inline-size: 0;
+  padding: 0 var(--space-1);
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--color-fg);
+  font: var(--text-body);
+  user-select: text;
+}
+
+.count {
+  flex: none;
+  color: var(--color-fg-muted);
+  font: var(--text-small);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* ---------- Permission prompt ---------- */
+
+.permissionHead {
+  display: flex;
+  gap: var(--space-2);
+  align-items: flex-start;
+  padding: var(--space-3) var(--space-2) 0 var(--space-4);
+}
+
+.permissionTitle {
+  flex: 1;
+  margin: var(--space-1) 0 0;
+  font: var(--text-body);
+}
+
+.host {
+  font: var(--text-label);
+  overflow-wrap: anywhere;
+}
+
+.permissionList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: var(--space-3) 0 0;
+  padding: 0 var(--space-4);
+  list-style: none;
+}
+
+.permissionList li {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  color: var(--color-fg);
+}
+
+.permissionList svg {
+  color: var(--color-accent);
+}
+
+/* Choosing a passkey: each account a row-sized button. */
+.passkeyList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: var(--space-3) 0 0;
+  padding: 0 var(--space-3);
+  list-style: none;
+}
+
+.passkeyAccount {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  inline-size: 100%;
+  padding: var(--space-2) var(--space-3);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: var(--color-item-hover);
+  color: var(--color-fg);
+  text-align: start;
+}
+
+.passkeyAccount:hover {
+  background: var(--color-item-active-bg);
+}
+
+.passkeyAccount:focus-visible {
+  outline: var(--size-focus-ring) solid var(--color-focus-ring);
+  outline-offset: var(--size-hairline);
+}
+
+.passkeyName {
+  font: var(--text-label);
+}
+
+.passkeyDetail {
+  color: var(--color-fg-muted);
+  font: var(--text-small);
+}
+
+/* Safe Browsing's one-time offer: its notice, in full, before it's on. */
+.offerIcon {
+  flex: none;
+  margin-block-start: var(--space-1);
+  color: var(--color-accent);
+}
+
+/* A line's own small action, inline in its words (the code's *Keep them*, S17 §6 phase 3D). */
+.inlineLink {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-accent);
+  font: var(--text-small);
+  text-decoration: underline;
+  text-underline-offset: var(--size-focus-ring);
+}
+
+.inlineLink:focus-visible {
+  outline: var(--size-focus-ring) solid var(--color-focus-ring);
+  outline-offset: var(--size-hairline);
+  border-radius: var(--radius-xs);
+}
+
+.offerNotice {
+  margin: var(--space-2) 0 0;
+  padding: 0 var(--space-4);
+  color: var(--color-fg-muted);
+  font: var(--text-small);
+}
+
+/* A link that opens another program: its icon, its name and whose link it is. */
+.appLinkPad {
+  padding: var(--space-4) var(--space-4) 0;
+}
+
+/* Room for the *Always* box while it may still come: a box's own height (#899). */
+.appLinkAlwaysRoom {
+  visibility: hidden;
+}
+
+/* What an extension asks for (#591; S24's mock.html). */
+.accessHead {
+  display: flex;
+  gap: var(--space-3);
+  align-items: flex-start;
+  padding: var(--space-4) var(--space-4) 0;
+}
+
+.accessIcon {
+  flex: none;
+  inline-size: var(--size-icon-lg);
+  block-size: var(--size-icon-lg);
+  border-radius: var(--radius-xs);
+  object-fit: contain;
+}
+
+.accessLetter {
+  display: grid;
+  place-items: center;
+  background: var(--color-accent);
+  color: var(--color-accent-fg);
+  font: var(--text-small);
+}
+
+.accessTitle {
+  margin: 0;
+  font: var(--text-body);
+  overflow-wrap: anywhere;
+}
+
+.accessNote {
+  color: var(--color-fg-muted);
+  font: var(--text-small);
+}
+
+.accessNote p {
+  margin: 0;
+}
+
+.accessFrom {
+  margin: 0;
+  color: var(--color-fg-muted);
+  font: var(--text-small);
+}
+
+.accessNote p + p {
+  margin-block-start: var(--space-1);
+}
+
+.accessIntro {
+  margin: 0;
+  padding: var(--space-3) var(--space-4) 0;
+}
+
+/* However much it asks for, the buttons stay in the smallest window: what's a lot is first, and the rest scrolls. */
+.accessAll {
+  overflow: auto;
+  max-block-size: calc(var(--size-row) * 7);
+}
+
+.accessList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: var(--space-2) 0 0;
+  padding: 0 var(--space-4);
+  list-style: none;
+}
+
+.accessList > li {
+  display: flex;
+  gap: var(--space-2);
+  align-items: flex-start;
+}
+
+.accessGlyph {
+  flex: none;
+  margin-block-start: calc(var(--space-1) / 2);
+  color: var(--color-accent);
+}
+
+.accessText {
+  flex: 1;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.accessText small {
+  display: block;
+  color: var(--color-fg-muted);
+  font: var(--text-small);
+}
+
+/* The extension's own text, never Chord's words. */
+.accessTheirs {
+  font-family: var(--font-mono);
+}
+
+.accessMore {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-accent);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: calc(var(--space-1) / 2);
+}
+
+/* The card grows no further than this. */
+.accessRest {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--space-1) / 2);
+  overflow: auto;
+  max-block-size: calc(var(--size-row) * 4);
+  margin: var(--space-1) 0;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--color-item-hover);
+  list-style: none;
+}
+
+.actions {
+  display: flex;
+  gap: var(--space-2);
+  justify-content: flex-end;
+  padding: var(--space-4);
+}
+
+.primary,
+.secondary {
+  block-size: var(--size-row);
+  padding-inline: var(--space-4);
+  border: 0;
+  border-radius: var(--radius-full);
+  font: var(--text-label);
+  transition:
+    background-color var(--duration-fade-fast) var(--ease-standard),
+    transform var(--spring-press-duration) var(--spring-press);
+}
+
+.primary {
+  background: var(--color-accent);
+  color: var(--color-accent-fg);
+}
+
+.secondary {
+  background: var(--color-item-hover);
+  color: var(--color-fg);
+}
+
+.secondary:hover {
+  background: var(--color-item-active-bg);
+}
+
+.primary:active,
+.secondary:active {
+  transform: scale(0.97);
+}
+
+.primary:disabled {
+  opacity: 0.45;
+}
+
+/* ---------- The DRM notice's Chord Player row ---------- */
+
+.playerRow {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-4) var(--space-4) 0;
+}
+
+.wide {
+  inline-size: 100%;
+}
+
+.progressLabel {
+  color: var(--color-fg-muted);
+  font: var(--text-small);
+  font-variant-numeric: tabular-nums;
+}
+
+.progress {
+  overflow: hidden;
+  block-size: var(--space-1);
+  border-radius: var(--radius-full);
+  background: var(--color-item-hover);
+}
+
+.progressFill {
+  block-size: 100%;
+  border-radius: inherit;
+  background: var(--color-accent);
+  transition: inline-size var(--duration-fade-fast) var(--ease-standard);
+}
+
+.playerProblem {
+  margin: 0;
+  color: var(--color-danger);
+  font: var(--text-small);
+}
+
+/* The card's bottom edge when the player row is its last row. */
+.actionsEnd {
+  block-size: var(--space-4);
+}
+
+@media (forced-colors: active) {
+  .progress {
+    border: var(--size-hairline) solid CanvasText;
+  }
+
+  .progressFill {
+    background: Highlight;
+  }
+}
+
+/* ---------- Sign-in box (HTTP auth) ---------- */
+
+.authNotes {
+  display: contents;
+}
+
+.authRetry {
+  margin: var(--space-2) 0 0;
+  padding: 0 var(--space-4);
+  color: var(--color-danger);
+  font: var(--text-small);
+}
+
+.realm {
+  overflow-wrap: anywhere;
+}
+
+.authWarning {
+  display: flex;
+  gap: var(--space-2);
+  align-items: flex-start;
+  margin: var(--space-2) 0 0;
+  padding: 0 var(--space-4);
+  color: var(--color-fg-muted);
+  font: var(--text-small);
+}
+
+.authWarning svg {
+  flex: none;
+  margin-block-start: calc(var(--space-1) / 2);
+  color: var(--color-danger);
+}
+
+.authFields {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: var(--space-2) var(--space-3);
+  align-items: center;
+  margin: var(--space-3) 0 0;
+  padding: 0 var(--space-4);
+}
+
+.authLabel {
+  color: var(--color-fg-muted);
+  font: var(--text-small);
+}
+
+.authInput {
+  min-inline-size: 0;
+  block-size: var(--size-icon-button);
+  padding-inline: var(--space-3);
+  border: 0;
+  border-radius: var(--radius-sm);
+  outline: 0;
+  background: var(--color-item-hover);
+  color: var(--color-fg);
+  font: var(--text-small);
+  user-select: text;
+}
+
+.authInput:focus-visible {
+  box-shadow: 0 0 0 var(--size-focus-ring) var(--color-accent);
+}
+
+.authInput[aria-invalid] {
+  box-shadow: 0 0 0 var(--size-hairline) var(--color-danger);
+}
+
+/* Focused with a problem: the error's hairline inside the focus ring, both seen. */
+.authInput[aria-invalid]:focus-visible {
+  box-shadow:
+    inset 0 0 0 var(--size-hairline) var(--color-danger),
+    0 0 0 var(--size-focus-ring) var(--color-accent);
+}
+
+/* The sign-in box holds the keyboard itself (Escape) while Sign in waits its moment: no ring for that. */
+.authBox:focus {
+  outline: none;
+}
+
+/* The sign-in box's saved sign-ins (S17 §10): a chooser of usernames, and *Unlock passwords* while locked. */
+.authChooser {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: var(--space-3) 0 0;
+  padding: 0 var(--space-3);
+}
+
+.authAccount,
+.authUnlock {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  padding: var(--space-1) var(--space-2);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--color-fg);
+  font: var(--text-small);
+  text-align: start;
+}
+
+.authUnlock {
+  margin: var(--space-3) var(--space-3) 0;
+}
+
+/* The account picked in a change card's chooser (the owner's design 5A). */
+.authTick {
+  flex: none;
+  margin-inline-start: auto;
+  color: var(--color-accent);
+}
+
+.authAccount:hover,
+.authUnlock:hover,
+.authAccount[aria-selected='true'] {
+  background: var(--color-item-hover);
+}
+
+.authAccount:focus-visible,
+.authUnlock:focus-visible {
+  outline: var(--size-focus-ring) solid var(--color-focus-ring);
+  outline-offset: var(--size-hairline);
+}
+
+/* ---------- Unlock passwords ---------- */
+
+/* *Keep unlocked on this computer*: a switch, and what it gives up under its label. */
+.keepRow {
+  display: flex;
+  gap: var(--space-3);
+  align-items: flex-start;
+  margin: var(--space-3) 0 0;
+  padding: 0 var(--space-4);
+}
+
+.keepText {
+  display: flex;
+  flex-direction: column;
+  font: var(--text-small);
+}
+
+.keepWhy {
+  color: var(--color-fg-muted);
+}
+
+/* As Settings' switch (DESIGN.md §7.1). */
+.switch {
+  position: relative;
+  flex: none;
+  inline-size: var(--size-switch-width);
+  block-size: var(--size-switch-height);
+  margin-block-start: calc(var(--space-1) / 2);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-full);
+  background: var(--color-fg-subtle);
+  transition: background-color var(--duration-fade-base) var(--ease-standard);
+}
+
+.switch[aria-checked='true'] {
+  background: var(--color-accent);
+}
+
+.knob {
+  position: absolute;
+  inset-block-start: calc((var(--size-switch-height) - var(--size-switch-knob)) / 2);
+  inset-inline-start: calc((var(--size-switch-height) - var(--size-switch-knob)) / 2);
+  inline-size: var(--size-switch-knob);
+  block-size: var(--size-switch-knob);
+  border-radius: var(--radius-full);
+  background: var(--color-surface-raised);
+  box-shadow: var(--shadow-raised);
+  transition: transform var(--spring-snappy-duration) var(--spring-snappy);
+}
+
+.switch[aria-checked='true'] .knob {
+  transform: translateX(calc(var(--size-switch-width) - var(--size-switch-height)));
+}
+
+@media (forced-colors: active) {
+  .switch {
+    border: var(--size-hairline) solid ButtonText;
+  }
+
+  .switch[aria-checked='true'] {
+    forced-color-adjust: none;
+    background: Highlight;
+  }
+
+  .knob {
+    forced-color-adjust: none;
+    background: ButtonText;
+  }
+
+  .switch[aria-checked='true'] .knob {
+    background: HighlightText;
+  }
+}
+
+/* ---------- Screen-share picker ---------- */
+
+/* Wider than the other cards: two thumbnails side by side. */
+.shareCard {
+  inline-size: calc(var(--size-popover-card) + var(--space-16));
+}
+
+.shareTabs {
+  display: flex;
+  gap: var(--space-1);
+  margin: var(--space-3) var(--space-4) 0;
+  padding: var(--space-1);
+  border-radius: var(--radius-sm);
+  background: var(--color-item-hover);
+}
+
+.shareTab {
+  flex: 1;
+  block-size: var(--size-hit-min);
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--color-fg-muted);
+  font: var(--text-small);
+}
+
+.shareTab[aria-selected='true'] {
+  background: var(--color-surface-raised);
+  box-shadow: var(--shadow-raised);
+  color: var(--color-fg);
+}
+
+.shareTab:disabled {
+  opacity: 0.45;
+}
+
+.sources {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+  max-block-size: calc(var(--size-popover-card) * 1.25);
+  margin: var(--space-3) 0 0;
+  padding: var(--space-1) var(--space-4);
+  overflow-y: auto;
+}
+
+.source {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-1);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-fg-muted);
+  text-align: start;
+}
+
+.source:hover {
+  background: var(--color-item-hover);
+}
+
+.source[aria-selected='true'] {
+  box-shadow: 0 0 0 var(--size-focus-ring) var(--color-accent);
+  color: var(--color-fg);
+}
+
+.thumbnail {
+  display: block;
+  inline-size: 100%;
+  aspect-ratio: 16 / 9;
+  border-radius: var(--radius-xs);
+  background: var(--color-item-hover);
+  object-fit: contain;
+}
+
+.sourceName {
+  overflow: hidden;
+  font: var(--text-small);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sourcesEmpty {
+  grid-column: 1 / -1;
+  margin: 0;
+  padding: var(--space-4) 0;
+  color: var(--color-fg-muted);
+  font: var(--text-small);
+  text-align: center;
+}
+
+/* Tabs: a list of rows, the asking tab first (DESIGN.md §7.1, the share picker). */
+.tabSources {
+  display: flex;
+  flex-direction: column;
+  max-block-size: calc(var(--size-row) * 7);
+  margin: var(--space-3) 0 0;
+  padding: var(--space-1) var(--space-3);
+  overflow-y: auto;
+}
+
+.tabSource {
+  display: flex;
+  flex: none;
+  gap: var(--space-2);
+  align-items: center;
+  block-size: var(--size-row);
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-fg);
+  font: var(--text-body);
+  text-align: start;
+  transition: background-color var(--duration-fade-fast) var(--ease-standard);
+}
+
+.tabSource:hover {
+  background: var(--color-item-hover);
+}
+
+.tabSource[aria-selected='true'] {
+  background: var(--color-item-active-bg);
+  box-shadow: inset 0 0 0 var(--size-focus-ring) var(--color-accent);
+}
+
+.tabSourceName {
+  flex: 1;
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tabSourceHost,
+.selfTag {
+  flex: none;
+  max-inline-size: 40%;
+  overflow: hidden;
+  color: var(--color-fg-muted);
+  font: var(--text-small);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.selfTag {
+  color: var(--color-accent);
+  font: var(--text-micro);
+}
+
+/* The system's own picker for screens and windows (macOS 15+, Wayland): first in the row, apart from the answers. */
+.systemPicker {
+  display: inline-flex;
+  gap: var(--space-1);
+  align-items: center;
+  margin-inline-end: auto;
+  padding-inline: var(--space-3);
+}
+
+.shareAudio {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  margin: var(--space-3) var(--space-4) 0;
+  font: var(--text-small);
+}
+
+.shareAudio input {
+  accent-color: var(--color-accent);
+}
+
+/* ---------- Windows High Contrast (DESIGN.md §10) ---------- */
+
+@media (forced-colors: active) {
+  .shareTab[aria-selected='true'],
+  .source[aria-selected='true'],
+  .tabSource[aria-selected='true'] {
+    forced-color-adjust: none;
+    background: Highlight;
+    color: HighlightText;
+  }
+
+  .card {
+    border: var(--size-hairline) solid CanvasText;
+  }
+}
+
+/* ---------- Passwords: the menu under a field (S17 §9) ---------- */
+
+/* Placed under the field by main; its left edge is the card's, inside the view's padding. */
+.menuRoot {
+  align-items: flex-start;
+}
+
+.passwordMenu {
+  position: relative;
+  inline-size: max-content;
+  min-inline-size: var(--size-password-menu);
+  max-inline-size: var(--size-popover-card);
+  padding: var(--space-1);
+}
+
+.menuList {
+  display: flex;
+  flex-direction: column;
+}
+
+.menuRow {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-sm);
+  cursor: default;
+}
+
+.menuRow:hover,
+.menuRow[aria-selected='true'] {
+  background: var(--color-item-hover);
+}
+
+/* The generator's row: its text takes the room, leaving ↻'s at the end. */
+.menuGrow {
+  flex: 1;
+}
+
+.menuGenerator {
+  padding-inline-end: calc(var(--size-icon-button) + var(--space-2));
+}
+
+/* ↻, over the generator row's end: beside its option, not in it (a button can't be inside one). */
+.menuRegenerate {
+  position: absolute;
+  inset-inline-end: calc(var(--space-2) + var(--space-1));
+}
+
+/* The generated password, on the row's second line: mono, small (the owner's design 3A). */
+.menuMono {
+  overflow: hidden;
+  color: var(--color-fg);
+  font: var(--text-small);
+  font-family: var(--font-mono);
+  letter-spacing: 0.02em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The first account under the generator's row, past a hairline as Other passwords… is. */
+.menuDivided {
+  position: relative;
+  margin-block-start: var(--space-2);
+}
+
+.menuDivided::before {
+  position: absolute;
+  inset-block-start: calc(var(--space-1) * -1);
+  inset-inline: var(--space-2);
+  block-size: var(--size-hairline);
+  background: var(--color-item-hover);
+  content: '';
+}
+
+/* Other passwords…: under the accounts, past a hairline. */
+.menuMore {
+  position: relative;
+  margin-block-start: var(--space-2);
+  color: var(--color-fg-muted);
+}
+
+.menuMore::before {
+  position: absolute;
+  inset-block-start: calc(var(--space-1) * -1);
+  inset-inline: var(--space-2);
+  block-size: var(--size-hairline);
+  background: var(--color-item-hover);
+  content: '';
+}
+
+.menuIcon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  inline-size: var(--space-5);
+  block-size: var(--space-5);
+  border-radius: var(--radius-full);
+  background: color-mix(in oklab, var(--color-accent) 14%, transparent);
+  color: var(--color-accent);
+  font: var(--text-micro);
+  font-weight: 650;
+}
+
+.menuText {
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 0;
+  font: var(--text-body);
+}
+
+.menuUser,
+.menuHost {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.menuHost {
+  color: var(--color-fg-muted);
+  font: var(--text-small);
+}
+
+.menuWarning {
+  display: flex;
+  gap: var(--space-1);
+  align-items: center;
+  margin: var(--space-1) 0 0;
+  padding: var(--space-1) var(--space-2);
+  color: var(--color-fg-muted);
+  font: var(--text-small);
+}
+
+.menuWarning svg {
+  flex: none;
+  color: var(--color-danger);
+}
+
+/* ---------- Passwords: the save and update cards (S17 §9) ---------- */
+
+.savedPassword {
+  display: flex;
+  gap: var(--space-1);
+  align-items: center;
+  min-inline-size: 0;
+  block-size: var(--size-icon-button);
+  padding-inline: var(--space-3) 0;
+  border-radius: var(--radius-sm);
+  background: var(--color-item-hover);
+  font: var(--text-small);
+}
+
+.dots,
+.revealed {
+  flex: 1;
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dots {
+  color: var(--color-fg-muted);
+}
+
+.revealed {
+  font-family: var(--font-mono);
+  user-select: text;
+}
+
+.saveStep {
+  margin: var(--space-3) 0 0;
+  padding: 0 var(--space-4);
+}
+
+/* A quiet action beside the primary one: Never for this site. */
+.link {
+  margin-inline-end: auto;
+  padding: 0 var(--space-1);
+  border: 0;
+  background: none;
+  color: var(--color-fg-muted);
+  font: var(--text-small);
+}
+
+.link:hover:not(:disabled) {
+  color: var(--color-fg);
+  text-decoration: underline;
+}
+
+@media (forced-colors: active) {
+  .menuRow[aria-selected='true'] {
+    forced-color-adjust: none;
+    background: Highlight;
+    color: HighlightText;
+  }
+
+  .menuMore::before {
+    background: CanvasText;
+  }
+}
+
+/* The save card while the site could still say no (S17 §6, phase 3A-2; the owner's design 1A). */
+.primaryBusy {
+  display: inline-flex;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+.spin {
+  inline-size: var(--space-3);
+  block-size: var(--space-3);
+  border: var(--size-focus-ring) solid currentColor;
+  border-inline-end-color: transparent;
+  border-radius: var(--radius-full);
+  animation: save-spin var(--duration-spin) linear infinite;
+}
+
+@keyframes save-spin {
+  to {
+    rotate: 1turn;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spin {
+    animation: none;
+    border-inline-end-color: currentColor;
+    opacity: 0.5;
+  }
+}
+
+.offerIconWarn {
+  color: var(--color-danger);
+}
+
+/* Per-site permissions card opened from the address bar's site permissions button. */
+.sitePermCard {
+  inline-size: max-content;
+  min-inline-size: var(--size-popover-card);
+}
+
+.sitePermList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: var(--space-3) 0 0;
+  padding: 0 var(--space-4);
+  list-style: none;
+}
+
+.sitePermRow {
+  display: flex;
+  gap: var(--space-4);
+  align-items: center;
+  justify-content: space-between;
+}
+
+.sitePermName {
+  display: inline-flex;
+  min-inline-size: 0;
+  gap: var(--space-2);
+  align-items: center;
+  overflow: hidden;
+  color: var(--color-fg);
+  font: var(--text-label);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sitePermName svg {
+  flex: none;
+  color: var(--color-fg-muted);
+}
+
+.sitePermSeg {
+  display: inline-flex;
+  flex: none;
+  gap: var(--size-hairline);
+  padding: var(--size-hairline);
+  border: var(--size-hairline) solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-item-hover);
+}
+
+.sitePermOption {
+  padding: var(--space-1) var(--space-2);
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--color-fg-muted);
+  font: var(--text-small);
+}
+
+.sitePermOption[data-active] {
+  background: var(--color-surface);
+  color: var(--color-fg);
+  font-weight: 600;
+}
+
+.sitePermOption[data-allow] {
+  background: var(--color-accent);
+  color: var(--color-accent-fg);
+}
+
+.sitePermOption:focus-visible {
+  outline: var(--size-focus-ring) solid var(--color-focus-ring);
+  outline-offset: var(--size-hairline);
+}
+
+.sitePermFoot {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  justify-content: space-between;
+  margin-block-start: var(--space-3);
+  padding: var(--space-2) var(--space-4) var(--space-3);
+  border-block-start: var(--size-hairline) solid var(--color-border);
+}
+
+.sitePermHint {
+  color: var(--color-fg-muted);
+  font: var(--text-small);
+}

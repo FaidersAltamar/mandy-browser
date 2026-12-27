@@ -1,0 +1,57 @@
+/* A chord's texture over its tint (Texture.tsx): oversized, so its drift never shows an edge. */
+
+.texture {
+  position: absolute;
+  inset: -20%;
+  background-repeat: no-repeat;
+  background-size: 100% 100%;
+  filter: blur(var(--space-6));
+  pointer-events: none;
+  transition: opacity var(--duration-fade-slow) var(--ease-standard);
+  animation: texture-drift var(--duration-texture) ease-in-out infinite alternate;
+}
+
+.texture[data-texture='silk'] {
+  filter: blur(var(--space-3));
+  animation-name: texture-sway;
+}
+
+.texture[data-texture='aurora'] {
+  animation-name: texture-sway;
+}
+
+.texture[data-texture='halo'] {
+  filter: blur(var(--space-4));
+}
+
+@keyframes texture-drift {
+  from {
+    transform: translate(-4%, -3%) scale(1);
+  }
+
+  to {
+    transform: translate(4%, 3%) scale(1.08);
+  }
+}
+
+@keyframes texture-sway {
+  from {
+    transform: translateX(-6%) rotate(-2deg);
+  }
+
+  to {
+    transform: translateX(6%) rotate(2deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .texture {
+    animation: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .texture {
+    display: none;
+  }
+}

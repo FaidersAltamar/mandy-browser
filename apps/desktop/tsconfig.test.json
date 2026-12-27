@@ -1,0 +1,57 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "composite": true,
+    "noEmit": false,
+    "emitDeclarationOnly": true,
+    "outDir": "node_modules/.tsc/test",
+    "jsx": "react-jsx",
+    "lib": [
+      "ES2024",
+      "DOM",
+      "DOM.Iterable"
+    ],
+    "types": [
+      "node"
+    ]
+  },
+  "include": [
+    "test/e2e",
+    "test/forms",
+    "playwright.forms.config.ts",
+    "test/signin-sweep",
+    "playwright.sweep.config.ts",
+    "src/passwords",
+    "test/fixtures",
+    "test/spa",
+    "test/packaged",
+    "test/shots",
+    "test/run-temp.ts",
+    "test/dictionaries.ts",
+    "src/renderer/env.d.ts",
+    "src/main/assistant/extract.ts",
+    "src/main/assistant/forms.ts",
+    "src/main/control/dom-safe.ts",
+    "src/main/control/extract.ts",
+    "src/main/control/forms.ts",
+    "src/main/page-call.ts",
+    "src/main/pixel-size.ts",
+    "src/main/dictation/audio.ts",
+    "src/main/dictation/engine.ts",
+    "src/main/dictation/microphone.ts",
+    "src/main/dictation/page.ts",
+    "src/main/dictation/session.ts",
+    "src/main/dictation/steps.ts",
+    "test/unit/small-speech-model.ts",
+    "src/main/dictation/walls.ts",
+    "src/main/dictation/words.ts",
+    "src/main/schemes.ts",
+    "src/main/proxy.ts",
+    "src/main/requests.ts",
+    "src/main/urls.ts",
+    "src/main/safe-browsing/database.ts",
+    "src/main/safe-browsing/proto.ts",
+    "src/main/safe-browsing/rice.ts",
+    "src/main/safe-browsing/url.ts"
+  ]
+}

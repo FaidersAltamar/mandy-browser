@@ -1,0 +1,46 @@
+/* First run's opening: a dark field over the whole window, the ribbon of light, the logo and the name. */
+
+.intro {
+  position: fixed;
+  inset: 0;
+  z-index: calc(var(--z-popover) + 10);
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  cursor: default;
+}
+
+.glow {
+  position: absolute;
+  inline-size: 70vmin;
+  block-size: 70vmin;
+  border-radius: 50%;
+  filter: blur(calc(var(--space-8) * 1.5));
+}
+
+.ribbon {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+}
+
+.center {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  align-items: center;
+}
+
+.mark {
+  inline-size: calc(var(--space-16) * 1.75);
+  block-size: calc(var(--space-16) * 1.75);
+  border-radius: 22%;
+}
+
+.name {
+  margin: 0;
+  font: var(--text-display);
+  letter-spacing: var(--text-display-tracking);
+}

@@ -1,0 +1,35 @@
+node_modules/
+out/
+dist/
+release/
+coverage/
+.vite/
+*.tsbuildinfo
+*.log
+.env
+.env.*
+!.env.example
+.DS_Store
+Thumbs.db
+test-results/
+playwright-report/
+.cache/
+# Test and QA temp folders when CHORD_TEST_TEMP isn't set (scripts/test-temp.mjs, #364)
+.tmp/
+spikes/**/results/
+
+# Design QA captures (scripts/dev/qa-windows.mjs)
+.qa/
+
+# The full-size screenshots (scripts/dev/shots.mjs); the site's WebP files are kept instead
+site/shots/
+
+# Flatpak builds (flatpak/build.sh, docs/releasing/flathub.md)
+flatpak/generated-sources.json
+flatpak/.flatpak-builder/
+flatpak/build-dir/
+flatpak/repo/
+
+# Agent worktrees and local Claude Code state; the repo's skills are shared (.claude/skills, AGENTS.md)
+.claude/*
+!.claude/skills/

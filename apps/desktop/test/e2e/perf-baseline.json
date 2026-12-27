@@ -1,0 +1,123 @@
+{
+  "linux-arm64-x11": {
+    "from": "CI run 40246180234",
+    "date": "2026-10-26",
+    "launch": 3.66,
+    "memoryMb": {
+      "main": 85.1,
+      "shell": 34.6,
+      "command bar": 26.9,
+      "popover": 25.1,
+      "hover preview": 21.9,
+      "page": 19.2,
+      "GPU": 34.5,
+      "chord-data": 20.3
+    }
+  },
+  "linux-x64-wayland": {
+    "from": "CI run 40246180234",
+    "date": "2026-10-26",
+    "launch": 3.57,
+    "memoryMb": {
+      "main": 85,
+      "shell": 35.6,
+      "command bar": 27,
+      "popover": 25.9,
+      "hover preview": 23.2,
+      "page": 20.7,
+      "GPU": 32.3,
+      "chord-data": 20.3
+    }
+  },
+  "linux-x64-wayland, container, 4 CPUs": {
+    "from": "Linux container, 4 CPUs",
+    "date": "2026-10-25",
+    "launch": 4.22,
+    "memoryMb": {
+      "main": 84.1,
+      "shell": 34.9,
+      "command bar": 27.3,
+      "popover": 25.2,
+      "hover preview": 21.7,
+      "page": 19,
+      "GPU": 32.3,
+      "chord-data": 20.3
+    }
+  },
+  "linux-x64-x11": {
+    "from": "CI run 40246180234; frame preloads: the highest of CI runs 47688720015, 47688728991 and 47688738059, each number, as the median of 16 passes' own on − off (2026-12-06, #937); own frames: the highest of CI runs 47711485200, 47711491280 and 47711496921, each the median of ten loads (2026-12-06, #942)",
+    "date": "2026-10-26",
+    "launch": 3.91,
+    "memoryMb": {
+      "main": 85.7,
+      "shell": 35.2,
+      "command bar": 27.9,
+      "popover": 26.2,
+      "hover preview": 22.9,
+      "page": 20.8,
+      "GPU": 34.1,
+      "chord-data": 20.3
+    },
+    "framePreloads": {
+      "pageLoadMs": 81.5,
+      "firstScriptMs": 149.9,
+      "memoryMb": 32.1
+    },
+    "ownFrames": {
+      "loadMs": 133.3
+    }
+  },
+  "linux-x64-x11, container, 4 CPUs": {
+    "from": "Linux container, 4 CPUs",
+    "date": "2026-10-25",
+    "launch": 4.48,
+    "memoryMb": {
+      "main": 85.2,
+      "shell": 35.1,
+      "command bar": 27.3,
+      "popover": 25.2,
+      "hover preview": 21.8,
+      "page": 19,
+      "GPU": 34.1,
+      "chord-data": 20.2
+    }
+  },
+  "win32-arm64": {
+    "from": "CI run 40246180234; chord-data: the median of 37 CI runs, 2026-10-26 to 2026-11-06",
+    "date": "2026-11-06",
+    "launch": 3.16,
+    "memoryMb": {
+      "main": 138.3,
+      "shell": 49.6,
+      "command bar": 41.1,
+      "popover": 36.2,
+      "hover preview": 31.6,
+      "page": 27,
+      "GPU": 23.9,
+      "chord-data": 30.6
+    }
+  },
+  "win32-x64": {
+    "from": "CI run 40246180234; popover and chord-data: the medians of 39 CI runs on main, 2026-11-25 to 2026-11-26 (#288); frame preloads: the highest of seven CI runs' medians of each pass's own on − off, each number: 47688692289, 47688701595 and 47688710816 at 16 passes, and main's 47688532576, 47688539463, 47688546841 and 47688554544 at 10 (2026-12-06, #937); own frames: the highest of CI runs 47711488146, 47711494025 and 47711499673, each the median of ten loads (2026-12-06, #942)",
+    "date": "2026-11-26",
+    "launch": 3.64,
+    "memoryMb": {
+      "main": 135.1,
+      "shell": 51.2,
+      "command bar": 36.8,
+      "popover": 34.3,
+      "hover preview": 28.5,
+      "page": 25.9,
+      "GPU": 20.5,
+      "chord-data": 28.9
+    },
+    "framePreloads": {
+      "pageLoadMs": 97,
+      "firstScriptMs": 108.9,
+      "memoryMb": 13.4
+    },
+    "ownFrames": {
+      "loadMs": 174.9
+    }
+  }
+}

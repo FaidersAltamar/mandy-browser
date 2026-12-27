@@ -1,0 +1,39 @@
+.panel {
+  inset-block-start: calc(var(--space-6) * 2);
+  inset-inline-start: 50%;
+  max-block-size: none;
+  translate: -50% 0;
+}
+
+.code {
+  display: block;
+  inline-size: 100%;
+  aspect-ratio: 1;
+  border-radius: var(--radius-md);
+}
+
+.hint {
+  margin: var(--space-2) var(--space-1) 0;
+  color: var(--color-fg-muted);
+  font: var(--text-small);
+  text-align: center;
+}
+
+.address {
+  display: flex;
+  gap: var(--space-1);
+  align-items: center;
+  margin-block-start: var(--space-2);
+  padding: var(--space-1) var(--space-1) var(--space-1) var(--space-2);
+  border-radius: var(--radius-sm);
+  background: color-mix(in oklab, var(--color-fg) 6%, transparent);
+}
+
+.url {
+  flex: 1;
+  overflow: hidden;
+  color: var(--color-fg-muted);
+  font: var(--text-small);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
