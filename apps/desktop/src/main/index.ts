@@ -88,6 +88,7 @@ import { SyncService } from './sync';
 import { handle, send } from './ipc';
 import { AgentActivity } from './agents/activity';
 import { Schedules } from './schedules';
+import { LiveFolders } from './live-folders';
 import { readScheduledPage, runScheduled } from './schedule-run';
 import { QUICK_ASK_MS, QUICK_PAGE_MAX, QUICK_TOOL, quickInstructions } from './quick-ask';
 import { readPage } from './control/extract';
@@ -209,6 +210,7 @@ let assistant: AssistantService | undefined;
 /** The home page's Actividad and Tareas: what outside agents did, and the assistant's scheduled tasks. */
 let activity: AgentActivity | undefined;
 let schedules: Schedules | undefined;
+let liveFolders: LiveFolders | undefined;
 /** Your presses in each shell: main's own proof for a dictation's start (S21). */
 const presses = new Presses();
 /** The message box's dictation, once it has been used; null in a build without it. */
@@ -648,6 +650,7 @@ function registerIpc(): void {
   handle('effects:view', (_request, sender) => browser!.effects.view(senderWindow(sender).id));
   handle('effects:do', (action, sender) => browser!.effects.act(senderWindow(sender), action));
   handle('settings:effects', (change) => browser!.effects.settingsChange(change));
+  handle('settings:downloadRules', (request, sender) => browser!.downloadRules(request, browser!.settingsWindowOf(sender)));
   handle('screenshots:list', (_request, sender) => browser!.screenshots.list(senderWindow(sender)));
   handle('screenshots:do', ({ id, do: action }, sender) => browser!.screenshots.act(senderWindow(sender), id, action));
   handle('screenshots:clear', (_request, sender) => browser!.screenshots.clear(senderWindow(sender)));
@@ -670,6 +673,7 @@ function registerIpc(): void {
     if (w.markOverlayReady()) browser!.peekShown(w);
   });
   handle('overlay:preconnect', ({ url }, sender) => browser!.preconnect(senderWindow(sender), url));
+  handle('overlay:moveToChord', ({ nodeId, chordId }, sender) => browser!.moveToChord(senderWindow(sender), nodeId, chordId));
   handle('layout:anchor', (rect, sender) => senderWindow(sender).setAnchor(rect));
   handle('perf:shell', ({ milestone }, sender) => {
     markLaunch(milestone === 'ready' ? 'shellReady' : 'shellPainted');
@@ -1210,6 +1214,7 @@ if (!app.requestSingleInstanceLock()) {
           agents: () => agents?.quit(),
           'agent activity': async () => {
             schedules?.stop();
+            liveFolders?.stop();
             await activity?.save();
           },
           // Over as this is called, its microphone first, and none is made from here on; then the engine's process is waited for.
@@ -1753,6 +1758,15 @@ if (!app.requestSingleInstanceLock()) {
     const watching = schedules;
     browser.watchPage = (page) => watching.watch(page);
     afterLaunch.run(() => schedules!.start());
+    const live = new LiveFolders({
+      file: join(app.getPath('userData'), 'live-folders.json'),
+      state: () => browser!.store.state,
+      dispatch: (command) => browser!.store.dispatch(command),
+      isOpen: (nodeId) => browser!.store.state.live[nodeId] !== undefined,
+    });
+    liveFolders = live;
+    browser.liveFolders = live;
+    afterLaunch.run(() => live.start());
     browser.hasDictation = dictationBuilt({ packaged: app.isPackaged });
     assistant.dictation = { has: dictationOn, shown: (windowId) => tellDictation((d) => d.shown(windowId)) };
     // Outside agents (S18): Settings → Agents off (the default), nothing; on, one pipe and one token file, started without

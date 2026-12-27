@@ -1,0 +1,132 @@
+.panel {
+  inset-block: calc(var(--space-6) * 2) var(--space-6);
+  inset-inline: var(--space-6);
+  inline-size: auto;
+  max-block-size: none;
+}
+
+.header {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  padding: var(--space-1);
+}
+
+.filter {
+  flex: 1;
+  min-inline-size: 0;
+  padding: var(--space-2) var(--space-3);
+  border: 0;
+  border-radius: var(--radius-sm);
+  outline: none;
+  background: color-mix(in oklab, var(--color-fg) 6%, transparent);
+  color: var(--color-fg);
+  font: var(--text-body);
+}
+
+.hint {
+  margin: 0 var(--space-2) var(--space-2);
+  color: var(--color-fg-muted);
+  font: var(--text-small);
+}
+
+.columns {
+  display: flex;
+  flex: 1;
+  gap: var(--space-2);
+  min-block-size: 0;
+  overflow-x: auto;
+}
+
+.column {
+  display: flex;
+  flex: 0 0 calc(var(--size-popover-card) * 0.75);
+  flex-direction: column;
+  min-block-size: 0;
+  padding: var(--space-2);
+  border-radius: var(--radius-md);
+  background: color-mix(in oklab, var(--color-fg) 4%, transparent);
+  transition: background-color var(--duration-fade-fast) var(--ease-standard);
+}
+
+.column[data-over] {
+  background: color-mix(in oklab, var(--color-accent) 18%, transparent);
+}
+
+.chord {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  margin: 0;
+  padding: var(--space-1) var(--space-1) var(--space-2);
+  font: var(--text-label);
+}
+
+.count {
+  margin-inline-start: auto;
+  color: var(--color-fg-muted);
+  font: var(--text-small);
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-block-size: 0;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.card {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  inline-size: 100%;
+  padding: var(--space-2);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-raised);
+  color: var(--color-fg);
+  text-align: start;
+  cursor: default;
+}
+
+.card:hover {
+  background: var(--color-item-hover);
+}
+
+.card[data-current] {
+  background: var(--color-item-active-bg);
+}
+
+.text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-inline-size: 0;
+}
+
+.ellipsis {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.host {
+  color: var(--color-fg-muted);
+  font: var(--text-small);
+}
+
+.pin {
+  flex: none;
+  color: var(--color-fg-muted);
+}
+
+.empty {
+  padding: var(--space-3) var(--space-1);
+  color: var(--color-fg-muted);
+  font: var(--text-small);
+  text-align: center;
+}

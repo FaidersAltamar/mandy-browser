@@ -60,6 +60,7 @@ import {
   type WindowModel,
   cleanAgentsAllowed,
   cleanSavedPrompts,
+  cleanDownloadRules,
   cleanChordActing,
 } from './model';
 import { routeFor, routeKey } from './links';
@@ -2336,6 +2337,8 @@ function run(draft: Draft<State>, cmd: Command, ctx: Context, effects: Effect[])
       if (cleanLinks !== undefined && draft.settings.cleanLinks !== cleanLinks) draft.settings.cleanLinks = cleanLinks;
       if (sidebarSide !== undefined && draft.settings.sidebarSide !== sidebarSide) draft.settings.sidebarSide = sidebarSide;
       if (cmd.settings.prompts !== undefined) draft.settings.prompts = cleanSavedPrompts(cmd.settings.prompts);
+      if (cmd.settings.rejectCookies !== undefined && draft.settings.rejectCookies !== cmd.settings.rejectCookies) draft.settings.rejectCookies = cmd.settings.rejectCookies;
+      if (cmd.settings.downloadRules !== undefined) draft.settings.downloadRules = cleanDownloadRules(cmd.settings.downloadRules);
       if (miniWindowSize !== undefined) {
         const size = miniWindowSize && { width: clampSize(miniWindowSize.width), height: clampSize(miniWindowSize.height) };
         const same = size && draft.settings.miniWindowSize?.width === size.width && draft.settings.miniWindowSize.height === size.height;

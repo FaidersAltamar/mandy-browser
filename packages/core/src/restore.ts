@@ -39,6 +39,7 @@ import {
   isId,
   isPrivateProfile,
   cleanSavedPrompts,
+  cleanDownloadRules,
   cleanChordActing,
 } from './model';
 import { cleanOffSites } from './ad-blocking';
@@ -250,6 +251,8 @@ export function restoreSettings(saved: Record<string, unknown>, platform?: Platf
   if (typeof saved['cleanLinks'] === 'boolean') settings.cleanLinks = saved['cleanLinks'];
   if (saved['sidebarSide'] === 'left' || saved['sidebarSide'] === 'right') settings.sidebarSide = saved['sidebarSide'];
   settings.prompts = cleanSavedPrompts(saved['prompts']);
+  if (typeof saved['rejectCookies'] === 'boolean') settings.rejectCookies = saved['rejectCookies'];
+  settings.downloadRules = cleanDownloadRules(saved['downloadRules']);
   settings.miniWindowSize = restoreMiniSize(saved['miniWindowSize']);
   const devtools = saved['devtools'];
   if (devtools && typeof devtools === 'object') settings.devtools = cleanDevtoolsSettings(settings.devtools, devtools as Record<string, unknown>);

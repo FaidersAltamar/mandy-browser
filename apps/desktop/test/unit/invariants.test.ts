@@ -298,6 +298,20 @@ const AUDITED: Record<string, [Site['kind'], string, string][]> = {
       "the PDF a tab shows, for a read tool: `readable` (isNeverReadable) is checked before the fetch, and `redirect: 'error'` refuses redirects (Electron's session.fetch always leaves response.url empty)",
     ],
   ],
+  'browser.ts': [
+    [
+      'fetch',
+      'contents.session',
+      "Install as app's big icon (apple-touch-icon) for a tab of yours: no credentials, no redirect; never an agent's page (isAgentPage)",
+    ],
+  ],
+  'dev-mode.ts': [
+    [
+      'debugger',
+      'debug',
+      "Developer Mode's light/dark, print and JavaScript switches, through the debugger queue, on a tab of yours only (never offered on an agent's page); detached only if it attached it (mine)",
+    ],
+  ],
   'devtools.ts': [['window-open', 'contents', 'DevTools: denied']],
   'dictation/walls.ts': [['window-open', 'contents', "dictation's own pages, the speech engine's and the microphone's (S21): denied"]],
   'extensions/index.ts': [['window-open', 'win.webContents', "an extension's own window: links become tabs of yours"]],
@@ -467,6 +481,11 @@ function moves(source: string): Move[] {
  */
 const LOADS: Record<string, [string, string, string][]> = {
   'main/browser.ts': [['loadURL', 'contents', "an image search's upload into a tab: started by the gate (tabs.queueLoad, the `upload` it's given)"]],
+  'main/dev-mode.ts': [
+    ['reload', 'actions', "Developer Mode's reload without cache: browser's reloadPage, your Reload (tabs.reload, yours)"],
+    ['reload', 'actions', "after Developer Mode switched JavaScript off or on: browser's reloadPage (tabs.reload, yours)"],
+    ['reload', 'actions', "after Developer Mode changed the user agent: browser's reloadPage (tabs.reload, yours)"],
+  ],
   'main/context-menu.ts': [['reload', 'deps', "a page's menu's Reload: `deps.reload`, which a page's menu must have (WebMenuDeps): tabs.reload"]],
   'main/index.ts': [
     ['reload', 'browser.tabs', "the page's Reload key: tabs.reload, the gate (Browser's own tab manager, by another name here)"],

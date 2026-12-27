@@ -52,6 +52,11 @@ import {
   Activity,
   CalendarClock,
   MessageSquareText,
+  Sparkles,
+  LayoutGrid,
+  Rss,
+  Wrench,
+  BookmarkPlus,
 } from 'lucide-react';
 import { motion, MotionConfig } from 'motion/react';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent } from 'react';
@@ -72,6 +77,7 @@ import { DownloadsPanel } from './DownloadsPanel';
 import { ExtensionsPanel } from './ExtensionsPanel';
 import { PeekChrome } from './Peek';
 import { QrPanel } from './QrPanel';
+import { AllTabsPanel } from './AllTabsPanel';
 import { Prose } from '../shared/Prose';
 import { buildResults, completionFor, destinationOf, scopeFor, scopeLabel, type Filter, type Result, type Scope } from './results';
 
@@ -179,6 +185,12 @@ const ACTION_ICONS: Partial<Record<ActionId, typeof X>> = {
   'page.translate': Languages,
   'page.point': MousePointerClick,
   'page.watch': BellRing,
+  'today.tidy': Sparkles,
+  'tabs.all': LayoutGrid,
+  'folder.live': Rss,
+  'page.installApp': AppWindow,
+  'page.dev': Wrench,
+  'data.exportBookmarks': BookmarkPlus,
   'app.home': House,
   'app.agentActivity': Activity,
   'app.scheduledTasks': CalendarClock,
@@ -722,6 +734,17 @@ export function CommandBar({ info: infoSource, mirror }: { info: Live<SystemInfo
       <div style={style}>
         <CaptureLayer key={session.openedAt} capture={session.capture} onClose={dismiss} onTaken={() => setSession(null)} />
       </div>
+    );
+  }
+
+  if (session.mode === 'alltabs') {
+    return (
+      <MotionConfig reducedMotion={reducedMotionMode(state.settings)}>
+        <div className={styles.root} style={style}>
+          <div className={styles.scrim} onMouseDown={dismiss} />
+          <AllTabsPanel key={session.openedAt} state={state} windowId={windowId} appearance={appearance} transition={spring('overlay', 'commandBar')} onClose={close} />
+        </div>
+      </MotionConfig>
     );
   }
 

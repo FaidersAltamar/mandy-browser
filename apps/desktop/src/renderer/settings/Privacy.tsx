@@ -177,6 +177,13 @@ function AdBlocking({ snapshot }: { snapshot: SettingsSnapshot }) {
           onReset={() => set({ enabled: DEFAULT_SETTINGS.adBlocking.enabled })}
           control={<Switch label="Bloquear anuncios y rastreadores" checked={enabled} onChange={(on) => set({ enabled: on })} />}
         />
+        <Row
+          label="Rechazar las ventanas de cookies"
+          description="Pulsa «Rechazar» por ti en los avisos de cookies; nunca acepta. No actúa en los sitios de «No bloquear en»."
+          changed={snapshot.settings.rejectCookies !== DEFAULT_SETTINGS.rejectCookies}
+          onReset={() => void api.settings.set({ rejectCookies: DEFAULT_SETTINGS.rejectCookies })}
+          control={<Switch label="Rechazar las ventanas de cookies" checked={snapshot.settings.rejectCookies} onChange={(rejectCookies) => void api.settings.set({ rejectCookies })} />}
+        />
         {notBlocking && (
           <Row
             tone="warning"

@@ -52,6 +52,7 @@ const api: SettingsApi = {
     installPlayer: () => invoke('settings:installPlayer'),
     removePlayer: () => invoke('settings:removePlayer'),
     effects: (change) => invoke('settings:effects', change),
+    downloadRules: (request) => invoke('settings:downloadRules', request),
   },
   extensions: {
     install: (input) => invoke('extensions:install', { input }),

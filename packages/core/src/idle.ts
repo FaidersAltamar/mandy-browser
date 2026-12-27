@@ -4,9 +4,9 @@
  * sleeping. Pure: main supplies the clock and what the engine knows (which
  * tabs are playing, sharing, or in picture-in-picture).
  */
-import type { ArchiveAfter, NodeId, State, TabNode } from './model';
+import type { ArchiveAfter, ChordId, NodeId, State, TabNode } from './model';
 import { shownTabs } from './split';
-import { nodeOf, nodeList } from './nodes';
+import { children, nodeOf, nodeList } from './nodes';
 
 const HOUR_MS = 3_600_000;
 const DAY_MS = 24 * HOUR_MS;
@@ -72,6 +72,26 @@ export function archiveCandidates(state: State, now: number, afterMs: number | n
       .sort((a, b) => a.lastActiveAt - b.lastActiveAt || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
       .map((t) => t.id)
   );
+}
+
+/** Limpiar keeps the Today tabs used this recently: the ones you're working with. */
+export const FORGOTTEN_AFTER_MS = HOUR_MS;
+
+/**
+ * What Limpiar archives in a chord: its loose Today tabs you've drifted away from. Never one on screen, one used in
+ * the last hour, or one playing, sharing, in picture-in-picture, waiting for your answer or with an agent on it. A
+ * split stays whole.
+ */
+export function forgottenTabs(state: State, chordId: ChordId, now: number): NodeId[] {
+  const visible = visibleTabs(state);
+  return children(state, chordId, 'today', null)
+    .filter((n): n is TabNode => n.kind === 'tab')
+    .filter((t) => {
+      const live = state.live[t.id];
+      const busy = !!(live?.agent || live?.audible || live?.pip || live?.sharing || live?.shared || live?.asking);
+      return !visible.has(t.id) && !busy && now - t.lastActiveAt >= FORGOTTEN_AFTER_MS;
+    })
+    .map((t) => t.id);
 }
 
 /**

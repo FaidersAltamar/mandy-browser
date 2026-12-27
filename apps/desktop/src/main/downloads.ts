@@ -12,10 +12,10 @@
  * asks you to keep or delete it. Chord never opens a download by itself. A
  * held one still undecided when Chord quits is deleted.
  */
-import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { rename, rm, writeFile } from 'node:fs/promises';
 import { basename } from 'node:path';
-import type { Command, Download, DownloadAction, State, ThreatKind, WindowId } from '@chord/core';
+import { downloadRuleFolder, type Command, type Download, type DownloadAction, type State, type ThreatKind, type WindowId } from '@chord/core';
 import { askUserTabDownload } from './control/user-watch';
 import { pageGoing } from './control/leased-close';
 import { app, shell, type DownloadItem, type Session, type WebContents } from 'electron';
@@ -158,7 +158,7 @@ export class DownloadManager {
       const chain = item.getURLChain();
       const asking = contents ? askUserTabDownload(contents, { filename, url: chain[chain.length - 1] ?? item.getURL() }) : null;
       const id = this.deps.newId();
-      const finalPath = uniquePath(downloadsDir(), filename, (p) => existsSync(p) || this.reserved.has(p));
+      const finalPath = uniquePath(this.folderFor(filename), filename, (p) => existsSync(p) || this.reserved.has(p));
       const screening = this.deps.screen?.(chain) ?? null;
       const pending = Boolean(screening || asking);
       const entry: Entry = { item, session, privateWindow, ended: false, screen: pending ? { finalPath, verdict: screening ? null : false, settled: false } : null, ...(asking ? { asked: null } : {}) };
@@ -182,6 +182,17 @@ export class DownloadManager {
       );
       this.report(id);
     });
+  }
+
+  /** Where a file of this name goes: its type's folder (Settings → Downloads), while that folder is there, or Downloads. */
+  private folderFor(filename: string): string {
+    try {
+      const folder = downloadRuleFolder(this.deps.state().settings.downloadRules, filename);
+      if (folder && statSync(folder).isDirectory()) return folder;
+    } catch {
+      // A folder that's gone (an unplugged drive): Downloads, as without the rule.
+    }
+    return downloadsDir();
   }
 
   /**

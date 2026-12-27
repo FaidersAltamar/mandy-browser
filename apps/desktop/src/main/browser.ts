@@ -75,6 +75,10 @@ import {
   chordIconText,
   cleanUrl,
   isNeverReadable,
+  forgottenTabs,
+  bookmarksHtml,
+  downloadExtensions,
+  DOWNLOAD_RULES_MAX,
 } from '@chord/core';
 import type { ArchiveEntry, HistoryEvent, NavState } from '@chord/data';
 import { GesturePhases } from './gesture-phases';
@@ -105,9 +109,30 @@ import type {
 } from '@chord/ipc';
 import { THEME_VARS, type KeyReport, type Theme } from '@chord/player-protocol';
 import { createChordTheme, durations, hexToRgb, rgbToOklch, size } from '@chord/tokens';
+import { writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { app, BaseWindow, BrowserWindow, clipboard, Menu, nativeTheme, screen, webContents, webFrameMain, type Session, type WebContents, type WebContentsView } from 'electron';
+import {
+  app,
+  BaseWindow,
+  BrowserWindow,
+  clipboard,
+  dialog,
+  Menu,
+  nativeTheme,
+  screen,
+  shell,
+  webContents,
+  webFrameMain,
+  type MenuItemConstructorOptions,
+  type Session,
+  type WebContents,
+  type WebContentsView,
+} from 'electron';
+import { CONSENT_FRAME, COOKIE_SCRIPT, COOKIE_WORLD } from './cookie-banners';
+import { DevMode, isDevSite } from './dev-mode';
+import type { LiveFolders } from './live-folders';
+import { appName, installWebApp, mandyBundle, WEB_APPS_DIR } from './web-apps';
 import { AutoPip } from './auto-pip';
 import { placeOnDisplays } from './bounds';
 import { buildActs } from './assistant/preview';
@@ -203,7 +228,7 @@ const inDialogWorld = (contents: WebContents, code: string): Promise<unknown> =>
 const QUITS_WITHIN_MS = 10_000;
 /** What closes an open Peek, or shows another tab in its place. */
 const ENDS_PEEK =
-  /^(address\.edit|tab\.(new|close|reopen|next|previous|recentNext|recentPrevious)|app\.history|effects\.(open|site|hide)|page\.viewSource|split\.(with|focusNext|focusPrevious)|chord\.(next|previous|goto\d))$/;
+  /^(address\.edit|tabs\.all|tab\.(new|close|reopen|next|previous|recentNext|recentPrevious)|app\.history|effects\.(open|site|hide)|page\.viewSource|split\.(with|focusNext|focusPrevious)|chord\.(next|previous|goto\d))$/;
 
 /** Whether two addresses share an origin (a pinned tab that left its site shows ↩). Unparseable counts as the same. */
 function sameOrigin(a: string, b: string): boolean {
@@ -376,6 +401,9 @@ export class Browser {
   } | null = null;
   /** Watch a page for changes (Inicio → Tareas). Set by main once it has its scheduled tasks. */
   watchPage: ((page: { name: string; url: string; chordId: string | null }) => Promise<'added' | 'exists' | 'full'>) | null = null;
+  /** Live folders (Zigzag's). Set by main once it has the profile's list. */
+  liveFolders: LiveFolders | null = null;
+  readonly devMode = new DevMode();
   /** Pages being translated now, by tab: Translate again stops it. */
   private readonly translations = new Map<NodeId, AbortController>();
   /** Some window shows an agent's bar (S18): syncAgentBars has bars to take down even once no agent is left. */
@@ -711,6 +739,8 @@ export class Browser {
           this.leaveGuard.attach(contents);
           // Now-playing cards are for your tabs only: an agent's tab never fetches artwork outside the Fetch hold.
           this.media.attach(contents, nodeId);
+          this.devMode.watch(contents);
+          this.turnDownCookies(contents, nodeId);
         }
         options.passwordDetector.attachPage(contents);
         this.tabOfPage.set(contents, nodeId);
@@ -3970,17 +4000,134 @@ export class Browser {
     });
   }
 
-  /** Clear: every Today tab in the chord goes to the archive, and Undo brings them back in place. */
-  private clearToday(w: AppWindow): void {
+  /**
+   * Clear: every Today tab in the chord goes to the archive, and Undo brings them back in place. `forgotten`
+   * (Limpiar): only the ones you've drifted away from, keeping those you're working with (core's forgottenTabs).
+   */
+  private clearToday(w: AppWindow, forgotten = false): void {
     const state = this.store.state;
     const chordId = state.windows[w.id]?.activeChordId;
     if (!chordId) return;
     // Splits stay: you set them up on purpose (separate one to let its tabs go).
-    const nodeIds = children(state, chordId, 'today', null)
-      .filter((n) => n.kind === 'tab')
-      .map((n) => n.id);
-    if (nodeIds.length === 0) return;
+    const nodeIds = forgotten
+      ? forgottenTabs(state, chordId, Date.now())
+      : children(state, chordId, 'today', null)
+          .filter((n) => n.kind === 'tab')
+          .map((n) => n.id);
+    if (nodeIds.length === 0) {
+      if (forgotten && children(state, chordId, 'today', null).some((n) => n.kind === 'tab'))
+        w.toast({ id: `today-cleared:${chordId}`, message: 'Nada olvidado: usaste todas en la última hora', action: { label: 'Archivar todas', run: 'today.clear' } });
+      return;
+    }
     this.clear(w, chordId, nodeIds, activeTabId(state, w.id));
+  }
+
+  /** Developer Mode's menu for this page (dev-mode.ts). */
+  private devMenu(w: AppWindow, page: WebContents): MenuItemConstructorOptions[] {
+    return this.devMode.menu(page, {
+      inspect: () => void this.runAction('app.devtools', w),
+      qr: (url) => w.openOverlay('qr', url, null, 'page'),
+      reload: (ignoreCache) => this.reloadPage(page, { ignoreCache }),
+    });
+  }
+
+  /** Cookie pop-ups turned down on each page that finishes loading (cookie-banners.ts), unless the site's ad blocking is off. */
+  private turnDownCookies(contents: WebContents, nodeId: NodeId): void {
+    const allowed = (url: string) => {
+      const state = this.store.state;
+      if (!state.settings.rejectCookies || !/^https?:/i.test(url)) return false;
+      const chord = state.chords[nodeOf(state, nodeId)?.chordId ?? ''];
+      return !(chord && isBlockingOff(url, blockingOffSites(state, chord.profileId)));
+    };
+    contents.on('did-finish-load', () => {
+      if (allowed(contents.getURL())) void contents.executeJavaScriptInIsolatedWorld(COOKIE_WORLD, [{ code: COOKIE_SCRIPT }]).catch(() => undefined);
+    });
+    contents.on('did-frame-finish-load', (_event, isMainFrame, processId, routingId) => {
+      if (isMainFrame || !allowed(contents.getURL())) return;
+      const frame = webFrameMain.fromId(processId, routingId);
+      if (frame && CONSENT_FRAME.test(frame.url)) void frame.executeJavaScript(COOKIE_SCRIPT).catch(() => undefined);
+    });
+  }
+
+  /** Install as App: the site in front as a small app in ~/Applications/Mandy Apps (web-apps.ts). */
+  private async installApp(w: AppWindow): Promise<void> {
+    const tab = activeTab(this.store.state, w.id);
+    const contents = this.pageIn(w);
+    const say = (message: string, action?: ToastAction) => w.window.isDestroyed() || w.toast({ id: `web-app:${w.id}`, message, ...(action ? { action } : {}) });
+    const bundle = mandyBundle();
+    if (process.platform !== 'darwin' || !bundle) return void say('Instalar como app solo funciona en Mac.');
+    if (!tab || !contents || this.isAgentPage(contents) || !/^https?:/i.test(contents.getURL())) return void say('Abre un sitio web para instalarlo como app.');
+    const url = contents.getURL();
+    const host = new URL(url).hostname;
+    const name = appName(tab.customTitle ?? (contents.getTitle() || host), host);
+    let icon: Uint8Array | null = null;
+    try {
+      const touch = await contents.session.fetch(new URL('/apple-touch-icon.png', url).href, { credentials: 'omit', redirect: 'error', signal: AbortSignal.timeout(8000) });
+      if (touch.ok && (touch.headers.get('content-type') ?? '').includes('png')) icon = new Uint8Array(await touch.arrayBuffer());
+    } catch {
+      // No big icon: the tab's own.
+    }
+    if (!icon && tab.favicon?.startsWith('data:image/png;base64,')) icon = Buffer.from(tab.favicon.slice('data:image/png;base64,'.length), 'base64');
+    try {
+      const path = await installWebApp({ url, name, host, icon, bundle });
+      say(`«${name}» está en Aplicaciones → Mandy Apps. Arrástrala al Dock si quieres.`);
+      shell.showItemInFolder(path);
+    } catch {
+      say('No se pudo instalar como app.');
+      void shell.openPath(WEB_APPS_DIR);
+    }
+  }
+
+  /** A live folder from the page in front: its feed, or its GitHub repository's pull requests and issues. */
+  private async createLiveFolder(w: AppWindow): Promise<void> {
+    const state = this.store.state;
+    const tab = activeTab(state, w.id);
+    const chordId = state.windows[w.id]?.activeChordId;
+    const say = (message: string) => w.window.isDestroyed() || w.toast({ id: `live-folder:${w.id}`, message });
+    if (!this.liveFolders || !tab || !chordId) return;
+    if (isPrivateChord(state, chordId)) return void say('Las carpetas vivas no se crean en una ventana privada.');
+    say('Buscando el feed de esta página…');
+    const made = await this.liveFolders.create(chordId, tab.url);
+    if (made.ok) say(`Carpeta viva «${made.title}» en Fijadas: ${made.count} ${made.count === 1 ? 'página' : 'páginas'}. Se actualiza cada 30 minutos.`);
+    else if (made.reason === 'no-feed') say('Esta página no tiene feed RSS o Atom. Prueba con un blog, un sitio de noticias o un repositorio de GitHub.');
+    else if (made.reason === 'not-web') say('Abre un sitio web o un repositorio de GitHub.');
+    else say('No se pudo leer el feed de esta página.');
+  }
+
+  /** Pinned tabs and favorites as a bookmarks file any browser imports. */
+  async exportBookmarks(w: AppWindow | null): Promise<void> {
+    const { html, count } = bookmarksHtml(this.store.state);
+    const options = {
+      title: 'Exportar fijadas y favoritos',
+      defaultPath: join(app.getPath('documents'), `Marcadores de Mandy ${new Date().toISOString().slice(0, 10)}.html`),
+      filters: [{ name: 'Marcadores (HTML)', extensions: ['html'] }],
+    };
+    const parent = w && !w.window.isDestroyed() ? w.window : null;
+    const chosen = parent ? await dialog.showSaveDialog(parent, options) : await dialog.showSaveDialog(options);
+    if (chosen.canceled || !chosen.filePath) return;
+    await writeFile(chosen.filePath, html, 'utf8');
+    if (w && !w.window.isDestroyed()) w.toast({ id: `bookmarks:${w.id}`, message: `${count} ${count === 1 ? 'marcador exportado' : 'marcadores exportados'}` });
+    shell.showItemInFolder(chosen.filePath);
+  }
+
+  /** Settings → Downloads: a rule for these extensions, its folder chosen with the system's dialog; or one removed. */
+  async downloadRules(request: { do: 'add'; extensions: string } | { do: 'remove'; index: number }, parent: BaseWindow | null): Promise<void> {
+    const rules = this.store.state.settings.downloadRules;
+    if (request.do === 'remove') {
+      this.store.dispatch({ t: 'settings.set', settings: { downloadRules: rules.filter((_, i) => i !== request.index) } });
+      return;
+    }
+    const extensions = downloadExtensions(request.extensions);
+    if (!extensions.length || rules.length >= DOWNLOAD_RULES_MAX) return;
+    const options = {
+      title: `Carpeta para .${extensions.join(', .')}`,
+      defaultPath: app.getPath('downloads'),
+      properties: ['openDirectory', 'createDirectory'] as ('openDirectory' | 'createDirectory')[],
+    };
+    const chosen = parent && !parent.isDestroyed() ? await dialog.showOpenDialog(parent, options) : await dialog.showOpenDialog(options);
+    const folder = chosen.filePaths[0];
+    if (chosen.canceled || !folder) return;
+    this.store.dispatch({ t: 'settings.set', settings: { downloadRules: [...rules, { extensions, folder }] } });
   }
 
   /** These tabs, as they were when you cleared: not what's in Today, or which chord you're in, once you've answered a card. */
@@ -4640,17 +4787,46 @@ export class Browser {
       case 'page.tools': {
         const web = /^https?:/i.test(tab?.url ?? '');
         const item = (id: ActionId, label: string) => ({ label, enabled: web, click: () => void this.runAction(id, w) });
+        const page = this.pageIn(w);
+        const dev = page && !page.isDestroyed() && !this.isAgentPage(page) ? this.devMenu(w, page) : [];
         Menu.buildFromTemplate([
+          ...(dev.length && isDevSite(page?.getURL() ?? '') ? [{ label: 'Modo desarrollador', submenu: dev }, { type: 'separator' as const }] : []),
           item('page.translate', 'Traducir esta página'),
           item('page.listen', 'Escuchar esta página'),
           item('page.point', 'Señalar algo para el asistente'),
           item('page.watch', 'Avisarme cuando cambie'),
           item('page.qr', 'Abrir en el teléfono'),
           { type: 'separator' },
+          item('folder.live', 'Crear una carpeta viva (RSS o GitHub)'),
+          ...(process.platform === 'darwin' ? [item('page.installApp', 'Instalar este sitio como app')] : []),
+          ...(dev.length && !isDevSite(page?.getURL() ?? '') ? [{ label: 'Modo desarrollador', submenu: dev }] : []),
+          { type: 'separator' },
+          { label: 'Ver todas las pestañas', click: () => void this.runAction('tabs.all', w) },
           { label: 'Inicio · Tareas y avisos', click: () => void this.runAction('app.scheduledTasks', w) },
         ]).popup({ window: w.window });
         return true;
       }
+      case 'page.dev': {
+        const page = this.pageIn(w);
+        if (page && !page.isDestroyed() && !this.isAgentPage(page)) Menu.buildFromTemplate(this.devMenu(w, page)).popup({ window: w.window });
+        return true;
+      }
+      case 'page.installApp':
+        void this.installApp(w);
+        return true;
+      case 'folder.live':
+        void this.createLiveFolder(w);
+        return true;
+      case 'data.exportBookmarks':
+        void this.exportBookmarks(w);
+        return true;
+      case 'tabs.all':
+        this.peeks.close(w);
+        w.openOverlay('alltabs', '', null, from);
+        return true;
+      case 'today.tidy':
+        this.clearToday(w, true);
+        return true;
       case 'page.qr': {
         const url = peek ? peek.getURL() : tab?.url;
         if (url && /^https?:/i.test(url)) w.openOverlay('qr', this.copyable(url), null, from);

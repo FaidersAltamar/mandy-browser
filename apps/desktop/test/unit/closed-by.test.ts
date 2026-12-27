@@ -179,6 +179,7 @@ describe('every place in main that closes a page is listed, with why it needn’
           ['chord.delete', 'a test hook (CHORD_E2E)'],
           ['chord.delete', 'the perf run’s own (CHORD_PERF)'],
         ],
+        'live-folders.ts': [['tab.archive', 'a live folder’s oldest item past its limit: never one that’s open (isOpen), only a link that was never loaded']],
         'tabs.ts': [['tab.close', 'a page that closed itself: it’s gone already']],
       }),
     );
@@ -208,6 +209,7 @@ describe('every place in main that closes a page is listed, with why it needn’
           ['this.holdTabs', 'closePagesIn: a proxy that failed or changed'],
           ['tabs.sleep', 'holdTabs: a proxy that failed or changed'],
           ['tabs.sleep', 'holdTabs: a proxy that failed or changed'],
+          ['peeks.close', 'runAction: asked first (ENDS_PEEK)'],
           ['peeks.close', 'runAction: asked first (ENDS_PEEK)'],
           ['peeks.close', 'runAction: asked first (ENDS_PEEK)'],
           ['peeks.close', 'runAction: asked first (ENDS_PEEK)'],

@@ -890,6 +890,12 @@ kbd {
   opacity: 0.7;
 }
 
+/* Limpiar's preview: the rows it would archive. */
+.item[data-leaving] > .row {
+  opacity: 0.4;
+  text-decoration: line-through;
+}
+
 .rowGlyph {
   flex: none;
   color: var(--color-fg-muted);

@@ -321,6 +321,7 @@ const SettingsPatch = z.strictObject({
   newTabPage: z.enum(['home', 'commandBar']).optional(),
   cleanLinks: z.boolean().optional(),
   sidebarSide: z.enum(['left', 'right']).optional(),
+  rejectCookies: z.boolean().optional(),
   prompts: z
     .array(z.strictObject({ id: z.string().regex(/^[\w-]{1,40}$/), name: z.string().min(1).max(60), text: z.string().min(1).max(4000) }))
     .max(30)
@@ -1654,7 +1655,7 @@ export interface OverlayOpenEvent {
    * `peek`: Peek's chrome around a link from a pinned tab (main opens it; the shell can't).
    * `split`: the command bar for "Split with…": what you pick opens beside the current tab.
    */
-  mode: 'new' | 'edit' | 'downloads' | 'extensions' | 'split' | 'peek' | 'capture' | 'qr';
+  mode: 'new' | 'edit' | 'downloads' | 'extensions' | 'split' | 'peek' | 'capture' | 'qr' | 'alltabs';
   /** Where the address sits, for the anchored placement (window coordinates). */
   anchor: Rect | null;
   /** The current tab's address, prefilled in edit mode; the one the QR code holds in qr mode. */
@@ -2335,6 +2336,8 @@ export const invokeChannels = {
   'overlay:ready': { roles: ['overlay'], request: z.void(), response: z.void() },
   /** The command bar's chosen row is a page: main opens a connection to its server now, so it loads sooner on Enter. */
   'overlay:preconnect': { roles: ['overlay'], request: z.object({ url: z.string().max(4096) }), response: z.void() },
+  /** All tabs: a tab dragged onto another chord's column moves there, with Undo in the window. */
+  'overlay:moveToChord': { roles: ['overlay'], request: z.strictObject({ nodeId: id, chordId: id }), response: z.void() },
   /** The shell reports where the URL pill / address field sits, for anchored ⌘L. */
   'layout:anchor': { roles: ['shell'], request: Rect.nullable(), response: z.void() },
   /**
@@ -2377,6 +2380,15 @@ export const invokeChannels = {
   'effects:do': { roles: ['popover'], request: EffectsAction, response: z.void() },
   /** Settings → Effects: a site dry or wet, or removed. */
   'settings:effects': { roles: ['internal'], request: EffectsSiteChange, response: z.void() },
+  /** Settings → Downloads: a rule for these extensions (main asks for its folder), or one taken away. */
+  'settings:downloadRules': {
+    roles: ['internal'],
+    request: z.union([
+      z.strictObject({ do: z.literal('add'), extensions: z.string().min(1).max(300) }),
+      z.strictObject({ do: z.literal('remove'), index: z.number().int().min(0).max(100) }),
+    ]),
+    response: z.void(),
+  },
   // The recent screenshots, in the downloads panel (the window's own, for a private window), and the toast's Save.
   'screenshots:list': { roles: ['overlay'], request: z.void(), response: z.custom<ScreenshotItem[]>() },
   'screenshots:do': {
@@ -3067,6 +3079,8 @@ export interface SettingsApi {
     removePlayer(): Promise<PlayerStatus>;
     /** Settings → Effects: a site dry or wet, or removed. */
     effects(change: EffectsSiteChange): Promise<void>;
+    /** Settings → Downloads: add a rule (main asks where with the system's dialog), or remove one. */
+    downloadRules(request: { do: 'add'; extensions: string } | { do: 'remove'; index: number }): Promise<void>;
   };
   extensions: {
     install(input: string): Promise<InstallResult>;
@@ -3370,6 +3384,7 @@ export interface OverlayApi {
     ready(): Promise<void>;
     /** The chosen row would open this page: connect to its server ahead of Enter. */
     preconnect(url: string): Promise<void>;
+    moveToChord(nodeId: string, chordId: string): Promise<void>;
   };
   action: { run(action: CoreActionId): Promise<void> };
   downloads: DownloadsApi;

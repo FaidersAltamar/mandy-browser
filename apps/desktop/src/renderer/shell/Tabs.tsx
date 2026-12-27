@@ -47,6 +47,7 @@ import {
   type State,
   type RowMark,
   type TabNode,
+  forgottenTabs,
 } from '@chord/core';
 import { CollisionPriority } from '@dnd-kit/abstract';
 import { pointerIntersection } from '@dnd-kit/collision';
@@ -1924,6 +1925,15 @@ export function SidebarTabs({
     focusLatest.current = focusRow;
   });
 
+  /** Limpiar's preview: the rows it would archive read faded while it's pointed at or focused. */
+  const markLeaving = (ids: readonly string[]) => {
+    const leaving = new Set(ids);
+    for (const row of tree.current?.querySelectorAll<HTMLElement>('[data-row="tab"]') ?? []) {
+      if (leaving.has(row.dataset['id'] ?? '')) row.dataset['leaving'] = '';
+      else delete row.dataset['leaving'];
+    }
+  };
+
   const todayRef = useCallback(
     (el: HTMLUListElement | null) => {
       win.ref(el);
@@ -2049,7 +2059,19 @@ export function SidebarTabs({
         {pinned.length === 0 && active && active.type !== 'favorite' && !state.windows[windowId]?.private && <PinnedDropZone />}
         <span className={styles.hairline} role="separator" />
         {todayNodes.some((n) => n.kind === 'tab') && (
-          <button type="button" className={styles.clear} title="Archivar todas las pestañas no fijadas (las vistas divididas se quedan)" onClick={() => void api.action.run('today.clear')}>
+          <button
+            type="button"
+            className={styles.clear}
+            title="Archiva las pestañas que no usas desde hace una hora; las que se atenúan son las que se irán. ⌥ clic: todas las no fijadas"
+            onPointerEnter={() => markLeaving(chordId ? forgottenTabs(state, chordId, Date.now()) : [])}
+            onFocus={() => markLeaving(chordId ? forgottenTabs(state, chordId, Date.now()) : [])}
+            onPointerLeave={() => markLeaving([])}
+            onBlur={() => markLeaving([])}
+            onClick={(e) => {
+              markLeaving([]);
+              void api.action.run(e.altKey ? 'today.clear' : 'today.tidy');
+            }}
+          >
             Limpiar
           </button>
         )}

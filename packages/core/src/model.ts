@@ -577,6 +577,10 @@ export interface Settings {
   sidebarSide: SidebarSide;
   /** Prompts you saved, to send in one click from the panel, the command bar and Inicio. */
   prompts: SavedPrompt[];
+  /** Turn down sites' cookie pop-ups (never accept them), except where ad blocking is off for the site. */
+  rejectCookies: boolean;
+  /** Files of these types go to their own folder instead of Downloads (main sets them: the paths are this computer's). */
+  downloadRules: DownloadRule[];
   /** The mini window's size, as you last left it; null until you resize one (DESIGN.md §7.9). */
   miniWindowSize: { width: number; height: number } | null;
   /** Reader view's text size, line width, colors and font, the same on every page (DESIGN.md §7.11). */
@@ -605,6 +609,45 @@ interface EffectsSettings {
 export type ExternalLinks = 'mini' | 'tab';
 export type NewTabPage = 'home' | 'commandBar';
 export type SidebarSide = 'left' | 'right';
+
+/** Downloads whose name ends in one of `extensions` (lowercase, without the dot) are saved in `folder`. */
+export interface DownloadRule {
+  extensions: string[];
+  folder: string;
+}
+export const DOWNLOAD_RULES_MAX = 20;
+
+/** An extension list as typed ("pdf, .Zip  mp4"): lowercase, without dots, each once. */
+export function downloadExtensions(text: string): string[] {
+  const out = new Set<string>();
+  for (const part of text.split(/[\s,;]+/)) {
+    const ext = part.trim().replace(/^\.+/, '').toLowerCase();
+    if (/^[a-z0-9]{1,12}$/.test(ext)) out.add(ext);
+  }
+  return [...out].slice(0, 30);
+}
+
+/** Download rules as stored: each with extensions and an absolute folder, at most DOWNLOAD_RULES_MAX. */
+export function cleanDownloadRules(value: unknown): DownloadRule[] {
+  if (!Array.isArray(value)) return [];
+  const out: DownloadRule[] = [];
+  for (const r of value) {
+    if (!r || typeof r !== 'object') continue;
+    const { extensions, folder } = r as Record<string, unknown>;
+    if (!Array.isArray(extensions) || typeof folder !== 'string' || !/^(\/|[A-Za-z]:[\\/])/.test(folder) || folder.length > 1000) continue;
+    const exts = downloadExtensions(extensions.filter((e): e is string => typeof e === 'string').join(' '));
+    if (exts.length) out.push({ extensions: exts, folder });
+    if (out.length === DOWNLOAD_RULES_MAX) break;
+  }
+  return out;
+}
+
+/** The folder of the first rule for this file name, or null. */
+export function downloadRuleFolder(rules: readonly DownloadRule[], filename: string): string | null {
+  const ext = /\.([^.]+)$/.exec(filename)?.[1]?.toLowerCase();
+  if (!ext) return null;
+  return rules.find((r) => r.extensions.includes(ext))?.folder ?? null;
+}
 
 /** A prompt you saved: its name, as the buttons show it, and what it sends. */
 export interface SavedPrompt {
@@ -856,6 +899,8 @@ export const DEFAULT_SETTINGS: Settings = {
   cleanLinks: true,
   sidebarSide: 'left',
   prompts: [],
+  rejectCookies: true,
+  downloadRules: [],
   miniWindowSize: null,
   reader: DEFAULT_READER,
   effects: { wet: true },
@@ -873,6 +918,7 @@ export const defaultSettings = (): Settings => ({
   interface: { ...DEFAULT_SETTINGS.interface },
   themes: [],
   agentsAllowed: [],
+  downloadRules: [],
   spellcheck: { ...DEFAULT_SETTINGS.spellcheck },
   shortcuts: {},
   adBlocking: { ...DEFAULT_SETTINGS.adBlocking, offSites: [] },
@@ -925,6 +971,9 @@ export interface SettingsPatch {
   cleanLinks?: boolean;
   sidebarSide?: SidebarSide;
   prompts?: SavedPrompt[];
+  rejectCookies?: boolean;
+  /** Main's only: renderers ask main, which picks the folder with the system's dialog. */
+  downloadRules?: DownloadRule[];
   miniWindowSize?: { width: number; height: number } | null;
   googleFree?: boolean;
   /** Ignored while Google-free mode is on. Turning it on counts as having seen its notice. */

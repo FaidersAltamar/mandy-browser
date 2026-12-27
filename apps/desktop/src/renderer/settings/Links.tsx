@@ -3,7 +3,7 @@
  * window, or a new tab), and link routes (from Crest) that send a site's links
  * to a chord, from other apps and from the command bar.
  */
-import { DEFAULT_SETTINGS, chordIconText, routeKey, type ExternalLinks } from '@chord/core';
+import { DEFAULT_SETTINGS, DOWNLOAD_RULES_MAX, chordIconText, downloadExtensions, routeKey, type ExternalLinks } from '@chord/core';
 import type { SettingsSnapshot } from '@chord/ipc';
 import { X } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
@@ -116,6 +116,61 @@ export function Links({ snapshot }: { snapshot: SettingsSnapshot }) {
         </form>
       </div>
       <p className={styles.groupNote}>Una ruta también cubre los subdominios del sitio: github.com incluye gist.github.com.</p>
+      <DownloadRules snapshot={snapshot} />
+    </>
+  );
+}
+
+/** Settings → General → Downloads: files of a type to a folder of their own (Zigzag's download rules). */
+function DownloadRules({ snapshot }: { snapshot: SettingsSnapshot }) {
+  const rules = snapshot.settings.downloadRules;
+  const [types, setTypes] = useState('');
+  const extensions = downloadExtensions(types);
+  const add = (event: FormEvent) => {
+    event.preventDefault();
+    if (!extensions.length) return;
+    void api.settings.downloadRules({ do: 'add', extensions: types }).then(() => setTypes(''));
+  };
+  return (
+    <>
+      <h2 className={styles.groupTitle}>Reglas de descargas</h2>
+      <div className={styles.group}>
+        {rules.length === 0 && (
+          <p className={local.empty}>Todo va a Descargas. Agrega una regla para mandar un tipo de archivo a su propia carpeta, por ejemplo los PDF a Documentos.</p>
+        )}
+        {rules.map((rule, index) => (
+          <Row
+            key={`${rule.folder}:${rule.extensions.join(',')}`}
+            label={rule.extensions.map((e) => `.${e}`).join(', ')}
+            description={rule.folder}
+            control={
+              <button
+                type="button"
+                className={local.remove}
+                aria-label={`Quitar la regla de ${rule.extensions.join(', ')}`}
+                onClick={() => void api.settings.downloadRules({ do: 'remove', index })}
+              >
+                <X size={14} strokeWidth={2} aria-hidden />
+              </button>
+            }
+          />
+        ))}
+        <form className={local.add} onSubmit={add}>
+          <input
+            className={local.input}
+            value={types}
+            placeholder="pdf, docx, zip"
+            aria-label="Tipos de archivo para una regla nueva"
+            spellCheck={false}
+            autoComplete="off"
+            onChange={(e) => setTypes(e.target.value)}
+          />
+          <button type="submit" className={styles.linkButton} disabled={!extensions.length || rules.length >= DOWNLOAD_RULES_MAX}>
+            Elegir carpeta…
+          </button>
+        </form>
+      </div>
+      <p className={styles.groupNote}>Se usa la primera regla que coincida. Si la carpeta ya no está (un disco desconectado), el archivo va a Descargas.</p>
     </>
   );
 }

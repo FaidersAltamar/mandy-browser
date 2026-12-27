@@ -398,6 +398,8 @@ const SETTING_NAMES: Record<string, [label: string, describe: (value: unknown) =
   cleanLinks: ['Limpiar enlaces de rastreo', ON_OFF],
   sidebarSide: ['Lado de la barra lateral', named({ left: 'Izquierda', right: 'Derecha' })],
   prompts: ['Prompts guardados', (v) => (Array.isArray(v) ? `${v.length} ${v.length === 1 ? 'prompt' : 'prompts'}` : String(v))],
+  rejectCookies: ['Rechazar las ventanas de cookies', ON_OFF],
+  downloadRules: ['Reglas de descargas', (v) => (Array.isArray(v) ? `${v.length} ${v.length === 1 ? 'regla' : 'reglas'}` : String(v))],
   'reader.size': ['Tamaño del texto de la vista de lectura', (v) => String(v)],
   'reader.width': ['Ancho de línea de la vista de lectura', named({ narrow: 'Estrecho', medium: 'Medio', wide: 'Ancho' })],
   'reader.theme': ['Colores de la vista de lectura', named({ chord: 'Los del espacio', light: 'Claro', dark: 'Oscuro', sepia: 'Sepia' })],

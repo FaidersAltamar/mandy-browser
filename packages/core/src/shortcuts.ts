@@ -32,6 +32,12 @@ export type ActionId =
   | 'tab.favorite'
   | 'folder.new'
   | 'today.clear'
+  /** Limpiar: only the Today tabs you've drifted away from. */
+  | 'today.tidy'
+  /** Every chord's tabs at once, to filter and move between chords. */
+  | 'tabs.all'
+  /** A pinned folder that fills itself from the page's feed, or a GitHub repository's pull requests and issues. */
+  | 'folder.live'
   | 'split.with'
   | 'split.focusNext'
   | 'split.focusPrevious'
@@ -89,6 +95,10 @@ export type ActionId =
   | 'page.watch'
   /** The sidebar's page tools button: a menu of the five above. */
   | 'page.tools'
+  /** The site as an app of its own (macOS), the developer menu, and pinned tabs and favorites as a bookmarks file. */
+  | 'page.installApp'
+  | 'page.dev'
+  | 'data.exportBookmarks'
   | 'app.downloads'
   | 'app.shortcuts'
   | 'app.devtools'
@@ -140,6 +150,10 @@ export const SHORTCUTS: readonly Shortcut[] = [
   s('tab.favorite', 'Agregar esta pestaña a favoritos', 'page-first', []),
   s('folder.new', 'Nueva carpeta con esta pestaña', 'page-first', []),
   s('today.clear', 'Borrar las pestañas no fijadas', 'page-first', []),
+  s('today.tidy', 'Limpiar las pestañas olvidadas', 'page-first', []),
+  // Chrome's key for searching tabs.
+  s('tabs.all', 'Ver todas las pestañas', 'page-first', ['Mod+Shift+A']),
+  s('folder.live', 'Crear una carpeta viva con esta página', 'page-first', []),
   // Split view (DESIGN.md §8.4). The backslash reads as a divider; no Alt: on Windows, Ctrl+Alt with a letter types
   // one on many layouts (AltGr: ś, ß…), and Chromium then reports it as AltGraph alone, so a Ctrl+Alt key wouldn't
   // reach it there (#563).
@@ -207,6 +221,9 @@ export const SHORTCUTS: readonly Shortcut[] = [
   s('page.point', 'Señalar algo para el asistente', 'page-first', []),
   s('page.watch', 'Avisarme cuando cambie esta página', 'page-first', []),
   s('page.tools', 'Herramientas de esta página', 'page-first', []),
+  s('page.installApp', 'Instalar este sitio como app', 'page-first', [], [], ['darwin']),
+  s('page.dev', 'Modo desarrollador', 'page-first', []),
+  s('data.exportBookmarks', 'Exportar fijadas y favoritos como marcadores', 'page-first', []),
   s('app.shortcuts', 'Atajos de teclado', 'page-first', ['Mod+Alt+/']),
   s('app.devtools', 'Herramientas para desarrolladores', 'reserved', ['Mod+Alt+I'], ['F12', 'Mod+Shift+I']),
   // No keys (DESIGN.md §7.16): their header's buttons, the command bar, and ⌘⇧D / Ctrl+Shift+D inside DevTools, as in Chrome.

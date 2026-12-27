@@ -87,6 +87,11 @@ export function buildAppMenu(run: (action: ActionId, window?: BaseWindow) => voi
       item('Traducir esta página', 'page.translate'),
       item('Señalar algo para el asistente', 'page.point'),
       item('Avisarme cuando cambie esta página', 'page.watch'),
+      item('Crear una carpeta viva con esta página', 'folder.live'),
+      item('Instalar este sitio como app…', 'page.installApp'),
+      { type: 'separator' },
+      item('Ver todas las pestañas', 'tabs.all'),
+      item('Limpiar las pestañas olvidadas', 'today.tidy'),
       { type: 'separator' },
       item('Atrás', 'nav.back'),
       item('Adelante', 'nav.forward'),
@@ -132,6 +137,8 @@ export function buildAppMenu(run: (action: ActionId, window?: BaseWindow) => voi
           { type: 'separator' },
           item('Hacer una captura de pantalla', 'page.screenshot'),
           item('Imprimir…', 'page.print'),
+          { type: 'separator' },
+          item('Exportar fijadas y favoritos como marcadores…', 'data.exportBookmarks'),
         ],
       },
       {
@@ -176,7 +183,7 @@ export function buildAppMenu(run: (action: ActionId, window?: BaseWindow) => voi
       { label: 'Pestaña', submenu: tabMenu },
       {
         label: 'Desarrollo',
-        submenu: [item('Herramientas para desarrolladores', 'app.devtools'), item('Ver código fuente de la página', 'page.viewSource')],
+        submenu: [item('Herramientas para desarrolladores', 'app.devtools'), item('Modo desarrollador…', 'page.dev'), item('Ver código fuente de la página', 'page.viewSource')],
       },
       {
         role: 'windowMenu',

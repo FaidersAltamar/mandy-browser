@@ -442,6 +442,8 @@ export const SETTING_TRAVEL: Record<keyof Settings, SettingTravel> = {
   cleanLinks: 'sync',
   sidebarSide: 'computer',
   prompts: 'sync',
+  rejectCookies: 'sync',
+  downloadRules: 'computer',
   miniWindowSize: 'computer',
   reader: 'sync',
   effects: 'sync',
