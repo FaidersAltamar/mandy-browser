@@ -482,6 +482,9 @@ export function fingerprintScript(r: ResolvedIdentity): string {
 
   const worker = typeof WorkerNavigator !== 'undefined' && typeof Navigator === 'undefined';
   const N = worker ? WorkerNavigator.prototype : Navigator.prototype;
+  // No page's debugger holds a shared worker as it starts, so one would show this computer: there are none. Taken out, not
+  // refused, so a site that asks whether there are goes its other way.
+  if (!worker) try { delete self.SharedWorker; } catch {}
   const langs = C.languages && Object.freeze(C.languages.slice());
   if (C.platform != null) def(N, 'platform', () => C.platform);
   if (langs) { def(N, 'languages', () => langs); def(N, 'language', () => langs[0]); }

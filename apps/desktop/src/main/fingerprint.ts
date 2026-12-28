@@ -34,8 +34,8 @@
  * itself: this one letting a frame go never frees one the assistant holds
  * (measured, Electron 45.8.2).
  *
- * **Not covered:** shared workers, which no page's session attaches to as they
- * start.
+ * **Shared workers** are taken out of the page (`fingerprintScript`): no page's
+ * session attaches to one as it starts, so it would show this computer.
  *
  * A space with its identity off is never touched: its real device shows.
  */

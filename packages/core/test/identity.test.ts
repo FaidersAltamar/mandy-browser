@@ -55,4 +55,12 @@ describe('a space’s identity', () => {
     new Function('self', 'WorkerNavigator', 'Navigator', 'document', 'Screen', fingerprintScript(r))(scope, WorkerNavigator, undefined, undefined, undefined);
     expect(new WorkerNavigator()).toMatchObject({ userAgent: r.ua, platform: r.platform, language: r.languages![0], hardwareConcurrency: r.hardwareConcurrency });
   });
+
+  it('takes shared workers out of a page, whichever vectors are on: one would show this computer', () => {
+    const r = resolveIdentity({ ...on('win-chrome'), vectors: ['timezone'] })!;
+    class Navigator {}
+    const page = { SharedWorker: class {} };
+    new Function('self', 'WorkerNavigator', 'Navigator', 'document', 'Screen', fingerprintScript(r))(page, undefined, Navigator, undefined, undefined);
+    expect('SharedWorker' in page).toBe(false);
+  });
 });
