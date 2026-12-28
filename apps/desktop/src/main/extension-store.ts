@@ -6,7 +6,7 @@
  * Pages are untrusted: only what's read field by field, as strings and numbers, comes out; images only from Google's
  * image host, through chord://home/store-image/ (the home page loads nothing from the web itself).
  */
-import type { StoreDetail, StoreItem } from '@chord/ipc';
+import type { StoreDetail, StoreFront, StoreItem, StoreShelf } from '@chord/ipc';
 
 const STORE = 'https://chromewebstore.google.com';
 const IMAGE_HOST = 'lh3.googleusercontent.com';
@@ -36,7 +36,8 @@ export function storeImage(src: unknown, size: string): string | null {
 export function imageSource(chordUrl: string): string | null {
   if (!chordUrl.startsWith(STORE_IMAGE_PREFIX)) return null;
   try {
-    const url = new URL(Buffer.from(chordUrl.slice(STORE_IMAGE_PREFIX.length), 'base64url').toString('utf8'));
+    const encoded = chordUrl.slice(STORE_IMAGE_PREFIX.length).replace(/[?#].*$/, '');
+    const url = new URL(Buffer.from(encoded, 'base64url').toString('utf8'));
     return url.protocol === 'https:' && url.hostname === IMAGE_HOST ? url.href : null;
   } catch {
     return null;
@@ -62,6 +63,17 @@ const count = (value: unknown): number => (typeof value === 'number' && Number.i
 /** An extension as the store's lists carry it: `[id, icon, name, rating, ratings, banner, summary, site, …]`. */
 const isItem = (a: unknown): a is unknown[] => Array.isArray(a) && typeof a[0] === 'string' && ID.test(a[0]) && typeof a[2] === 'string';
 
+/** A browser theme: the store lists them beside extensions, but Mandy has no use for one. */
+function isTheme(a: unknown[]): boolean {
+  if (typeof a[18] !== 'string') return false;
+  try {
+    const manifest = JSON.parse(a[18].replace(/^\uFEFF/, '')) as Record<string, unknown>;
+    return manifest['theme'] !== undefined && manifest['content_scripts'] === undefined && manifest['background'] === undefined;
+  } catch {
+    return false;
+  }
+}
+
 function itemOf(a: unknown[], installed: (id: string) => boolean): StoreItem {
   const id = a[0] as string;
   const rating = typeof a[3] === 'number' && a[3] > 0 ? Math.round(a[3] * 10) / 10 : null;
@@ -75,6 +87,7 @@ function itemOf(a: unknown[], installed: (id: string) => boolean): StoreItem {
     users: count(a[14]),
     summary: text(a[6], 300),
     category,
+    banner: storeImage(a[16] ?? a[5], 'w560-h350'),
     installed: installed(id),
   };
 }
@@ -85,7 +98,7 @@ export function itemsIn(data: unknown[], installed: (id: string) => boolean): St
   const walk = (a: unknown, depth: number) => {
     if (!Array.isArray(a) || depth > 40) return;
     if (isItem(a)) {
-      if (!seen.has(a[0] as string)) seen.set(a[0] as string, itemOf(a, installed));
+      if (!seen.has(a[0] as string) && !isTheme(a)) seen.set(a[0] as string, itemOf(a, installed));
       return;
     }
     for (const x of a) walk(x, depth + 1);
@@ -168,7 +181,7 @@ export function detailIn(data: unknown[], id: string, installed: (id: string) =>
   return {
     ...itemOf(item, installed),
     description: text(d[6], 12_000),
-    banner: storeImage(item[16] ?? item[5], 'w1280-h400'),
+    banner: storeImage(item[5] ?? item[16], 'w1400-h560'),
     screenshots: (Array.isArray(d[5]) ? d[5] : [])
       .map((s) => (Array.isArray(s) ? storeImage(s[1], 'w1280-h800') : null))
       .filter((s): s is string => s !== null)
@@ -187,6 +200,94 @@ export function detailIn(data: unknown[], id: string, installed: (id: string) =>
   };
 }
 
+/** The store's collections, by the name its front page gives each (its own titles are in its scripts, not its data). */
+const SHELF_TITLES: Record<string, string> = {
+  get_started: 'Para empezar con buen pie',
+  side_panel: 'Asistentes de IA en el panel lateral',
+  password_managers: 'Gestores de contraseñas',
+  language_learning: 'Aprende idiomas mientras navegas',
+  games: 'Juegos para tus ratos libres',
+  music_extensions: 'Para tu música',
+  earth_day: 'Cuida el planeta',
+  ai_content: 'Escribe mejor con IA',
+  productivity: 'Productividad',
+  shopping: 'Compra con inteligencia',
+  accessibility: 'Accesibilidad',
+  privacy: 'Tu privacidad, protegida',
+  developer_tools: 'Para desarrolladores',
+  education: 'Para estudiar',
+  editors_picks: 'Elegidas por los editores',
+};
+/** The front page's collections with no name of their own, in the order they come. */
+const UNNAMED_SHELVES = ['En tendencia', 'Las más populares', 'Más para descubrir', 'Seleccionadas para ti'];
+/** The order the front page shows them in: a start, the popular ones, then the rest. */
+const SHELF_ORDER = [
+  'Para empezar con buen pie',
+  'Las más populares',
+  'Asistentes de IA en el panel lateral',
+  'En tendencia',
+  'Escribe mejor con IA',
+  'Gestores de contraseñas',
+  'Aprende idiomas mientras navegas',
+  'Para tu música',
+  'Más para descubrir',
+  'Seleccionadas para ti',
+];
+const SLUG = /^[a-z][a-z0-9_]{2,40}$/;
+
+/** The rows of a list of extensions: each is the item itself, or an array that starts with it. */
+const rowItem = (x: unknown): unknown[] | null => (isItem(x) ? x : Array.isArray(x) && isItem(x[0]) ? (x[0] as unknown[]) : null);
+
+/** The first short name in a list's surroundings, outside its extensions (`password_managers`). */
+function slugNear(a: unknown, depth = 0): string | null {
+  if (depth > 12) return null;
+  if (typeof a === 'string') return SLUG.test(a) ? a : null;
+  if (!Array.isArray(a) || isItem(a)) return null;
+  for (const x of a) {
+    const found = slugNear(x, depth + 1);
+    if (found) return found;
+  }
+  return null;
+}
+
+/** The front page: its first list is the spotlight, the rest its collections, in its order. */
+export function frontIn(data: unknown[], installed: (id: string) => boolean): StoreFront {
+  const lists: { slug: string | null; rows: unknown[][] }[] = [];
+  const walk = (a: unknown, parent: unknown, depth: number) => {
+    if (!Array.isArray(a) || depth > 30 || isItem(a)) return;
+    const rows = a.map(rowItem).filter((r): r is unknown[] => r !== null);
+    if (rows.length >= 3) {
+      lists.push({ slug: slugNear(parent), rows });
+      return;
+    }
+    for (const x of a) walk(x, a, depth + 1);
+  };
+  walk(data, data, 0);
+  const [first, ...rest] = lists;
+  const spotlight = (first?.rows ?? [])
+    .filter((r) => !isTheme(r) && (typeof r[5] === 'string' || typeof r[16] === 'string'))
+    .slice(0, 8)
+    .map((r) => ({ ...itemOf(r, installed), banner: storeImage(r[5] ?? r[16], 'w1400-h560') }));
+  const unnamed = [...UNNAMED_SHELVES];
+  const shelves: StoreShelf[] = [];
+  for (const list of rest) {
+    const title = (list.slug && SHELF_TITLES[list.slug]) || (list.slug ? null : unnamed.shift());
+    if (!title || shelves.some((s) => s.title === title)) continue;
+    const seen = new Set<string>();
+    const items = list.rows
+      .filter((r) => !isTheme(r) && !seen.has(r[0] as string) && seen.add(r[0] as string))
+      .slice(0, 20)
+      .map((r) => itemOf(r, installed));
+    if (items.length >= 4) shelves.push({ id: list.slug ?? `lista-${shelves.length}`, title, items });
+  }
+  const rank = (title: string) => {
+    const at = SHELF_ORDER.indexOf(title);
+    return at === -1 ? SHELF_ORDER.length : at;
+  };
+  shelves.sort((a, b) => rank(a.title) - rank(b.title));
+  return { spotlight, shelves: shelves.slice(0, 10) };
+}
+
 export interface ExtensionStoreOptions {
   /** The default session's fetch, through its proxy (as the update service's). */
   fetch: Fetch;
@@ -202,6 +303,10 @@ export class ExtensionStore {
     const q = query.trim();
     const path = q ? `/search/${encodeURIComponent(q)}` : category ? `/category/extensions/${category}` : '/';
     return itemsIn(pageData(await this.page(path)), installed).slice(0, 60);
+  }
+
+  async front(installed: (id: string) => boolean): Promise<StoreFront> {
+    return frontIn(pageData(await this.page('/')), installed);
   }
 
   async detail(id: string, installed: (id: string) => boolean): Promise<StoreDetail | null> {

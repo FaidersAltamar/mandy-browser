@@ -92,6 +92,7 @@ import type {
   HomeSnapshot,
   StoreDetail,
   StoreInstalled,
+  StoreFront,
   StoreItem,
   InstallResult,
   DevtoolsAction,
@@ -5126,6 +5127,10 @@ export class Browser {
 
   storeList(contents: WebContents, query: string, category: string | null): Promise<StoreItem[]> {
     return this.extensionStore ? this.extensionStore.list(query, category, this.installedIn(this.homeProfile(contents))) : Promise.resolve([]);
+  }
+
+  storeFront(contents: WebContents): Promise<StoreFront> {
+    return this.extensionStore ? this.extensionStore.front(this.installedIn(this.homeProfile(contents))) : Promise.resolve({ spotlight: [], shelves: [] });
   }
 
   storeDetail(contents: WebContents, id: string): Promise<StoreDetail | null> {

@@ -1047,6 +1047,7 @@ function registerIpc(): void {
   handle('home:ask', ({ text }, sender) => browser!.homeAsk(sender, text));
   handle('home:importData', (_request, sender) => browser!.openSettingsFrom('data', browser!.windowFor(sender)));
   handle('store:list', ({ query, category }, sender) => browser!.storeList(sender, query, category));
+  handle('store:front', (_, sender) => browser!.storeFront(sender));
   handle('store:detail', ({ id }, sender) => browser!.storeDetail(sender, id));
   handle('store:installed', (_request, sender) => browser!.storeInstalled(sender));
   handle('store:install', ({ id }, sender) => browser!.storeInstall(sender, id));

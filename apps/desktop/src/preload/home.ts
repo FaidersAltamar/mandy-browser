@@ -37,6 +37,7 @@ const api: HomeApi = {
   },
   store: {
     list: (query, category) => invoke('store:list', { query, category }),
+    front: () => invoke('store:front'),
     detail: (id) => invoke('store:detail', { id }),
     installed: () => invoke('store:installed'),
     install: (id) => invoke('store:install', { id }),
