@@ -53,6 +53,14 @@ export function macSigning(env: Env): Pick<MacConfiguration, 'identity' | 'harde
   // CSC_LINK is the Developer ID Application certificate and its key (.p12, base64);
   // electron-builder imports it into a throwaway keychain and finds the identity there.
   needed(env, 'developer-id', ['CSC_LINK', 'CSC_KEY_PASSWORD']);
+  const signed = {
+    hardenedRuntime: true,
+    // Named so ad-hoc builds never pick them up (electron-builder uses build/entitlements.mac.plist if it exists).
+    entitlements: join(BUILD, 'entitlements.developer-id.plist'),
+    entitlementsInherit: join(BUILD, 'entitlements.developer-id.inherit.plist'),
+  };
+  // Signed, not notarized: instaladores.yml asks for it, out loud, while Apple refuses to notarize for the account.
+  if (valueOf(env, 'CHORD_NOTARIZE') === 'no') return { ...signed, notarize: false };
   // Notarization, by electron-builder's notarytool integration. An App Store Connect API key is
   // what electron-builder recommends for CI; an Apple ID works too.
   const apiKey = ['APPLE_API_KEY', 'APPLE_API_KEY_ID', 'APPLE_API_ISSUER'];
@@ -63,13 +71,7 @@ export function macSigning(env: Env): Pick<MacConfiguration, 'identity' | 'harde
   // electron-builder 26 hands APPLE_API_KEY to notarytool as is, so it has to be the .p8 file's path.
   const keyFile = valueOf(env, 'APPLE_API_KEY');
   if (keyFile && !existsSync(keyFile)) throw new Error('APPLE_API_KEY must be the path of the .p8 key file');
-  return {
-    hardenedRuntime: true,
-    // Named so ad-hoc builds never pick them up (electron-builder uses build/entitlements.mac.plist if it exists).
-    entitlements: join(BUILD, 'entitlements.developer-id.plist'),
-    entitlementsInherit: join(BUILD, 'entitlements.developer-id.inherit.plist'),
-    notarize: true,
-  };
+  return { ...signed, notarize: true };
 }
 
 /**

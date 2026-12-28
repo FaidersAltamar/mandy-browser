@@ -24,8 +24,8 @@ interface Installer {
   startAgain(): { execPath?: string } | null;
 }
 
-/** Mandy has no release feed of its own yet: Chord's would offer Chord's releases. */
-const FEED: string | undefined = undefined;
+/** Mandy's own releases (.github/workflows/instaladores.yml publishes them). */
+const FEED = 'https://api.github.com/repos/FaidersAltamar/mandy-browser/releases?per_page=20';
 const HOUR_MS = 3_600_000;
 const DAY_MS = 24 * HOUR_MS;
 /** Let launch settle before the first check. */

@@ -67,6 +67,13 @@ describe('Developer ID (macOS)', () => {
     expect(macSigning({ CHORD_SIGNING: 'developer-id', CSC_LINK: 'b', CSC_KEY_PASSWORD: 'p', APPLE_ID: 'a@b.c', APPLE_APP_SPECIFIC_PASSWORD: 'p', APPLE_TEAM_ID: 'T' })).toMatchObject({ notarize: true });
   });
 
+  it('signs without notarizing only when told to, and still needs the certificate', () => {
+    const mac = macSigning({ CHORD_SIGNING: 'developer-id', CHORD_NOTARIZE: 'no', CSC_LINK: 'b', CSC_KEY_PASSWORD: 'p' });
+    expect(mac).toMatchObject({ hardenedRuntime: true, notarize: false });
+    expect(existsSync(mac.entitlements!)).toBe(true);
+    expect(() => macSigning({ CHORD_SIGNING: 'developer-id', CHORD_NOTARIZE: 'no' })).toThrow(/needs CSC_LINK/);
+  });
+
   it('stops the build when anything is missing, rather than shipping it unsigned or unnotarized', () => {
     const full = credentials();
     expect(() => macSigning({ ...full, CSC_LINK: '' })).toThrow(/needs CSC_LINK/);
