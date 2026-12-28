@@ -736,7 +736,7 @@ What you say goes into the assistant's message box, written down on this compute
 
 ### 8.1 First run: your first chord in under 60 seconds
 
-The window opens at 1200×800 with the real sidebar on the left showing a placeholder chord in the OS accent hue. Onboarding cards render in the content frame. **Every choice you make shows up in the real sidebar as you make it.** That *is* the tour.
+The window opens at 1200×800, its sidebar hidden. Cards render in the content frame, beside a small window that **shows every choice as you make it.**
 
 | # | Screen | Content | Exit |
 |---|---|---|---|
@@ -745,10 +745,11 @@ The window opens at 1200×800 with the real sidebar on the left showing a placeh
 | 3 | Make it yours | The inline `ThemePicker`. Swatches first, wheel one click away. | **Looks good** (↵) |
 | 4 | Pin favorites *(optional)* | A URL field with offline autocomplete from a small built-in list. | **Next** · *Skip for now* (Esc) |
 | 5 | Open links in Chord? *(optional)* | Platform-specific: macOS asks to confirm; Windows opens Settings; Linux sets it directly (Flatpak shows instructions). Left out when Chord is already the default. | **Make Chord my default** · *Not now* |
-| 6 | Three things to know | Three cards with live keycaps: ⌘T, ⌘1–9, drag a tab up to pin it. | **Start browsing** → command bar opens |
+| 6 | Four things to know | ⌘T, ⌘1–9, drag a tab up to pin it, the logo to antidetect. | **Start browsing** → command bar opens |
 
 - *Between 3 and 4:* **Bring your bookmarks?** (optional, §8.7), when another browser is on the computer.
 - *Between 5 and 6:* **Warn you before risky sites?** (Safe Browsing, §9). It's a choice, so Esc doesn't skip it. Builds without Google's API key leave the step out.
+- Welcome asks which version you start with; antidetect has its own steps (`FirstRun.tsx`).
 - The steps are a dot each: filled for required steps, hollow for optional. Every optional step can be skipped with Esc.
 - A brand-new profile starts here. Development builds can force it with `CHORD_FIRST_RUN=1`.
 - The assistant is **not** part of onboarding; it sets itself up the first time you open it (§8.6).

@@ -246,6 +246,12 @@
   white-space: nowrap;
 }
 
+.glyphLogo {
+  inline-size: var(--space-6);
+  block-size: var(--space-6);
+  border-radius: var(--radius-xs);
+}
+
 .tipText {
   display: flex;
   flex-direction: column;

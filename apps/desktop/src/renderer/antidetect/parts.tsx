@@ -20,17 +20,8 @@ import { useId, useRef, useState, type ClipboardEvent, type DragEvent, type Reac
 import { api } from '../settings/api';
 import { RadioGroup, Segmented } from '../settings/controls';
 import styles from './antidetect.module.css';
+import { COLORS } from './colors';
 import { Info } from './Hints';
-
-export const COLORS: { id: PresetId; name: string }[] = [
-  { id: 'harbor', name: 'Puerto' },
-  { id: 'lagoon', name: 'Laguna' },
-  { id: 'dusk', name: 'Anochecer' },
-  { id: 'aurora', name: 'Aurora' },
-  { id: 'ember', name: 'Brasa' },
-  { id: 'citrus', name: 'Cítrico' },
-  { id: 'meadow', name: 'Pradera' },
-];
 
 export function Field({ label, about, note, problem, children }: { label: string; about?: string; note?: ReactNode; problem?: string | null; children: ReactNode }) {
   return (

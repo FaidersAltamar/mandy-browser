@@ -40,7 +40,7 @@ const api: ShellApi = {
     favorite: (favoriteId, at) => invoke('menu:favorite', { favoriteId, x: at.x, y: at.y }),
   },
   antidetect: {
-    quick: (settings, group) => invoke('antidetect:quick', { settings, ...(group ? { group } : {}) }),
+    quick: (settings, group, look) => invoke('antidetect:quick', { settings, ...(group ? { group } : {}), ...(look ? { look } : {}) }),
     show: (view, ids = []) => invoke('antidetect:show', { view, ids }),
     hide: () => invoke('antidetect:hide'),
     go: (forward) => invoke('antidetect:go', { forward }),

@@ -1,14 +1,17 @@
 /**
  * First run (DESIGN.md §8.1): your first chord in under a minute. The cards
  * sit in the content frame, and every choice lands in the real sidebar as you
- * make it. That is the tour.
+ * make it. That is the tour. The welcome asks which version you start with; the
+ * antidetect one has its own steps (antidetect/FirstRun.tsx).
  */
 import { CHORD_TEXTURES, SAFE_BROWSING_NOTICE, type Chord, type ChordThemeSpec } from '@chord/core';
 import type { DefaultBrowserStatus, SystemInfo } from '@chord/ipc';
 import { PRESETS, SWATCHES, cssOklch, presetStops, type PresetId, type SwatchId } from '@chord/tokens';
 import { Check, Dices, ShieldCheck } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { ApartStep, AntidetectPreview, FIRST_PROFILE, PlacesStep, ProfileStep, VersionChoice } from '../antidetect/FirstRun';
+import { ModeLogo } from '../antidetect/ModeLogo';
 import { useRoving } from '../shared/a11y';
 import { ChordIcon } from '../shared/ChordIcon';
 import { ChordMark } from '../shared/ChordMark';
@@ -20,21 +23,26 @@ import { Intro } from './Intro';
 import { OnboardingPreview } from './OnboardingPreview';
 import { api } from './api';
 import { useKeys } from './keys';
+import { Primary } from './Primary';
 import styles from './Onboarding.module.css';
 import { asUrl, suggestSites } from './popular-sites';
 
-type Step = 'welcome' | 'name' | 'theme' | 'import' | 'pins' | 'default' | 'safety' | 'tips';
-const STEPS: { step: Step; optional: boolean }[] = [
+type Step = 'welcome' | 'name' | 'theme' | 'import' | 'pins' | 'profile' | 'apart' | 'default' | 'safety' | 'tips' | 'places';
+/** `antidetect`: only when you start with that version, or only when you don't. */
+const STEPS: { step: Step; optional: boolean; antidetect?: boolean }[] = [
   { step: 'welcome', optional: false },
-  { step: 'name', optional: false },
-  { step: 'theme', optional: false },
+  { step: 'name', optional: false, antidetect: false },
+  { step: 'theme', optional: false, antidetect: false },
   // Bookmarks, history and open tabs from another browser on this computer, when there is one (DESIGN.md §8.7).
-  { step: 'import', optional: true },
-  { step: 'pins', optional: true },
+  { step: 'import', optional: true, antidetect: false },
+  { step: 'pins', optional: true, antidetect: false },
+  { step: 'profile', optional: false, antidetect: true },
+  { step: 'apart', optional: false, antidetect: true },
   { step: 'default', optional: true },
   // Safe Browsing's notice, which Google's terms want seen before it's on. Not skippable with Esc: it's a choice.
   { step: 'safety', optional: false },
-  { step: 'tips', optional: false },
+  { step: 'tips', optional: false, antidetect: false },
+  { step: 'places', optional: false, antidetect: true },
 ];
 
 /** Picking one fills the name and suggests an icon. */
@@ -82,18 +90,6 @@ const RADIOS = {
   activate: true,
 } as const;
 const PRESET_GRAIN = 0.2;
-
-/** `waiting`: not ready yet (an import still reading); it keeps the keyboard, but does nothing. */
-function Primary({ children, onClick, disabled, waiting }: { children: ReactNode; onClick(): void; disabled?: boolean; waiting?: boolean }) {
-  return (
-    <button type="button" className={styles.primary} data-primary disabled={disabled} aria-disabled={waiting || undefined} onClick={() => !waiting && onClick()}>
-      {children}
-      <kbd className={styles.enter} aria-hidden>
-        ↵
-      </kbd>
-    </button>
-  );
-}
 
 function NameStep({ chord, onNext }: { chord: Chord; onNext(): void }) {
   const [name, setName] = useState('');
@@ -404,10 +400,16 @@ function TipsStep({ info, onDone }: { info: SystemInfo; onDone(): void }) {
       title: 'Arrastra una pestaña hacia arriba para fijarla',
       body: 'Las pestañas fijadas se quedan donde están para siempre.',
     },
+    {
+      keys: '',
+      glyph: <ModeLogo antidetect className={styles.glyphLogo} />,
+      title: 'Pulsa el logo para ir a la versión antidetect',
+      body: 'Está abajo a la izquierda. Allí manejas varias cuentas en perfiles separados.',
+    },
   ];
   return (
     <>
-      <h1 className={styles.title}>Tres cosas que debes saber</h1>
+      <h1 className={styles.title}>Cuatro cosas que debes saber</h1>
       <ul className={styles.tips}>
         {tips.map((tip) => (
           <li key={tip.title} className={styles.tip}>
@@ -447,6 +449,8 @@ export function Onboarding({
   spring: SpringFor;
 }) {
   const [index, setIndex] = useState(0);
+  const [antidetect, setAntidetect] = useState(false);
+  const [profile, setProfile] = useState(FIRST_PROFILE);
   const [intro, setIntro] = useState(true);
   const [defaultStatus, setDefaultStatus] = useState<DefaultBrowserStatus | null>(null);
   const [safeBrowsing, setSafeBrowsing] = useState(false);
@@ -465,7 +469,7 @@ export function Onboarding({
   // Development builds can't be the default browser, and a default one needn't ask: skip that step.
   // A build without Safe Browsing (no API key) doesn't offer it.
   const steps = STEPS.filter(
-    (s) => (s.step !== 'default' || defaultStatus === 'not-default') && (s.step !== 'safety' || safeBrowsing) && (s.step !== 'import' || offerImport === true),
+    (s) => (s.antidetect ?? antidetect) === antidetect && (s.step !== 'default' || defaultStatus === 'not-default') && (s.step !== 'safety' || safeBrowsing) && (s.step !== 'import' || offerImport === true),
   );
   const current = steps[Math.min(index, steps.length - 1)]!;
   const next = () => {
@@ -482,12 +486,21 @@ export function Onboarding({
     });
     void api.overlay.open('new');
   };
+  // The profile first: the window is on it by the time the tour goes.
+  const making = useRef(false);
+  const finishAntidetect = async () => {
+    if (making.current) return;
+    making.current = true;
+    await api.antidetect.quick(false, undefined, { name: profile.name.trim(), color: profile.color }).catch(() => undefined);
+    void api.state.dispatch({ t: 'settings.set', settings: { onboarded: true } });
+  };
 
   // Each step starts on its field, or its main button, and screen readers hear which step it is. The
   // card is keyed by step, so this runs as each new card arrives (after the old one has gone).
   const arrived = (el: HTMLDivElement | null) => {
+    // Called again as anything in it changes: the keyboard stays where it is.
+    if (!el || el === card.current) return;
     card.current = el;
-    if (!el) return;
     el.querySelector<HTMLElement>('input, button[data-primary]')?.focus();
     const heading = el.querySelector('h1')?.textContent;
     if (index > 0 && heading) announce(`${heading} Paso ${index + 1} de ${steps.length}.`);
@@ -520,11 +533,12 @@ export function Onboarding({
           >
             {current.step === 'welcome' && (
               <>
-                <ChordMark className={styles.mark} cutClassName={styles.cut!} strike={spring('bouncy', 'commandBar')} />
+                <ChordMark key={String(antidetect)} antidetect={antidetect} className={styles.mark} cutClassName={styles.cut!} strike={spring('bouncy', 'commandBar')} />
                 <h1 className={styles.hello}>Hola, soy Mandy.</h1>
-                <p className={`${styles.body} ${styles.lead}`}>Un hogar tranquilo y colorido para todo lo que haces en la web.</p>
+                <p className={`${styles.body} ${styles.lead}`}>Dos navegadores en uno. ¿Con cuál empiezas?</p>
+                <VersionChoice antidetect={antidetect} onChange={setAntidetect} />
                 <div className={styles.actions} data-center>
-                  <Primary onClick={next}>Crea tu primer espacio</Primary>
+                  <Primary onClick={next}>{antidetect ? 'Crea tu primer perfil' : 'Crea tu primer espacio'}</Primary>
                 </div>
               </>
             )}
@@ -532,12 +546,15 @@ export function Onboarding({
             {current.step === 'theme' && <ThemeStep chord={chord} onNext={next} />}
             {current.step === 'import' && <ImportStep flow={imports} chords={chords} onNext={next} />}
             {current.step === 'pins' && <PinsStep windowId={windowId} onNext={next} created={offerImport !== true} />}
+            {current.step === 'profile' && <ProfileStep profile={profile} onChange={setProfile} onNext={next} />}
+            {current.step === 'apart' && <ApartStep onNext={next} />}
             {current.step === 'default' && <DefaultStep info={info} onNext={next} />}
             {current.step === 'safety' && <SafetyStep onNext={next} />}
             {current.step === 'tips' && <TipsStep info={info} onDone={finish} />}
+            {current.step === 'places' && <PlacesStep onNext={() => void finishAntidetect()} />}
           </motion.div>
         </AnimatePresence>
-        <OnboardingPreview chord={chord} chords={chords} info={info} />
+        {antidetect ? <AntidetectPreview chord={chord} info={info} profile={profile} /> : <OnboardingPreview chord={chord} chords={chords} info={info} />}
       </div>
       <ol id="onboarding-step" className={styles.dots} aria-label={`Paso ${index + 1} de ${steps.length}`}>
         {steps.map((s, i) => (

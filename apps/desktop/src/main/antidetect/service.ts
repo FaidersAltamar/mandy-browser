@@ -315,11 +315,11 @@ export class Antidetect {
     rename: ({ names }: InvokeRequest<'antidetect:rename'>): void => {
       this.browser!.dispatch({ t: 'antidetect.rename', names: Object.fromEntries(Object.entries(names).filter(([id]) => this.spaceOf(id))) });
     },
-    quick: async ({ settings, group }: InvokeRequest<'antidetect:quick'>): Promise<void> => {
+    quick: async ({ settings, group, look }: InvokeRequest<'antidetect:quick'>): Promise<void> => {
       const { every } = this.browser!.state().settings.identity;
       const spaces = this.spaces();
-      const [name] = numberedNames('Perfil', 1, spaces.map((c) => c.name));
-      const { ids, problem } = await this.create([{ name: name!, color: PROFILE_COLORS[spaces.length % PROFILE_COLORS.length]!, identity: { ...every, on: true, seed: generateSeed(), about: { ...NEW_PROFILE, ...(group ? { group } : {}) } }, proxy: null, login: null, saved: null, cookies: null }]);
+      const name = look?.name.trim() || numberedNames('Perfil', 1, spaces.map((c) => c.name))[0]!;
+      const { ids, problem } = await this.create([{ name, color: look?.color ?? PROFILE_COLORS[spaces.length % PROFILE_COLORS.length]!, identity: { ...every, on: true, seed: generateSeed(), about: { ...NEW_PROFILE, ...(group ? { group } : {}) } }, proxy: null, login: null, saved: null, cookies: null }]);
       if (problem) this.browser!.toast(problem);
       else this.browser!.toast(`“${name}” está listo`, { t: 'antidetect.trash', chordIds: ids, trashed: true });
       if (settings && ids[0]) this.browser!.page(`${ids[0]}/info`);

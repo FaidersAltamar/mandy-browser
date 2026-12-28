@@ -8,7 +8,7 @@ import { Favicon } from '../../shared/Favicon';
 import styles from '../antidetect.module.css';
 import { Avatar, TagMark } from '../look';
 import pages from '../pages.module.css';
-import { COLORS } from '../parts';
+import { COLORS } from '../colors';
 import { ColorBox, Form, Line, PickBox, TextBox } from './Boxes';
 import { TwoFactor } from './TwoFactor';
 import { markProfiles, useIdentity, type PageProps } from './shared';
