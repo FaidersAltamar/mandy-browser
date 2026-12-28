@@ -5,6 +5,8 @@
 import {
   cleanProxy,
   FINGERPRINT_VECTORS,
+  MAX_GROUP,
+  MAX_NOTES,
   MAX_NEW_SPACES,
   PROXY_LOGIN_MAX,
   type Host,
@@ -34,7 +36,10 @@ const IdentitySchema = z.strictObject({
       location: z.strictObject({ latitude: z.number(), longitude: z.number() }).optional(),
     })
     .optional(),
+  about: z.strictObject({ group: z.string().max(MAX_GROUP).optional(), notes: z.string().max(MAX_NOTES).optional(), start: z.string().max(2000).optional() }).optional(),
 });
+/** One of the antidetect side's pages in Settings: `identity/bulk`, or a space's (`identity/<id>/<page>`). */
+export const AntidetectPage = z.templateLiteral(['identity/', z.string().regex(/^[\w-]{1,100}(\/[a-z]{1,20})?$/)]);
 export const IdentitySettingsSchema = z.strictObject({
   every: IdentitySchema,
   chords: z.record(z.string().min(1).max(100), IdentitySchema),
@@ -91,6 +96,15 @@ export const antidetectChannels = {
   'antidetect:view': { roles: ['internal'], request: z.strictObject({ chordId: id, check: z.boolean() }), response: z.custom<AntidetectView | null>() },
   /** `keep`: the login it has, while its proxy's address is the same. */
   'antidetect:proxy': { roles: ['internal'], request: z.strictObject({ chordId: id, proxy: Proxy.nullable(), login: z.union([Login, z.literal('keep')]).nullable() }), response: z.void() },
+  /** The space's own name and color. */
+  'antidetect:look': { roles: ['internal'], request: z.strictObject({ chordId: id, name: z.string().max(64).optional(), color: z.string().max(20).optional() }), response: z.void() },
+  /** The window goes to the space. */
+  'antidetect:open': { roles: ['internal'], request: z.strictObject({ chordId: id }), response: z.void() },
+  'antidetect:delete': { roles: ['internal'], request: z.strictObject({ chordId: id }), response: z.void() },
+  /** To a file you choose; how many, or null when you didn't choose one. */
+  'antidetect:export': { roles: ['internal'], request: z.strictObject({ chordId: id }), response: z.number().nullable() },
+  /** `all`: cookies and what sites keep; `cache`: what loads again by itself. */
+  'antidetect:clear': { roles: ['internal'], request: z.strictObject({ chordId: id, what: z.enum(['all', 'cache']) }), response: z.void() },
   'antidetect:cookies': { roles: ['internal'], request: z.strictObject({ chordId: id, cookies: Cookies }), response: z.custom<CookiesResult>(), maxBinaryBytes: MAX_COOKIE_BYTES },
 } as const;
 
@@ -101,6 +115,11 @@ export interface AntidetectApi {
   view(chordId: string, check?: boolean): Promise<AntidetectView | null>;
   proxy(chordId: string, proxy: ProxySettings | null, login: ProxyLogin | 'keep' | null): Promise<void>;
   cookies(chordId: string, cookies: Uint8Array): Promise<CookiesResult>;
+  look(chordId: string, look: { name?: string; color?: string }): Promise<void>;
+  open(chordId: string): Promise<void>;
+  remove(chordId: string): Promise<void>;
+  exportCookies(chordId: string): Promise<number | null>;
+  clear(chordId: string, what: 'all' | 'cache'): Promise<void>;
 }
 
 /** Compile-time: what the page builds with core's types is what the channels take. */

@@ -5,7 +5,7 @@
  */
 import { DEFAULT_PROFILE, DEFAULT_SETTINGS, isAntidetect, chordIconText, keycapFor, SEARCH_ENGINES, searchEngine, type ArchiveAfter, type MotionSettings, type NewTabPage } from '@chord/core';
 import type { AboutInfo, DefaultBrowserStatus, SettingsSnapshot, SystemInfo, UpdateStatus } from '@chord/ipc';
-import { ArrowDownUp, AudioLines, Asterisk, Blend, Check, EyeOff, Fingerprint, Info, Keyboard, KeyRound, Palette, Puzzle, ShieldCheck, SlidersHorizontal, Sparkles, X } from 'lucide-react';
+import { ArrowDownUp, AudioLines, Asterisk, Blend, Check, EyeOff, Info, Keyboard, KeyRound, Palette, Puzzle, ShieldCheck, SlidersHorizontal, Sparkles, X } from 'lucide-react';
 import { ChordMark } from '../shared/ChordMark';
 import { AssistantIcon } from '../shared/icons';
 import { AnimatePresence, motion, MotionConfig } from 'motion/react';
@@ -23,7 +23,8 @@ import { ExtensionsSection } from './Extensions';
 import { PrivacySection } from './Privacy';
 import type { ProxyFocus } from './Proxy';
 import { EffectsSection } from './Effects';
-import { IdentitySection } from '../antidetect/IdentitySection';
+import { AntidetectSettings } from '../antidetect/AntidetectSettings';
+import { AntidetectNav, SideSwitch } from '../antidetect/Nav';
 import styles from './Settings.module.css';
 import { Links } from './Links';
 import { PasswordsSection } from './Passwords';
@@ -38,7 +39,6 @@ const SECTIONS = [
   { id: 'motion', label: 'Movimiento', icon: Sparkles },
   { id: 'voice', label: 'Voz', icon: AudioLines },
   { id: 'privacy', label: 'Privacidad', icon: EyeOff },
-  { id: 'identity', label: 'Identidad', icon: Fingerprint },
   { id: 'passwords', label: 'Contraseñas', icon: KeyRound },
   { id: 'effects', label: 'Efectos', icon: Blend },
   { id: 'sites', label: 'Permisos de sitios', icon: ShieldCheck },
@@ -51,13 +51,14 @@ const SECTIONS = [
   { id: 'shortcuts', label: 'Atajos de teclado', icon: Keyboard },
   { id: 'about', label: 'Acerca de', icon: Info },
 ] as const;
-type SectionId = (typeof SECTIONS)[number]['id'];
+/** `identity`: the antidetect side, whose pages are its own (antidetect/Nav.tsx). Every other section is the normal side's. */
+type SectionId = (typeof SECTIONS)[number]['id'] | 'identity';
 
-const isSection = (value: string): value is SectionId => SECTIONS.some((s) => s.id === value);
+const isSection = (value: string): value is SectionId => value === 'identity' || SECTIONS.some((s) => s.id === value);
 /**
  * A section, `appearance/colors` (Appearance with the chord's colors open in the theme editor), `assistant/dictation` (Assistant at Dictation), or
  * `privacy/proxy/<chord id>` (Privacy at its Proxy group, with that chord's own open; none for just the group), or
- * `identity/<view>` (the antidetect mode's own pages: antidetect/IdentitySection.tsx).
+ * `identity/<view>` (the antidetect side's own pages: antidetect/AntidetectSettings.tsx).
  */
 const parseSection = (value: string): { section: SectionId; colors: boolean; dictation: boolean; proxy: string | null; identity: string } | null => {
   const [id, sub, chordId] = value.split('/');
@@ -67,11 +68,10 @@ const parseSection = (value: string): { section: SectionId; colors: boolean; dic
     colors: id === 'appearance' && sub === 'colors',
     dictation: id === 'assistant' && sub === 'dictation',
     proxy: id === 'privacy' && sub === 'proxy' ? (chordId ?? '') : null,
-    identity: id === 'identity' ? (sub ?? '') : '',
+    identity: id === 'identity' ? value.slice('identity/'.length) : '',
   };
 };
 const initialHash = () => parseSection(decodeURIComponent(location.hash.slice(1)));
-const initialSection = (): SectionId => initialHash()?.section ?? 'general';
 
 const ICON = { size: 16, strokeWidth: 1.75 } as const;
 const REPO_URL = 'https://github.com/FaidersAltamar/mandy-browser';
@@ -488,7 +488,7 @@ function About({ about, snapshot }: { about: AboutInfo; snapshot: SettingsSnapsh
   return (
     <>
       <div className={styles.aboutHero}>
-        <ChordMark className={styles.aboutMark} cutClassName={styles.aboutMarkCut!} />
+        <ChordMark antidetect={snapshot.antidetect} className={styles.aboutMark} cutClassName={styles.aboutMarkCut!} />
         <h1 className={styles.aboutName}>Mandy</h1>
         <p className={styles.sectionDescription}>Versión {about.version}</p>
       </div>
@@ -545,7 +545,7 @@ function About({ about, snapshot }: { about: AboutInfo; snapshot: SettingsSnapsh
 export function Settings({ info: infoSource, snapshot: snapshotSource, about }: { info: Live<SystemInfo>; snapshot: Live<SettingsSnapshot>; about: AboutInfo }) {
   const info = useLive(infoSource);
   const snapshot = useLive(snapshotSource);
-  const [section, setSection] = useState<SectionId>(initialSection);
+  const [section, setSection] = useState<SectionId>(() => initialHash()?.section ?? (snapshot.antidetect ? 'identity' : 'general'));
   /** A Chord file from a newer Chord: check for updates, and show where the answer is (About). */
   const checkForUpdates = () => {
     void api.settings.checkForUpdates();
@@ -555,7 +555,16 @@ export function Settings({ info: infoSource, snapshot: snapshotSource, about }: 
   // Each "Edit colors…" from a chord's menu is a new request to open the editor; each "Its own…" proxy, to open the chord's.
   const [editColors, setEditColors] = useState(() => (initialHash()?.colors ? 1 : 0));
   const [dictationFocus, setDictationFocus] = useState(() => (initialHash()?.dictation ? 1 : 0));
-  const [identityView, setIdentityView] = useState(() => ({ n: 0, view: initialHash()?.identity ?? '' }));
+  const [identityView, setIdentityView] = useState(() => initialHash()?.identity ?? '');
+  const antidetect = section === 'identity';
+  const go = (next: SectionId, view = '') => {
+    setSection(next);
+    // Coming back to Privacy or Assistant by hand starts at its top.
+    setProxyFocus(null);
+    setDictationFocus(0);
+    setIdentityView(view);
+    history.replaceState(null, '', `#${next}${view && `/${view}`}`);
+  };
   const [proxyFocus, setProxyFocus] = useState<ProxyFocus | null>(() => {
     const proxy = initialHash()?.proxy;
     return proxy === null || proxy === undefined ? null : { n: 1, chordId: proxy || null };
@@ -566,7 +575,7 @@ export function Settings({ info: infoSource, snapshot: snapshotSource, about }: 
         const parsed = parseSection(value);
         if (!parsed) return;
         setSection(parsed.section);
-        setIdentityView((last) => ({ n: last.n + 1, view: parsed.identity }));
+        setIdentityView(parsed.identity);
         if (parsed.colors) setEditColors((n) => n + 1);
         setDictationFocus((n) => (parsed.dictation ? n + 1 : 0));
         if (parsed.proxy !== null) setProxyFocus((last) => ({ n: (last?.n ?? 0) + 1, chordId: parsed.proxy || null }));
@@ -591,7 +600,9 @@ export function Settings({ info: infoSource, snapshot: snapshotSource, about }: 
 
         <nav className={styles.nav} aria-label="Secciones de ajustes">
           <p className={styles.navTitle}>Ajustes</p>
-          {SECTIONS.map((s) => {
+          <SideSwitch antidetect={antidetect} onChange={(to) => go(to ? 'identity' : 'general')} />
+          {antidetect && <AntidetectNav snapshot={snapshot} view={identityView} onView={(view) => go('identity', view)} />}
+          {!antidetect && SECTIONS.map((s) => {
             const Icon = s.icon;
             const current = s.id === section;
             return (
@@ -600,14 +611,7 @@ export function Settings({ info: infoSource, snapshot: snapshotSource, about }: 
                 type="button"
                 className={styles.navItem}
                 aria-current={current ? 'page' : undefined}
-                onClick={() => {
-                  setSection(s.id);
-                  // Coming back to Privacy or Assistant by hand starts at its top.
-                  setProxyFocus(null);
-                  setDictationFocus(0);
-                  setIdentityView((last) => ({ n: last.n + 1, view: '' }));
-                  history.replaceState(null, '', `#${s.id}`);
-                }}
+                onClick={() => go(s.id)}
               >
                 {current && <motion.span layoutId="settings-nav-pill" className={styles.navPill} transition={spring('snappy', 'tabMoves')} />}
                 <Icon {...ICON} aria-hidden />
@@ -620,7 +624,7 @@ export function Settings({ info: infoSource, snapshot: snapshotSource, about }: 
         <main className={styles.frame}>
           <AnimatePresence mode="wait" initial={false}>
             <motion.div
-              key={section}
+              key={antidetect ? `identity/${identityView}` : section}
               className={styles.content}
               initial={{ opacity: 0, y: 4 }}
               animate={{ opacity: 1, y: 0 }}
@@ -632,7 +636,7 @@ export function Settings({ info: infoSource, snapshot: snapshotSource, about }: 
               {section === 'motion' && <Motion snapshot={snapshot} />}
               {section === 'voice' && <VoiceSection snapshot={snapshot} />}
               {section === 'privacy' && <PrivacySection snapshot={snapshot} proxyFocus={proxyFocus} />}
-              {section === 'identity' && <IdentitySection key={identityView.n} snapshot={snapshot} platform={info.platform} first={identityView.view} />}
+              {antidetect && <AntidetectSettings snapshot={snapshot} platform={info.platform} view={identityView} onView={(view) => go('identity', view)} />}
               {section === 'passwords' && <PasswordsSection snapshot={snapshot} appearance={appearance} />}
               {section === 'effects' && <EffectsSection snapshot={snapshot} />}
               {section === 'sites' && <SitesSection snapshot={snapshot} />}

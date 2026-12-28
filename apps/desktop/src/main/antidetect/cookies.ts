@@ -1,5 +1,6 @@
 /** Cookies you brought (core's antidetect/cookies.ts), set in a space's own session. What's in them is never logged. */
-import type { Session } from 'electron';
+import { BaseWindow, dialog, type Session } from 'electron';
+import { writeFile } from 'node:fs/promises';
 import { parseCookies, type ImportedCookie } from '@chord/core';
 import type { CookiesResult } from '@chord/ipc';
 
@@ -33,4 +34,16 @@ export async function importCookies(ses: Pick<Session, 'cookies'>, bytes: Uint8A
   }
   await ses.cookies.flushStore();
   return { added, skipped: parsed.skipped + parsed.cookies.length - added };
+}
+
+/** A space's cookies in a file you choose, as `importCookies` (and the cookie extensions) reads them. Null: none chosen. */
+export async function exportCookies(ses: Pick<Session, 'cookies'>, name: string): Promise<number | null> {
+  const parent = BaseWindow.getFocusedWindow();
+  const options = { title: 'Exportar cookies', defaultPath: `${name.replace(/[^\p{L}\p{N} _-]/gu, '').trim() || 'Perfil'} cookies.json`, filters: [{ name: 'JSON', extensions: ['json'] }] };
+  const chosen = parent ? await dialog.showSaveDialog(parent, options) : await dialog.showSaveDialog(options);
+  if (chosen.canceled || !chosen.filePath) return null;
+  const cookies = await ses.cookies.get({});
+  // Whoever has them is signed in as you: readable by this user only.
+  await writeFile(chosen.filePath, JSON.stringify(cookies, null, 2), { mode: 0o600 });
+  return cookies.length;
 }

@@ -36,7 +36,7 @@ export function BulkSpaces({ snapshot, host, onClose }: { snapshot: SettingsSnap
     const names = numberedNames(name, count, snapshot.chords.filter(isAntidetect).map((c) => c.name));
     const result = await api.antidetect
       .create(names.map((own, i) => ({ name: own, color, identity: { ...every, on: true, preset: system, seed: generateSeed() }, proxy: proxies[i]?.proxy ?? null, login: proxies[i]?.login ?? null, cookies: null })))
-      .catch((): CreateSpacesResult => ({ ids: [], cookies: null, problem: 'No se pudieron crear los espacios.' }));
+      .catch((): CreateSpacesResult => ({ ids: [], cookies: null, problem: 'No se pudieron crear los perfiles.' }));
     setBusy(false);
     if (result.problem) setFailed(result.problem);
     else onClose();
@@ -44,7 +44,7 @@ export function BulkSpaces({ snapshot, host, onClose }: { snapshot: SettingsSnap
 
   return (
     <>
-      <SectionHeader title="Crear varios espacios" description="Cada uno tendrá sus propios inicios de sesión y un dispositivo distinto." />
+      <SectionHeader title="Crear varios perfiles" description="Cada uno tendrá sus propios inicios de sesión y un dispositivo distinto." />
       <form
         className={settings.group}
         onSubmit={(e) => {
@@ -53,7 +53,7 @@ export function BulkSpaces({ snapshot, host, onClose }: { snapshot: SettingsSnap
         }}
       >
         <Field label="Nombre" note="Se numeran: Tienda 1, Tienda 2…">
-          <input className={styles.input} value={name} maxLength={58} placeholder="Espacio" aria-label="Nombre de los espacios" autoFocus onChange={(e) => setName(e.target.value)} />
+          <input className={styles.input} value={name} maxLength={58} placeholder="Perfil" aria-label="Nombre de los perfiles" autoFocus onChange={(e) => setName(e.target.value)} />
         </Field>
         <Field label="Color">
           <ColorChoice value={color} onChange={setColor} />
@@ -61,12 +61,12 @@ export function BulkSpaces({ snapshot, host, onClose }: { snapshot: SettingsSnap
         <Field label="Sistema que se muestra a los sitios">
           <SystemChoice value={system} host={host} onChange={setSystem} />
         </Field>
-        <Field label="Proxies" problem={problem} note={proxies.length > 0 ? `${proxies.length} ${proxies.length === 1 ? 'proxy: se creará un espacio' : 'proxies: se creará un espacio para cada uno'}.` : 'Uno por línea, como host:puerto:usuario:contraseña. Déjalo vacío para crearlos sin proxy propio.'}>
+        <Field label="Proxies" problem={problem} note={proxies.length > 0 ? `${proxies.length} ${proxies.length === 1 ? 'proxy: se creará un perfil' : 'proxies: se creará un perfil para cada uno'}.` : 'Uno por línea, como host:puerto:usuario:contraseña. Déjalo vacío para crearlos sin proxy propio.'}>
           <textarea className={styles.area} rows={6} value={lines} placeholder={'proxy.example:8080:usuario:contraseña'} aria-label="Proxies, uno por línea" spellCheck={false} onChange={(e) => setLines(e.target.value)} />
         </Field>
         {!lines.trim() && (
           <Field label="Cuántos" problem={typedCount.trim() && !usable ? `De 1 a ${MAX_NEW_SPACES}.` : null}>
-            <input className={styles.port} value={typedCount} inputMode="numeric" aria-label="Cuántos espacios" onChange={(e) => setCount(e.target.value)} />
+            <input className={styles.port} value={typedCount} inputMode="numeric" aria-label="Cuántos perfiles" onChange={(e) => setCount(e.target.value)} />
           </Field>
         )}
         <div className={styles.footer}>
@@ -79,7 +79,7 @@ export function BulkSpaces({ snapshot, host, onClose }: { snapshot: SettingsSnap
             Cancelar
           </button>
           <button type="submit" className={styles.primary} disabled={!usable || busy}>
-            {busy ? 'Creando…' : count === 1 ? 'Crear 1 espacio' : `Crear ${usable ? count : ''} espacios`}
+            {busy ? 'Creando…' : count === 1 ? 'Crear 1 perfil' : `Crear ${usable ? count : ''} perfiles`}
           </button>
         </div>
       </form>

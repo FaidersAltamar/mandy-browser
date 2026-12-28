@@ -106,7 +106,8 @@
 }
 
 .button,
-.primary {
+.primary,
+.danger {
   flex: none;
   block-size: var(--size-icon-button);
   padding-inline: var(--space-3);
@@ -122,13 +123,18 @@
   color: var(--color-accent-fg);
 }
 
+.danger {
+  color: var(--color-danger);
+}
+
 .button:disabled,
 .primary:disabled {
   opacity: 0.4;
 }
 
 .button:focus-visible,
-.primary:focus-visible {
+.primary:focus-visible,
+.danger:focus-visible {
   outline: 0;
   box-shadow: 0 0 0 var(--size-focus-ring) var(--color-accent);
 }
@@ -216,6 +222,203 @@
   margin: 0;
   color: var(--color-fg);
   overflow-wrap: anywhere;
+}
+
+/* ---------- The two sides (the page list) ---------- */
+
+.sides {
+  display: flex;
+  flex: none;
+  gap: var(--space-1);
+  margin-block-end: var(--space-2);
+  padding: var(--space-1);
+  border-radius: var(--radius-md);
+  background: var(--color-item-hover);
+}
+
+.side {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-1);
+  align-items: center;
+  min-inline-size: 0;
+  padding: var(--space-2) var(--space-1);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-fg-muted);
+  font: var(--text-label);
+}
+
+.side[aria-pressed='true'] {
+  background: var(--color-item-active-bg);
+  color: var(--color-fg);
+  box-shadow: var(--shadow-raised);
+}
+
+.sideLogo {
+  inline-size: var(--size-icon-button);
+  block-size: var(--size-icon-button);
+}
+
+.navGroup {
+  flex: none;
+  margin: var(--space-3) 0 0;
+  padding-inline: var(--space-2);
+  color: var(--color-fg-muted);
+  font: var(--text-label);
+}
+
+.chooser {
+  flex: none;
+  box-sizing: border-box;
+  inline-size: 100%;
+  block-size: var(--size-row);
+  padding-inline: var(--space-2);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: var(--color-item-hover);
+  color: var(--color-fg);
+  font: var(--text-label);
+}
+
+/* ---------- The profiles ---------- */
+
+.toolbar,
+.listHead {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+.listHead {
+  justify-content: space-between;
+  min-block-size: var(--size-icon-button);
+  margin-block: var(--space-3) var(--space-2);
+  padding-inline: var(--space-4);
+  color: var(--color-fg-muted);
+  font: var(--text-small);
+}
+
+.empty {
+  margin-block: var(--space-4);
+  padding: var(--space-6) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--color-item-hover);
+  text-align: center;
+}
+
+.empty > p {
+  margin: 0;
+}
+
+.profile {
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+  padding: var(--space-2) var(--space-4);
+}
+
+.profile + .profile {
+  border-block-start: var(--size-hairline) solid var(--color-divider);
+}
+
+.profileMain {
+  display: flex;
+  flex: 1;
+  gap: var(--space-3);
+  align-items: center;
+  min-inline-size: 0;
+  padding: var(--space-1);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  text-align: start;
+}
+
+.profileMain:hover {
+  background: var(--color-item-hover);
+}
+
+.profileText {
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 0;
+}
+
+.profileText > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.avatar {
+  display: grid;
+  flex: none;
+  place-items: center;
+  inline-size: var(--size-row);
+  block-size: var(--size-row);
+  border-radius: var(--radius-full);
+}
+
+/* ---------- A profile's parameters ---------- */
+
+.param {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+}
+
+.param + .param {
+  border-block-start: var(--size-hairline) solid var(--color-divider);
+}
+
+.paramControls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+.shield {
+  display: flex;
+  gap: var(--space-1);
+  align-items: start;
+  color: var(--color-fg-muted);
+  font: var(--text-small);
+}
+
+.shield > svg {
+  flex: none;
+  color: var(--color-accent);
+}
+
+.shield[data-real] > svg {
+  color: var(--color-warning);
+}
+
+.input:disabled,
+.value:disabled {
+  opacity: 0.5;
+}
+
+.notes {
+  box-sizing: border-box;
+  resize: vertical;
+  padding: var(--space-2);
+  border: 0;
+  border-radius: var(--radius-sm);
+  outline: 0;
+  background: var(--color-item-hover);
+  color: var(--color-fg);
+  font: var(--text-body);
+}
+
+.notes:focus-visible {
+  box-shadow: 0 0 0 var(--size-focus-ring) var(--color-accent);
 }
 
 @media (forced-colors: active) {

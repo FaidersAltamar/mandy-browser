@@ -85,7 +85,7 @@ import {
 import type { LoginSummary, SavedPrompt, PasswordImportChoices, PasswordImportResult, PasswordImportSummary, PasswordImportUndone } from '@chord/core';
 import type { AccessLine } from '@chord/core/extension-access';
 import { z } from 'zod';
-import { antidetectChannels, IdentitySettingsSchema, type AntidetectApi } from './antidetect';
+import { AntidetectPage, antidetectChannels, IdentitySettingsSchema, type AntidetectApi } from './antidetect';
 
 export * from './antidetect';
 
@@ -462,8 +462,10 @@ export type DefaultBrowserStatus = z.infer<typeof DefaultBrowserStatus>;
 export interface SettingsSnapshot {
   settings: Settings;
   chord: Pick<Chord, 'id' | 'name' | 'icon' | 'theme'> | null;
+  /** The window used last is in the antidetect mode: its logo, and Settings' side it opens on. */
+  antidetect: boolean;
   /** Every chord in switcher order, for Settings → General → Sign-ins, Privacy → Proxy and Passwords' chords (with their colors). */
-  chords: Pick<Chord, 'id' | 'name' | 'icon' | 'profileId' | 'proxy' | 'theme'>[];
+  chords: Pick<Chord, 'id' | 'name' | 'icon' | 'profileId' | 'proxy' | 'theme' | 'createdAt'>[];
   extensions: ExtensionInfo[];
   /** What you allowed or blocked, by site (Settings → Site permissions). */
   sitePermissions: SitePermissions;
@@ -1515,6 +1517,8 @@ export interface HomeSnapshot {
   theme: ChordThemeSpec | null;
   interface: InterfaceSettings;
   chord: Pick<Chord, 'id' | 'name' | 'icon'> | null;
+  /** The page is in an antidetect space: its logo. */
+  antidetect: boolean;
   /** The assistant is on in this window: Inicio's box can ask it. */
   assistant: boolean;
   /** Nothing has been brought in from another browser yet: Inicio offers to. */
@@ -2633,7 +2637,7 @@ export const invokeChannels = {
   'action:run': { roles: ['shell', 'overlay'], request: z.object({ action: ActionId }), response: z.void() },
   // #325: a proxy toast's Settings, at the proxy it's about (a chord's own, or null: the one for every chord).
   // The footer's New menu: the current chord's colors, or Your data to import from another browser.
-  'settings:open': { roles: ['shell'], request: z.strictObject({ section: z.enum(['appearance/colors', 'data', 'assistant', 'identity', 'identity/new']) }), response: z.void() },
+  'settings:open': { roles: ['shell'], request: z.strictObject({ section: z.union([z.enum(['appearance/colors', 'data', 'assistant', 'identity', 'identity/new']), AntidetectPage]) }), response: z.void() },
   'proxy:settings': { roles: ['shell'], request: z.strictObject({ chordId: z.string().min(1).max(200).nullable() }), response: z.void() },
   // #331: the chords whose proxy isn't working, for the header's sign (then each change, as `proxy:failing` events).
   'proxy:failing': { roles: ['shell'], request: z.void(), response: z.custom<ProxyFailingChord[]>() },
@@ -3045,7 +3049,7 @@ export interface ShellApi {
   };
   /** First run's "Open links in Chord?" (DESIGN.md §8.1). */
   defaultBrowser: { status(): Promise<DefaultBrowserStatus>; make(): Promise<DefaultBrowserStatus> };
-  settings: { open(section: 'appearance/colors' | 'data' | 'assistant' | 'identity' | 'identity/new'): Promise<void> };
+  settings: { open(section: 'appearance/colors' | 'data' | 'assistant' | 'identity' | 'identity/new' | `identity/${string}`): Promise<void> };
   /** The assistant's panel in this window (ARCHITECTURE.md §11). */
   assistant: { view(): Promise<AssistantView>; act(action: AssistantAction): Promise<void>; onState(listener: (view: AssistantView) => void): () => void };
   /** The message box's microphone. */

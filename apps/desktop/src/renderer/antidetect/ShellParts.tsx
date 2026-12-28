@@ -2,6 +2,7 @@
 import { identityLabel, type Identity } from '@chord/core';
 import { Fingerprint } from 'lucide-react';
 import { api } from '../shell/api';
+import { ModeLogo } from './ModeLogo';
 import styles from './shell.module.css';
 
 /** A new antidetect space is made step by step, in Settings. */
@@ -18,14 +19,14 @@ export function ModeButton({ antidetect, any, onSwitch }: { antidetect: boolean;
       title={antidetect ? 'Modo antidetect: volver al modo normal' : 'Modo normal: cambiar a antidetect'}
       onClick={() => (!antidetect && !any ? newAntidetectSpace() : onSwitch(!antidetect))}
     >
-      <Fingerprint size={16} strokeWidth={1.75} aria-hidden />
+      <ModeLogo antidetect={antidetect} className={styles.modeLogo} />
     </button>
   );
 }
 
-export function IdentitySign({ identity }: { identity: Identity }) {
+export function IdentitySign({ chordId, identity }: { chordId: string; identity: Identity }) {
   return (
-    <button type="button" className={styles.identitySign} aria-label="Identidad de este espacio" title={`Antidetect: ${identityLabel(identity)}`} onClick={() => void api.settings.open('identity')}>
+    <button type="button" className={styles.identitySign} aria-label="Ajustes de este perfil" title={`Antidetect: ${identityLabel(identity)}`} onClick={() => void api.settings.open(`identity/${chordId}/device`)}>
       <Fingerprint size={12} strokeWidth={2} aria-hidden />
     </button>
   );

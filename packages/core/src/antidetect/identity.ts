@@ -10,8 +10,8 @@ import { chromeBrands, machinesFor, MACHINES, screenHolding, SYSTEM_AGENTS, SYST
 import { languagesFor, languageTag, validTimezone, type Place } from './place';
 import { isAntidetectProfile } from './profile';
 
-/** What a space can show of another device; each is on only when it's in `vectors`. */
-export const FINGERPRINT_VECTORS = ['ua', 'timezone', 'locale', 'hardware', 'screen', 'webgl', 'noise', 'fonts'] as const;
+/** What a space can show of another device; each is on only when it's in `vectors`: left out, this computer's own is shown. */
+export const FINGERPRINT_VECTORS = ['ua', 'clock', 'location', 'locale', 'cores', 'memory', 'screen', 'webgl', 'canvas', 'audio', 'fonts'] as const;
 export type FingerprintVector = (typeof FINGERPRINT_VECTORS)[number];
 
 /** What you set by hand. Anything left out is chosen for you: from the seed, the proxy's address or this computer. */
@@ -26,6 +26,15 @@ export interface IdentityValues {
   location?: { latitude: number; longitude: number };
 }
 
+/** What's yours to say of a space, which no site is ever told. */
+export interface SpaceNotes {
+  /** Spaces with the same one are listed together. */
+  group?: string;
+  notes?: string;
+  /** What opens in it when it has no tabs. */
+  start?: string;
+}
+
 export interface Identity {
   on: boolean;
   /** A system, or 'random': this computer's own, the one that agrees with everything else. */
@@ -34,6 +43,7 @@ export interface Identity {
   seed: string;
   vectors: FingerprintVector[];
   values?: IdentityValues;
+  about?: SpaceNotes;
 }
 
 /** Identities live per computer: what new antidetect spaces start from, and each antidetect space's own. */
@@ -104,7 +114,8 @@ export interface ResolvedIdentity {
   deviceMemory: number | null;
   screen: { width: number; height: number; bar: number } | null;
   webgl: { vendor: string; renderer: string } | null;
-  noise: boolean;
+  canvas: boolean;
+  audio: boolean;
   fonts: boolean;
 }
 
@@ -161,16 +172,17 @@ export function resolveIdentity(identity: Identity, { chrome, host, place }: Ide
           wow64: false,
         }
       : null,
-    timezone: has('timezone') ? timezone : null,
-    location: has('timezone') ? location : null,
+    timezone: has('clock') ? timezone : null,
+    location: has('location') ? location : null,
     locale: has('locale') ? (languages?.[0] ?? null) : null,
     languages: has('locale') ? languages : null,
     keyboard: has('locale'),
-    hardwareConcurrency: has('hardware') ? (values.cores ?? (machine ? pick(machine.cores, 'cores') : null)) : null,
-    deviceMemory: has('hardware') ? (values.memory ?? (machine ? pick(machine.memory, 'memory') : null)) : null,
+    hardwareConcurrency: has('cores') ? (values.cores ?? (machine ? pick(machine.cores, 'cores') : null)) : null,
+    deviceMemory: has('memory') ? (values.memory ?? (machine ? pick(machine.memory, 'memory') : null)) : null,
     screen: has('screen') && size ? { ...size, bar: BARS[system] } : null,
     webgl: has('webgl') && machine ? { vendor: machine.vendor, renderer: machine.renderer } : null,
-    noise: has('noise'),
+    canvas: has('canvas'),
+    audio: has('audio'),
     fonts: has('fonts'),
   };
 }
@@ -231,6 +243,37 @@ function cleanValues(value: unknown): IdentityValues | undefined {
   return Object.keys(out).length > 0 ? out : undefined;
 }
 
+export const MAX_GROUP = 40;
+export const MAX_NOTES = 4000;
+
+const PAGE = /^(https?:\/\/)?((?:[\p{L}\d-]+\.)+[\p{L}\d-]{2,}|localhost|(?:\d{1,3}\.){3}\d{1,3})(:\d{1,5})?([/?#]\S*)?$/iu;
+/** A start page as it's kept: http or https (https when it isn't said), or nothing. */
+export function startPage(text: string): string | null {
+  const typed = text.trim();
+  const page = typed.length <= 2000 ? PAGE.exec(typed) : null;
+  return page ? (page[1] ? typed : `https://${typed}`) : null;
+}
+
+function cleanAbout(value: unknown): SpaceNotes | undefined {
+  if (!value || typeof value !== 'object') return undefined;
+  const v = value as Record<string, unknown>;
+  const out: SpaceNotes = {};
+  const group = typeof v['group'] === 'string' ? v['group'].trim().slice(0, MAX_GROUP) : '';
+  if (group) out.group = group;
+  if (typeof v['notes'] === 'string' && v['notes'].trim()) out.notes = v['notes'].slice(0, MAX_NOTES);
+  const start = typeof v['start'] === 'string' ? startPage(v['start']) : null;
+  if (start) out.start = start;
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+
+/** What one name covered before each thing had its own (0.9). None of the three is a name now, so a saved list says which it is. */
+const WERE: Record<string, readonly FingerprintVector[]> = { timezone: ['clock', 'location'], hardware: ['cores', 'memory'], noise: ['canvas', 'audio'] };
+function cleanVectors(value: unknown): FingerprintVector[] {
+  if (!Array.isArray(value)) return [...FINGERPRINT_VECTORS];
+  const named = new Set<unknown>((value as unknown[]).flatMap((v): readonly unknown[] => (typeof v === 'string' && Object.hasOwn(WERE, v) ? WERE[v]! : [v])));
+  return FINGERPRINT_VECTORS.filter((v) => named.has(v));
+}
+
 /** Devices were named one by one before systems were (0.9): each is its system now. Phones and Safari could never pass. */
 function cleanPreset(value: unknown): string {
   if (isSystem(value)) return value;
@@ -244,9 +287,10 @@ export function cleanIdentity(value: unknown): Identity {
   if (!value || typeof value !== 'object') return base;
   const v = value as Record<string, unknown>;
   const seed = typeof v['seed'] === 'string' && isSeed(v['seed']) ? v['seed'] : base.seed;
-  const vectors = Array.isArray(v['vectors']) ? FINGERPRINT_VECTORS.filter((x) => (v['vectors'] as unknown[]).includes(x)) : base.vectors;
+  const vectors = cleanVectors(v['vectors']);
   const values = cleanValues(v['values']);
-  return { on: v['on'] === true, preset: cleanPreset(v['preset']), seed, vectors: [...vectors], ...(values ? { values } : {}) };
+  const about = cleanAbout(v['about']);
+  return { on: v['on'] === true, preset: cleanPreset(v['preset']), seed, vectors, ...(values ? { values } : {}), ...(about ? { about } : {}) };
 }
 
 const MAX_IDENTITY_CHORDS = 2000;

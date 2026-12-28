@@ -1,0 +1,30 @@
+/**
+ * Settings' antidetect side (ARCHITECTURE.md §9, *Identidad*), apart from the normal one: its profiles are the
+ * antidetect spaces. A normal space always shows this computer: there's nothing to set for it.
+ *
+ * Pages by address: `identity`, the profiles; `identity/new`, the wizard; `identity/bulk`; `identity/<space's id>/<page>`.
+ */
+import type { SettingsSnapshot } from '@chord/ipc';
+import { BulkSpaces } from './BulkSpaces';
+import { profileView } from './Nav';
+import { NewSpace } from './NewSpace';
+import { hostSystem } from './parts';
+import { ConnectionPage } from './profile/Connection';
+import { CookiesPage } from './profile/Cookies';
+import { DevicePage } from './profile/Device';
+import { InfoPage } from './profile/Info';
+import { NotesPage } from './profile/Notes';
+import { ProfileList } from './ProfileList';
+
+const PAGES = { info: InfoPage, proxy: ConnectionPage, device: DevicePage, cookies: CookiesPage, notes: NotesPage };
+
+export function AntidetectSettings({ snapshot, platform, view, onView }: { snapshot: SettingsSnapshot; platform: string; view: string; onView(view: string): void }) {
+  const host = hostSystem(platform);
+  const close = () => onView('');
+  if (view === 'new') return <NewSpace snapshot={snapshot} host={host} onClose={close} />;
+  if (view === 'bulk') return <BulkSpaces snapshot={snapshot} host={host} onClose={close} />;
+  const open = profileView(view, snapshot);
+  if (!open) return <ProfileList snapshot={snapshot} onView={onView} />;
+  const Page = PAGES[open.page];
+  return <Page key={open.chord.id} snapshot={snapshot} chord={open.chord} />;
+}

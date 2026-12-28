@@ -15,6 +15,11 @@ const api: SettingsApi = {
     view: (chordId, check = false) => invoke('antidetect:view', { chordId, check }),
     proxy: (chordId, proxy, login) => invoke('antidetect:proxy', { chordId, proxy, login }),
     cookies: (chordId, cookies) => invoke('antidetect:cookies', { chordId, cookies }),
+    look: (chordId, look) => invoke('antidetect:look', { chordId, ...look }),
+    open: (chordId) => invoke('antidetect:open', { chordId }),
+    remove: (chordId) => invoke('antidetect:delete', { chordId }),
+    exportCookies: (chordId) => invoke('antidetect:export', { chordId }),
+    clear: (chordId, what) => invoke('antidetect:clear', { chordId, what }),
   },
   settings: {
     snapshot: () => invoke('settings:snapshot'),

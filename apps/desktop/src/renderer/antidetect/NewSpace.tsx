@@ -32,7 +32,7 @@ export function NewSpace({ snapshot, host, onClose }: { snapshot: SettingsSnapsh
     setFailed(null);
     const result = await api.antidetect
       .create([{ name, color, identity: { ...every, on: true, preset: system, seed: generateSeed() }, proxy: typed.proxy, login: typed.login, cookies: cookieBytes(cookies) }])
-      .catch((): CreateSpacesResult => ({ ids: [], cookies: null, problem: 'No se pudo crear el espacio.' }));
+      .catch((): CreateSpacesResult => ({ ids: [], cookies: null, problem: 'No se pudo crear el perfil.' }));
     setBusy(false);
     if (result.problem) setFailed(result.problem);
     else if (cookieBytes(cookies)) setDone(result);
@@ -42,7 +42,7 @@ export function NewSpace({ snapshot, host, onClose }: { snapshot: SettingsSnapsh
   if (done)
     return (
       <>
-        <SectionHeader title="Espacio creado" description={cookiesText(done.cookies)} />
+        <SectionHeader title="Perfil creado" description={cookiesText(done.cookies)} />
         <div className={styles.footer}>
           <button type="button" className={styles.primary} onClick={onClose}>
             Listo
@@ -53,7 +53,7 @@ export function NewSpace({ snapshot, host, onClose }: { snapshot: SettingsSnapsh
 
   return (
     <>
-      <SectionHeader title="Nuevo espacio antidetect" description="Tendrá sus propios inicios de sesión, su propio dispositivo y, si quieres, su propia conexión." />
+      <SectionHeader title="Añadir nuevo perfil" description="Tendrá sus propios inicios de sesión, su propio dispositivo y, si quieres, su propia conexión." />
       <ol className={styles.steps} aria-label="Pasos">
         {STEPS.map((label, i) => (
           <li key={label} aria-current={i === step ? 'step' : undefined} data-done={i < step || undefined}>
@@ -73,7 +73,7 @@ export function NewSpace({ snapshot, host, onClose }: { snapshot: SettingsSnapsh
         {step === 0 && (
           <>
             <Field label="Nombre">
-              <input className={styles.input} value={name} maxLength={64} placeholder="Espacio antidetect" aria-label="Nombre del espacio" autoFocus onChange={(e) => setName(e.target.value)} />
+              <input className={styles.input} value={name} maxLength={64} placeholder="Perfil antidetect" aria-label="Nombre del perfil" autoFocus onChange={(e) => setName(e.target.value)} />
             </Field>
             <Field label="Color">
               <ColorChoice value={color} onChange={setColor} />
@@ -112,7 +112,7 @@ export function NewSpace({ snapshot, host, onClose }: { snapshot: SettingsSnapsh
         {last && (
           <dl className={styles.summary}>
             <dt>Nombre</dt>
-            <dd>{name.trim() || 'Espacio antidetect'}</dd>
+            <dd>{name.trim() || 'Perfil antidetect'}</dd>
             <dt>Sistema</dt>
             <dd>{SYSTEM_NAMES[system]} · Chrome</dd>
             <dt>Proxy</dt>
@@ -131,7 +131,7 @@ export function NewSpace({ snapshot, host, onClose }: { snapshot: SettingsSnapsh
             {step === 0 ? 'Cancelar' : 'Atrás'}
           </button>
           <button type="submit" className={styles.primary} disabled={stuck || busy}>
-            {last ? (busy ? 'Creando…' : 'Crear espacio') : step === 3 && !cookieBytes(cookies) ? 'Omitir' : 'Siguiente'}
+            {last ? (busy ? 'Creando…' : 'Crear perfil') : step === 3 && !cookieBytes(cookies) ? 'Omitir' : 'Siguiente'}
           </button>
         </div>
       </form>

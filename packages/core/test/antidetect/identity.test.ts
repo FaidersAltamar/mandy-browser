@@ -6,6 +6,7 @@ import {
   fingerprintScript,
   generateSeed,
   identityOf,
+  startPage,
   MACHINES,
   newIdentity,
   resolveIdentity,
@@ -107,8 +108,24 @@ describe('a space’s identity', () => {
   });
 
   it('a vector that’s off is left alone', () => {
-    const r = resolved(on('windows', undefined, { vectors: ['timezone'] }), mac, bogota);
-    expect(r).toMatchObject({ timezone: 'America/Bogota', ua: null, metadata: null, languages: null, screen: null, webgl: null, keyboard: false, noise: false, fonts: false });
+    const r = resolved(on('windows', undefined, { vectors: ['clock', 'location'] }), mac, bogota);
+    expect(r).toMatchObject({ timezone: 'America/Bogota', ua: null, metadata: null, languages: null, screen: null, webgl: null, keyboard: false, canvas: false, audio: false, fonts: false });
+    expect(r.location).not.toBeNull();
+    expect(resolved(on('windows', undefined, { vectors: ['clock'] }), mac, bogota)).toMatchObject({ timezone: 'America/Bogota', location: null });
+  });
+
+  it('what one name covered before is still covered, and a new list is taken as it is', () => {
+    const vectors = (list: string[]) => cleanIdentity({ on: true, vectors: list }).vectors;
+    expect(vectors(['timezone', 'hardware', 'noise'])).toEqual(['clock', 'location', 'cores', 'memory', 'canvas', 'audio']);
+    expect(vectors(['clock', 'audio', 'other'])).toEqual(['clock', 'audio']);
+    expect(vectors(['ua'])).toEqual(['ua']);
+  });
+
+  it('keeps a space’s group, notes and start page, and only a page that can open', () => {
+    expect(cleanIdentity({ about: { group: ' Tiendas ', notes: 'hola', start: 'example.com/a' } }).about).toEqual({ group: 'Tiendas', notes: 'hola', start: 'https://example.com/a' });
+    expect(cleanIdentity({ about: { group: ' ', start: 'javascript:alert(1)' } })).not.toHaveProperty('about');
+    for (const bad of ['', 'hola', 'file:///etc/passwd', 'chord://settings', 'https://a b.com']) expect(startPage(bad)).toBeNull();
+    expect(startPage('http://localhost:3000/x')).toBe('http://localhost:3000/x');
   });
 
   it('what’s saved comes back whole, and what can’t be read is left out', () => {
@@ -147,7 +164,7 @@ describe('the page’s script', () => {
   it('takes shared workers out of a page, whichever vectors are on: one would show this computer', () => {
     class Navigator {}
     const page = { SharedWorker: class {} };
-    new Function('self', 'WorkerNavigator', 'Navigator', 'document', 'Screen', fingerprintScript(resolved(on('windows', undefined, { vectors: ['timezone'] }))))(page, undefined, Navigator, undefined, undefined);
+    new Function('self', 'WorkerNavigator', 'Navigator', 'document', 'Screen', fingerprintScript(resolved(on('windows', undefined, { vectors: ['clock'] }))))(page, undefined, Navigator, undefined, undefined);
     expect('SharedWorker' in page).toBe(false);
   });
 

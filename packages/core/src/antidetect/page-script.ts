@@ -21,7 +21,8 @@ export function fingerprintScript(r: ResolvedIdentity): string {
     webgl: r.webgl,
     foreign: r.foreign,
     keyboard: r.keyboard,
-    noise: r.noise,
+    canvas: r.canvas,
+    audio: r.audio,
     fonts: r.fonts,
   });
   // Wrapped so it runs once, in the page's world, and never breaks the page.
@@ -90,9 +91,9 @@ export function fingerprintScript(r: ResolvedIdentity): string {
     if (C.foreign) over(self.GPU && GPU.prototype, 'requestAdapter', () => Promise.resolve(null));
   }
 
-  if (C.noise) {
-    // By place and seed alone, never a running generator: the same canvas or sound read twice says the same.
-    const at = (n) => { let t = Math.imul((n + C.seed) ^ 0x9e3779b9, 0x85ebca6b); t = Math.imul(t ^ (t >>> 13), 0xc2b2ae35); return (t ^ (t >>> 16)) >>> 0; };
+  // By place and seed alone, never a running generator: the same canvas or sound read twice says the same.
+  const at = (n) => { let t = Math.imul((n + C.seed) ^ 0x9e3779b9, 0x85ebca6b); t = Math.imul(t ^ (t >>> 13), 0xc2b2ae35); return (t ^ (t >>> 16)) >>> 0; };
+  if (C.canvas) {
     const reads = [];
     // One step of one color in about one pixel of 32, and only where something's drawn: a clear pixel stays clear, and one
     // like those around it stays as it is, since a plain color read back changed would tell. "wide" is the same read, one
@@ -109,6 +110,8 @@ export function fingerprintScript(r: ResolvedIdentity): string {
     const saved = (t, self, args) => Reflect.apply(t, copy(self), args);
     if (self.HTMLCanvasElement) { over(HTMLCanvasElement.prototype, 'toDataURL', saved); over(HTMLCanvasElement.prototype, 'toBlob', saved); }
     if (self.OffscreenCanvas) over(OffscreenCanvas.prototype, 'convertToBlob', saved);
+  }
+  if (C.audio) {
     // A sound's samples, once for each channel: far below what's heard.
     if (self.AudioBuffer) { const get = AudioBuffer.prototype.getChannelData, done = new WeakMap();
       const own = (b, ch) => { const d = get.call(b, ch); let seen = done.get(b); if (!seen) done.set(b, (seen = new Set())); if (!seen.has(ch)) { seen.add(ch); for (let i = 0; i < d.length; i += 7) d[i] *= 1 + (at(i) / 4294967296 - 0.5) * 1e-5; } return d; };

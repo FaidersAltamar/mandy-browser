@@ -2,6 +2,7 @@
  * The antidetect mode in main (ARCHITECTURE.md §9, *Identidad*). The normal browser touches it here only:
  * - `mark` as an antidetect space's session is made (index.ts), and `attach` as a page is (browser.ts);
  * - `ready`, what its pages wait for (page-gate.ts); `login`, before the box that asks for a proxy's password;
+ * - `changed`, after each change and when a window comes to the front;
  * - `handlers`, what Settings asks.
  * Each does nothing for a normal space.
  */
@@ -13,6 +14,7 @@ import {
   identityOf,
   isAntidetect,
   isAntidetectProfile,
+  nodesOfChord,
   proxyConfig,
   proxyFor,
   proxyLoginProblem,
@@ -30,8 +32,9 @@ import {
 } from '@chord/core';
 import type { AntidetectView, CookiesResult, CreateSpacesResult, InvokeRequest, ProxyTest } from '@chord/ipc';
 import { askPlace, PLACE_SERVICES, ProxyProblem } from './ask';
-import { importCookies } from './cookies';
+import { exportCookies, importCookies } from './cookies';
 import { antidetectProfileOf, Fingerprint, markAntidetect } from './fingerprint';
+import { ModeIcon } from './icon';
 import { antidetectLook } from './look';
 import { Places } from './places';
 import { addressOf, ProxyLogins } from './proxy-logins';
@@ -45,6 +48,8 @@ interface AntidetectBrowser {
   /** The window a new space is shown in, and that it comes to the front. */
   window(): { id: string; show(): void } | null;
   profileSession(profileId: ProfileId): Session;
+  /** With Undo, as the chord menu's. */
+  deleteSpace(chordId: string): void;
 }
 
 interface AntidetectDeps {
@@ -56,6 +61,7 @@ interface AntidetectDeps {
 
 export class Antidetect {
   private browser: AntidetectBrowser | null = null;
+  private readonly icon = new ModeIcon();
   private readonly fingerprint = new Fingerprint();
   private readonly logins = new ProxyLogins(join(app.getPath('userData'), 'Antidetect', 'proxy-logins.json'));
   private readonly profiles = new WeakMap<Session, ProfileId>();
@@ -120,6 +126,23 @@ export class Antidetect {
     return true;
   }
 
+  /** `before`: the state a change was made to, or null when a window came to the front. */
+  changed(before: State | null): void {
+    if (!this.browser) return;
+    const state = this.browser.state();
+    const front = state.windows[this.browser.window()?.id ?? ''];
+    this.icon.show(Boolean(front && isAntidetect(state.chords[front.activeChordId])));
+    if (!before || before.windows === state.windows) return;
+    for (const [windowId, { activeChordId }] of Object.entries(state.windows)) {
+      const was = before.windows[windowId];
+      const chord = state.chords[activeChordId];
+      if (!was || was.activeChordId === activeChordId || !chord || !isAntidetect(chord)) continue;
+      const start = identityOf(state.settings, chord).about?.start;
+      // Once this change is done: a command can't be sent from inside another.
+      if (start && nodesOfChord(state, chord.id).every((n) => n.kind !== 'tab')) setImmediate(() => this.browser!.state().windows[windowId]?.activeChordId === chord.id && this.browser!.dispatch({ t: 'tab.open', windowId, url: start }));
+    }
+  }
+
   /* ---------- What Settings asks ---------- */
 
   readonly handlers = {
@@ -149,6 +172,33 @@ export class Antidetect {
     cookies: async ({ chordId, cookies }: InvokeRequest<'antidetect:cookies'>): Promise<CookiesResult> => {
       const chord = this.spaceOf(chordId);
       return chord ? importCookies(this.browser!.profileSession(chord.profileId), cookies) : null;
+    },
+    look: ({ chordId, name, color }: InvokeRequest<'antidetect:look'>): void => {
+      if (!this.spaceOf(chordId)) return;
+      if (name?.trim()) this.browser!.dispatch({ t: 'chord.update', chordId, name: name.trim() });
+      if (color) this.browser!.dispatch({ t: 'chord.theme', chordId, theme: { stops: antidetectLook(0, color).theme.stops } });
+    },
+    open: ({ chordId }: InvokeRequest<'antidetect:open'>): void => {
+      const window = this.browser!.window();
+      if (!window || !this.spaceOf(chordId)) return;
+      this.browser!.dispatch({ t: 'chord.activate', windowId: window.id, chordId });
+      window.show();
+    },
+    delete: ({ chordId }: InvokeRequest<'antidetect:delete'>): void => {
+      if (this.spaceOf(chordId)) this.browser!.deleteSpace(chordId);
+    },
+    export: async ({ chordId }: InvokeRequest<'antidetect:export'>): Promise<number | null> => {
+      const chord = this.spaceOf(chordId);
+      return chord ? exportCookies(this.browser!.profileSession(chord.profileId), chord.name) : null;
+    },
+    clear: async ({ chordId, what }: InvokeRequest<'antidetect:clear'>): Promise<void> => {
+      const chord = this.spaceOf(chordId);
+      if (!chord) return;
+      const ses = this.browser!.profileSession(chord.profileId);
+      // What its extensions keep isn't the sites'.
+      const extensions = ses.extensions.getAllExtensions().map((e) => `chrome-extension://${e.id}`);
+      if (what === 'cache') await ses.clearCache();
+      else await ses.clearData(extensions.length > 0 ? { excludeOrigins: extensions } : {});
     },
   };
 

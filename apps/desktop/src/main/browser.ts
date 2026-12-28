@@ -1256,6 +1256,10 @@ export class Browser {
         const w = this.lastNormalWindow();
         return w ? { id: w.id, show: () => w.window.focus() } : null;
       },
+      deleteSpace: (chordId) => {
+        const w = this.lastNormalWindow();
+        if (w) this.deleteChord(w, chordId);
+      },
       profileSession: (profileId) => options.profileSession(profileId),
     });
     options.permissions.connect({
@@ -3296,8 +3300,9 @@ export class Browser {
     return {
       settings: state.settings,
       chord: chord ? { id: chord.id, name: chord.name, icon: chord.icon, theme: chord.theme } : null,
+      antidetect: isAntidetect(chord),
       extensions: this.extensions.infos(),
-      chords: sortedChords(state).map((c) => ({ id: c.id, name: c.name, icon: c.icon, profileId: c.profileId, theme: c.theme, ...(c.proxy ? { proxy: c.proxy } : {}) })),
+      chords: sortedChords(state).map((c) => ({ id: c.id, name: c.name, icon: c.icon, profileId: c.profileId, theme: c.theme, createdAt: c.createdAt, ...(c.proxy ? { proxy: c.proxy } : {}) })),
       sitePermissions: state.sitePermissions,
       appLinksAlways: Object.entries(state.appLinksAlways).flatMap(([origin, kinds]) => Object.entries(kinds).map(([kind, { program }]) => ({ origin, kind, program }))),
       spellcheckLanguages: spellcheckLanguages(),
@@ -5173,6 +5178,7 @@ export class Browser {
       theme: chord?.theme ?? null,
       interface: state.settings.interface,
       chord: chord ? { id: chord.id, name: chord.name, icon: chord.icon } : null,
+      antidetect: isAntidetect(chord),
       assistant: Boolean(w && this.assistant?.offersSelection(w.id)),
       importHint: Object.keys(state.imports).length === 0 && tabs <= 3,
       agents: state.settings.agentsEnabled,

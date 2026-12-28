@@ -47,9 +47,12 @@ export function Field({ label, note, problem, children }: { label: string; note?
   );
 }
 
-export function ColorChoice({ value, onChange }: { value: PresetId; onChange(value: PresetId): void }) {
+export { avatarStyle } from './look';
+
+/** Null: colors of its own, made in the theme editor. */
+export function ColorChoice({ value, onChange }: { value: PresetId | null; onChange(value: PresetId): void }) {
   return (
-    <RadioGroup className={styles.colors} label="Color del espacio">
+    <RadioGroup className={styles.colors} label="Color del perfil">
       {COLORS.map(({ id, name }) => {
         const stops = presetStops(id).map(cssOklch);
         return (

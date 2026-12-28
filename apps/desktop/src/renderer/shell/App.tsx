@@ -55,6 +55,7 @@ import { api } from './api';
 import { AgentBar, AgentSections } from './Agents';
 import styles from './App.module.css';
 import { ArchiveButton, ArchiveFlights } from './ArchiveArc';
+import { Profiles } from '../antidetect/Profiles';
 import { ModeButton, newAntidetectSpace } from '../antidetect/ShellParts';
 import { ChordHeader, ChordPane, ChordSwitcher, GhostPane, newChordLook, Tint } from './Chords';
 import { ShortcutsProvider, useKeys } from './keys';
@@ -789,6 +790,8 @@ export function App({ info: infoSource, mirror, toasts }: { info: Live<SystemInf
               {!overlayChrome && !collapsed && <EffectsButton live={live} info={info} />}
               {!overlayChrome && !collapsed && <PasswordOfferButton live={live} nodeId={activeId ?? null} />}
             </div>
+
+            {antidetect && chord && <Profiles state={state} windowId={windowId} chordId={chord.id} />}
 
             {/* One drag space: tabs move between lists, onto Favorites, and onto chords in the switcher. */}
             <SidebarDnd state={state} chordId={chord?.id ?? ''} windowId={windowId} frame={dropHost} onLift={lift} onDragging={onDragging} current={mirror.get} tabMotion={tabMotion}>

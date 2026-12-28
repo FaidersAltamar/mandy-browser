@@ -325,7 +325,7 @@ export function ChordHeader({
           {chord?.name ?? ''}
         </span>
       )}
-      {chord && isAntidetect(chord) && <IdentitySign identity={identity} />}
+      {chord && isAntidetect(chord) && <IdentitySign chordId={chord.id} identity={identity} />}
       {chord && chord.profileId !== DEFAULT_PROFILE && !isAntidetect(chord) && (
         <span className={styles.signIns} role="img" aria-label="Tiene sus propios inicios de sesión" title="Tiene sus propios inicios de sesión">
           <KeyRound size={12} strokeWidth={2} aria-hidden />

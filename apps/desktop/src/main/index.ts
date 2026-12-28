@@ -768,6 +768,11 @@ function registerIpc(): void {
   handle('antidetect:view', antidetect.handlers.view);
   handle('antidetect:proxy', antidetect.handlers.proxy);
   handle('antidetect:cookies', antidetect.handlers.cookies);
+  handle('antidetect:look', antidetect.handlers.look);
+  handle('antidetect:open', antidetect.handlers.open);
+  handle('antidetect:delete', antidetect.handlers.delete);
+  handle('antidetect:export', antidetect.handlers.export);
+  handle('antidetect:clear', antidetect.handlers.clear);
   handle('settings:chordProxy', ({ chordId, proxy }) => browser!.setChordProxy(chordId, proxy));
   handle('settings:defaultBrowser', () => defaultBrowserStatus());
   handle('settings:updateStatus', () => updates.status());
@@ -1606,12 +1611,17 @@ if (!app.requestSingleInstanceLock()) {
         if (change.before && (change.before.settings.extensionButtons !== extensionButtons || change.before.settings.extensionDock !== extensionDock)) browser?.extensionDockChanged();
         // The switch, the extension rule or the chords changed: the form detector hears which sign-ins it watches.
         passwords.stateChanged(change.state);
+        // The mode's logo, and a space's start page.
+        antidetect.changed(change.before ?? null);
         // The switch or the extension rule may have turned passwords off for a chord: its save cards go.
         if (change.before && (change.before.settings.passwords !== change.state.settings.passwords || change.before.extensions !== change.state.extensions))
           browser?.passwordAssist.switched();
       },
       windowMade: watchDictation,
-      windowFocused: () => syncService?.focused(),
+      windowFocused: () => {
+        syncService?.focused();
+        antidetect.changed(null);
+      },
       // Behind: once no Chord window has the focus a moment later (it went to another app, not to another of Chord's).
       windowBlurred: () => setTimeout(() => (BaseWindow.getFocusedWindow() ? undefined : syncService?.blurred()), 250),
       proxyReady: pageReady,
