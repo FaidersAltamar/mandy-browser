@@ -56,7 +56,7 @@ import { DragDropProvider, useDraggable, useDragDropMonitor, useDroppable } from
 import { isSortable, useSortable } from '@dnd-kit/react/sortable';
 import type { SystemInfo } from '@chord/ipc';
 import { size, type Appearance } from '@chord/tokens';
-import { Archive, ChevronRight, Folder, FolderOpen, PictureInPicture, Plus, RotateCw, ScreenShare, Undo2, Volume2, VolumeX, X } from 'lucide-react';
+import { ChevronRight, Folder, FolderOpen, PictureInPicture, Plus, RotateCw, ScreenShare, Undo2, Volume2, VolumeX, X } from 'lucide-react';
 import { PresenceContext } from 'motion/react';
 import {
   createContext,
@@ -79,6 +79,7 @@ import {
 import { createPortal, flushSync } from 'react-dom';
 import { useRoving } from '../shared/a11y';
 import { Favicon } from '../shared/Favicon';
+import { OwnPageIcon } from '../shared/OwnPageIcon';
 import { AssistantIcon } from '../shared/icons';
 import { INSTANT, type MotionMode, type SpringFor } from '../shared/motion';
 import { displayHost, pageTitle } from '../shared/site';
@@ -789,7 +790,7 @@ function awayFromHome(tab: TabNode): boolean {
 /** Indent for a row (DESIGN.md §3.2: 12 px per level, visually capped at 4). */
 const indent = (depth: number) => ({ '--depth': Math.min(depth, MAX_VISUAL_DEPTH) }) as CSSProperties;
 
-/** A tab's icon (Chord's own pages wear Chord's glyphs, DESIGN.md §7.3: a box for the archive) and title. */
+/** A tab's icon (Mandy's own pages wear their own glyphs, each in its color: OwnPageIcon.tsx) and title. */
 /**
  * The count a page gives itself (DESIGN.md §7.2, counts on tabs), after the
  * row's title: a number in a small pill ("99+" past 99), or a dot when it has
@@ -825,7 +826,7 @@ function TabFace({ tab, live, appearance }: { tab: TabNode; live: LiveTab | unde
   return (
     <>
       {isInternalUrl(tab.url) ? (
-        <Archive className={styles.rowGlyph} size={16} strokeWidth={1.75} aria-hidden />
+        <OwnPageIcon url={tab.url} />
       ) : (
         <Favicon url={tab.url} title={tab.title} favicon={tab.favicon} loading={Boolean(live?.loading) && (!tab.favicon || Boolean(live?.waitingForSession))} appearance={appearance} />
       )}
@@ -841,7 +842,7 @@ function SplitFace({ panes, appearance }: { panes: readonly TabNode[]; appearanc
       <span className={styles.splitIcons} aria-hidden>
         {panes.slice(0, 4).map((p) =>
           isInternalUrl(p.url) ? (
-            <Archive key={p.id} className={styles.rowGlyph} size={16} strokeWidth={1.75} />
+            <OwnPageIcon key={p.id} url={p.url} />
           ) : (
             <Favicon key={p.id} url={p.url} title={p.title} favicon={p.favicon} loading={false} appearance={appearance} />
           ),

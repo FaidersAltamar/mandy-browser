@@ -94,7 +94,7 @@ export * from './passwords';
  * `devtools` is the bar of a tab's developer tools in a window of their own (it sees that tab's site, and docks them);
  * `dialog` is the card over a page that asks something (it sees that page's question, and answers it).
  */
-export type Role = 'shell' | 'overlay' | 'popover' | 'internal' | 'archive' | 'home' | 'preview' | 'mini' | 'reader' | 'devtools' | 'dialog';
+export type Role = 'shell' | 'overlay' | 'popover' | 'internal' | 'archive' | 'home' | 'preview' | 'mini' | 'reader' | 'devtools' | 'dialog' | 'dock';
 
 const Platform = z.enum(['darwin', 'win32', 'linux']);
 type Platform = z.infer<typeof Platform>;
@@ -297,7 +297,7 @@ const SettingsPatch = z.strictObject({
   keepScreenshots: z.boolean().optional(),
   uiScale: z.literal(UI_SCALES).optional(),
   colorScheme: z.enum(['system', 'light', 'dark']).optional(),
-  extensionButtons: z.enum(['sidebar', 'titleBar']).optional(),
+  extensionButtons: z.enum(['floating', 'titleBar']).optional(),
   searchSuggestions: z.boolean().optional(),
   checkForUpdates: z.boolean().optional(),
   // Settings → Agents' switch (S18 M1d). Who's allowed goes through settings:agents, never this.
@@ -2392,7 +2392,7 @@ export const invokeChannels = {
     response: z.custom<{ services: ApiServiceInfo[]; test: { ok: boolean; message: string } | null }>(),
   },
   'system:info': {
-    roles: ['shell', 'overlay', 'popover', 'internal', 'archive', 'home', 'preview', 'mini', 'reader', 'devtools', 'dialog'],
+    roles: ['shell', 'overlay', 'popover', 'internal', 'archive', 'home', 'preview', 'mini', 'reader', 'devtools', 'dialog', 'dock'],
     request: z.void(),
     response: SystemInfo,
   },
@@ -2624,13 +2624,23 @@ export const invokeChannels = {
   // #331: the chords whose proxy isn't working, for the header's sign (then each change, as `proxy:failing` events).
   'proxy:failing': { roles: ['shell'], request: z.void(), response: z.custom<ProxyFailingChord[]>() },
   // Extensions (ARCHITECTURE.md §12): toolbar buttons in the shell, the list in Settings.
-  'extensions:state': { roles: ['shell', 'overlay'], request: z.void(), response: z.custom<ExtensionsBarState>() },
+  'extensions:state': { roles: ['shell', 'overlay', 'dock'], request: z.void(), response: z.custom<ExtensionsBarState>() },
   /** Click an extension's button (or its row in the list): its popup opens under `anchor` (window coordinates). */
-  'extension:activate': { roles: ['shell', 'overlay'], request: z.strictObject({ id: extensionId, anchor: Rect }), response: z.void() },
+  'extension:activate': { roles: ['shell', 'overlay', 'dock'], request: z.strictObject({ id: extensionId, anchor: Rect }), response: z.void() },
   /** Settings → Extensions, from the list or a button's menu. */
   'extensions:manage': { roles: ['shell', 'overlay'], request: z.void(), response: z.void() },
   /** Right-click an extension's button, at this point in the window. */
-  'extension:menu': { roles: ['shell'], request: z.strictObject({ id: extensionId, x: z.number(), y: z.number() }), response: z.void() },
+  'extension:menu': { roles: ['shell', 'dock'], request: z.strictObject({ id: extensionId, x: z.number(), y: z.number() }), response: z.void() },
+  /** The floating extensions panel (dock): the size it wants, in its CSS pixels (0 × 0: nothing to show). */
+  'dock:size': { roles: ['dock'], request: z.strictObject({ width: z.number().min(0).max(800), height: z.number().min(0).max(800) }), response: z.void() },
+  /** Its grip is being dragged: main follows the pointer, and at `end` puts it on the nearest edge of the pages. */
+  'dock:drag': { roles: ['dock'], request: z.strictObject({ phase: z.enum(['start', 'move', 'end']) }), response: z.void() },
+  /** The edge it's on now (then each change, as `dock:edge` events). */
+  'dock:edge': { roles: ['dock'], request: z.void(), response: z.custom<DockEdge>() },
+  /** Its list button: every extension, in the list by `anchor` (the panel's own pixels). */
+  'dock:list': { roles: ['dock'], request: Rect, response: z.void() },
+  /** Its store button: Mandy's extension store, in this window. */
+  'dock:store': { roles: ['dock'], request: z.void(), response: z.void() },
   /** Install from the Chrome Web Store: an extension ID or a store page's address. Into the profile of the caller's chord. */
   'extensions:install': { roles: ['shell', 'internal'], request: z.strictObject({ input: z.string().min(1).max(2048) }), response: z.custom<InstallResult>() },
   'extensions:remove': { roles: ['internal'], request: z.strictObject({ profileId: id, id: extensionId }), response: z.void() },
@@ -2848,6 +2858,7 @@ interface EventPayloads {
   /** Jump to a Settings section (`shortcuts` from ⌘⌥/). */
   'settings:section': string;
   'extensions:state': ExtensionsBarState;
+  'dock:edge': DockEdge;
   /** The chords whose proxy isn't working now (#331), whenever that changes. */
   'proxy:failing': ProxyFailingChord[];
   'update:ready': UpdateReady | null;
@@ -3277,6 +3288,32 @@ interface ExportApi {
 }
 
 /** `window.chord` in a mini window's bar. */
+/** The edge of the pages the floating extensions panel is on. */
+export type DockEdge = 'left' | 'right' | 'top' | 'bottom';
+
+/** The floating extensions panel over the pages: the window's extension buttons, and where it is. */
+export interface DockApi {
+  system: {
+    info(): Promise<SystemInfo>;
+    onChange(listener: (info: SystemInfo) => void): () => void;
+  };
+  extensions: {
+    state(): Promise<ExtensionsBarState>;
+    onState(listener: (state: ExtensionsBarState) => void): () => void;
+    activate(id: string, anchor: Rect): Promise<void>;
+    menu(id: string, at: { x: number; y: number }): Promise<void>;
+    /** Every extension, in a list by `anchor`. */
+    list(anchor: Rect): Promise<void>;
+  };
+  dock: {
+    size(size: { width: number; height: number }): Promise<void>;
+    drag(phase: 'start' | 'move' | 'end'): Promise<void>;
+    edge(): Promise<DockEdge>;
+    onEdge(listener: (edge: DockEdge) => void): () => void;
+    store(): Promise<void>;
+  };
+}
+
 export interface MiniApi {
   system: {
     info(): Promise<SystemInfo>;

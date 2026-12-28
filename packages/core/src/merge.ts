@@ -362,7 +362,7 @@ const SETTING_NAMES: Record<string, [label: string, describe: (value: unknown) =
   'motion.tabMoves': ['Animar los movimientos de pestañas', ON_OFF],
   'motion.sidebar': ['Animar la barra lateral', ON_OFF],
   'motion.colorBlend': ['Mezclar los colores de los espacios', ON_OFF],
-  extensionButtons: ['Mostrar los botones de extensiones', named({ sidebar: 'En la barra lateral', titleBar: 'En la barra de título' })],
+  extensionButtons: ['Mostrar los botones de extensiones', named({ floating: 'Flotando sobre la página', titleBar: 'En la barra de título' })],
   separateSignIns: ['Los espacios nuevos tienen sus propios inicios de sesión', ON_OFF],
   archiveAfter: ['Archivar las pestañas no fijadas después de', named({ '12h': '12 horas', '24h': 'Un día', '7d': 'Una semana', '30d': 'Un mes', never: 'Nunca' })],
   sleepTabs: ['Suspender las pestañas que no usas', ON_OFF],

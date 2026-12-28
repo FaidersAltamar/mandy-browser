@@ -721,8 +721,24 @@ function registerIpc(): void {
   handle('settings:copyText', ({ text }) => clipboard.writeText(text));
   handle('settings:recordingShortcut', ({ recording }, sender) => browser!.setRecordingShortcut(sender, recording));
   handle('extensions:state', (_request, sender) => browser!.extensions.barState(senderWindow(sender)));
-  handle('extension:activate', ({ id, anchor }, sender) => browser!.extensions.activate(senderWindow(sender), id, anchor));
-  handle('extension:menu', ({ id, x, y }, sender) => browser!.extensions.menu(senderWindow(sender), id, { x, y }));
+  handle('extension:activate', ({ id, anchor }, sender) => {
+    const w = senderWindow(sender);
+    browser!.extensions.activate(w, id, w.isDock(sender) ? w.fromDock(anchor) : anchor);
+  });
+  handle('extension:menu', ({ id, x, y }, sender) => {
+    const w = senderWindow(sender);
+    const at = w.isDock(sender) ? w.fromDock({ x, y, width: 0, height: 0 }) : { x, y };
+    browser!.extensions.menu(w, id, { x: at.x, y: at.y });
+  });
+  // The floating extensions panel (extension-dock.ts).
+  handle('dock:size', ({ width, height }, sender) => senderWindow(sender).setDockSize(width, height));
+  handle('dock:drag', ({ phase }, sender) => senderWindow(sender).dragDock(phase));
+  handle('dock:edge', (_request, sender) => senderWindow(sender).dockEdge);
+  handle('dock:list', (anchor, sender) => {
+    const w = senderWindow(sender);
+    browser!.closePeek(w, () => w.openOverlay('extensions', '', w.fromDock(anchor), 'shell'));
+  });
+  handle('dock:store', (_request, sender) => browser!.showStoreIn(senderWindow(sender)));
   handle('extensions:manage', () => browser!.openSettings('extensions'));
   handle('extensions:install', ({ input }, sender) => {
     // Into the profile of the chord the caller's window shows (Settings: the last-used window's).
@@ -1568,6 +1584,8 @@ if (!app.requestSingleInstanceLock()) {
         store.record(change.patches, change.state, originOf(change.command), change.before);
         // *Lock after* changed: the clock counts with the new time.
         if (change.before && change.before.settings.passwords.lockAfter !== change.state.settings.passwords.lockAfter) passwords.settingsChanged();
+        const { extensionButtons, extensionDock } = change.state.settings;
+        if (change.before && (change.before.settings.extensionButtons !== extensionButtons || change.before.settings.extensionDock !== extensionDock)) browser?.extensionDockChanged();
         // The switch, the extension rule or the chords changed: the form detector hears which sign-ins it watches.
         passwords.stateChanged(change.state);
         // The switch or the extension rule may have turned passwords off for a chord: its save cards go.

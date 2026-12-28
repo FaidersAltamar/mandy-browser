@@ -427,8 +427,23 @@ export interface InstalledExtension {
   updatedAt: number;
 }
 
-/** Where extension buttons go (DESIGN.md §3): the sidebar's shelf, or the title bar. */
-export type ExtensionButtons = 'sidebar' | 'titleBar';
+/** Where extension buttons go: a panel floating over the pages, hidden until the pointer comes near, or the title bar. */
+export type ExtensionButtons = 'floating' | 'titleBar';
+
+/** The edge of the pages the floating panel hangs on, and where along it (0: its start, 1: its end). */
+export interface ExtensionDock {
+  edge: 'left' | 'right' | 'top' | 'bottom';
+  at: number;
+}
+
+/** A saved or sent place for the panel, checked: null if it isn't one. */
+export function validDock(v: unknown): ExtensionDock | null {
+  if (!v || typeof v !== 'object') return null;
+  const { edge, at } = v as Record<string, unknown>;
+  if (edge !== 'left' && edge !== 'right' && edge !== 'top' && edge !== 'bottom') return null;
+  if (typeof at !== 'number' || !Number.isFinite(at)) return null;
+  return { edge, at: Math.min(1, Math.max(0, at)) };
+}
 
 /** Installed extensions are keyed by profile and ID: the same extension can be in two profiles. */
 export const extensionKey = (profileId: string, id: string): string => `${profileId}:${id}`;
@@ -507,6 +522,8 @@ export interface Settings {
   uiScale: UiScale;
   themes: CustomTheme[];
   extensionButtons: ExtensionButtons;
+  /** Where the floating extensions panel was left: per computer, as its screens are. */
+  extensionDock: ExtensionDock;
   /** Searches from the engine while typing in the command bar (ROADMAP Q4: on, with a switch). Typed addresses never go out. */
   searchSuggestions: boolean;
   /** Installed builds ask GitHub Releases once a day whether a newer Chord is out; nothing installs by itself. */
@@ -852,7 +869,8 @@ export const DEFAULT_SETTINGS: Settings = {
   interface: { contrast: 0.5, glass: 0.5 },
   uiScale: 1,
   themes: [],
-  extensionButtons: 'sidebar',
+  extensionButtons: 'floating',
+  extensionDock: { edge: 'right', at: 0.5 },
   searchSuggestions: true,
   checkForUpdates: true,
   agentsEnabled: false,
@@ -952,6 +970,7 @@ export interface SettingsPatch {
   interface?: Partial<InterfaceSettings>;
   uiScale?: UiScale;
   extensionButtons?: ExtensionButtons;
+  extensionDock?: ExtensionDock;
   searchSuggestions?: boolean;
   checkForUpdates?: boolean;
   agentsEnabled?: boolean;

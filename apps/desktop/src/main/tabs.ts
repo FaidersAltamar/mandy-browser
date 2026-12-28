@@ -8,6 +8,7 @@ import { extensionOpenFrom, extensionOpenOf, framesReaching, hasOpaqueFrame, isE
 import { committedTitle } from './page-title';
 import {
   uuidv7,
+  HOME_URL,
   chordsFor,
   countShows,
   isCrossSite,
@@ -1502,6 +1503,12 @@ export class TabManager {
       // Chord's own page keeps its chord:// address (in development it's served from elsewhere),
       // isn't history, and has no site icon.
       contents.on('page-title-updated', (_event, title) => dispatch({ t: 'tab.updated', nodeId, title }));
+      // The home page's sections are its fragment: the tab's address follows, so its row wears that section's glyph.
+      contents.on('did-navigate-in-page', (_event, url, isMainFrame) => {
+        if (!isMainFrame || internalSurface(url) !== 'home') return;
+        const hash = url.includes('#') ? url.slice(url.indexOf('#')) : '';
+        dispatch({ t: 'tab.updated', nodeId, url: hash.length > 1 ? `${HOME_URL}${hash}` : HOME_URL });
+      });
       return;
     }
 

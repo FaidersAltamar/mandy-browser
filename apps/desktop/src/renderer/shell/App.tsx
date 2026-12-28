@@ -59,7 +59,7 @@ import { DockedPane } from './Devtools';
 import { DownloadsButton, summarizeDownloads } from './Downloads';
 import { AssistantPanel } from './Assistant';
 import { AssistantReadTabs } from './assistant-context';
-import { ExtensionButtons, ExtensionsShelf, useExtensionsBar } from './Extensions';
+import { ExtensionButtons, useExtensionsBar } from './Extensions';
 import { FrameSnapshots } from './FrameSnapshot';
 import { ListenCard } from './Listen';
 import { NowPlayingCard } from './NowPlaying';
@@ -484,8 +484,7 @@ export function App({ info: infoSource, mirror, toasts }: { info: Live<SystemInf
   useEffect(() => {
     document.documentElement.toggleAttribute('data-sidebar-right', sidebarRight);
   }, [sidebarRight]);
-  // Extension buttons: the sidebar's shelf by default, or the title bar (Settings → Extensions).
-  // With the sidebar collapsed, the minimal bar keeps just the puzzle piece in sidebar mode.
+  // Extension buttons: a panel floating over the pages by default (its own view), or the title bar (Settings → Extensions).
   const extensionsBar = useExtensionsBar();
   const inTitleBar = state.settings.extensionButtons === 'titleBar';
   // The same function until the motion settings change: every sidebar row gets it, and redraws when it changes.
@@ -849,8 +848,6 @@ export function App({ info: infoSource, mirror, toasts }: { info: Live<SystemInf
               {/* Listen to this page: the page read aloud. */}
               <ListenCard enter={spring('overlay', 'sidebar')} settings={state.settings.listen} />
 
-              {!inTitleBar && <ExtensionsShelf bar={extensionsBar} />}
-
               <ChordSwitcher
                 state={state}
                 windowId={windowId}
@@ -923,7 +920,7 @@ export function App({ info: infoSource, mirror, toasts }: { info: Live<SystemInf
               )}
               <span className={styles.flex} />
               {collapsed && presenting && <PresentingChip keys={presentingKeys} />}
-              {(inTitleBar || collapsed) && <ExtensionButtons bar={extensionsBar} puzzleOnly={!inTitleBar} />}
+              {inTitleBar && <ExtensionButtons bar={extensionsBar} puzzleOnly={false} />}
               {/* In the minimal bar, Downloads shows only while something downloads or just finished (DESIGN.md §3.3). */}
               {collapsed && <Toasts store={toasts} transition={spring('overlay', 'sidebar')} compact undoKeys mac={info.platform === 'darwin'} />}
               {collapsed && (downloads.active > 0 || downloads.unseen) && downloadsButton}

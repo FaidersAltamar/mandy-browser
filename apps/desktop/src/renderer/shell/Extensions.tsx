@@ -1,10 +1,7 @@
 /**
- * Extension buttons (ARCHITECTURE.md §12, DESIGN.md §3). By default they
- * live in a slim shelf above the sidebar's footer, out of the header; Settings
- * can move them to the title bar. Only pinned extensions get a button; the
- * puzzle piece lists them all. A click opens an extension's popup under its
- * button; right-click for its menu (Unpin, Remove, Settings). On a Chrome Web
- * Store page, "Add to Chord" installs the extension shown.
+ * Extension buttons in the title bar (ARCHITECTURE.md §12, DESIGN.md §3), when Settings puts them there; by default
+ * they float over the pages in a panel of their own (renderer/dock). Only pinned extensions get a button; the puzzle
+ * piece lists them all. A click opens an extension's popup under its button; right-click for its menu.
  */
 import type { ExtensionAction, ExtensionsBarState, Rect } from '@chord/ipc';
 import { Puzzle } from 'lucide-react';
@@ -88,27 +85,7 @@ function PuzzleButton() {
 /** Whether there's anything to show: extensions in this profile (the Web Store's pages offer Mandy's store with a banner instead). */
 const hasExtensionsUi = (bar: ExtensionsBarState) => bar.installed > 0;
 
-/** The sidebar's shelf: pinned buttons, then the puzzle piece at the end. */
-export function ExtensionsShelf({ bar }: { bar: ExtensionsBarState }) {
-  if (!hasExtensionsUi(bar)) return null;
-  return (
-    <div className={styles.shelf} role="toolbar" aria-label="Extensiones" data-placement="sidebar">
-      {bar.actions
-        .filter((a) => a.pinned)
-        .map((action) => (
-          <ActionButton key={action.id} action={action} />
-        ))}
-      <span className={styles.flex} />
-      {bar.installed > 0 && <PuzzleButton />}
-    </div>
-  );
-}
-
-/**
- * Extension buttons in a top bar. `puzzleOnly`: the minimal bar while
- * buttons belong to the sidebar, so popups stay one click away without
- * putting icons in the header.
- */
+/** Extension buttons in a top bar. `puzzleOnly`: just the piece that lists them all. */
 export function ExtensionButtons({ bar, puzzleOnly }: { bar: ExtensionsBarState; puzzleOnly: boolean }) {
   if (!hasExtensionsUi(bar)) return null;
   return (

@@ -1557,7 +1557,7 @@ export class Browser {
     const asker = this.dialogCards.pageOf(contents);
     if (asker) return this.windowFor(asker);
     for (const w of this.windows.values()) {
-      if ([w.shell.webContents, w.overlay.webContents, w.popover.webContents, w.preview.webContents, w.peekContents, w.menuPage, ...w.paneContents].includes(contents)) return w;
+      if ([w.shell.webContents, w.overlay.webContents, w.popover.webContents, w.preview.webContents, w.extensionDock.webContents, w.peekContents, w.menuPage, ...w.paneContents].includes(contents)) return w;
     }
     const nodeId = this.tabs.nodeFor(contents);
     const windowId = nodeId ? this.windowShowing(nodeId) : undefined;
@@ -1615,6 +1615,9 @@ export class Browser {
       leftBoxes: this.leftBoxes,
     });
     this.windows.set(windowId, w);
+    const { extensionButtons, extensionDock } = this.store.state.settings;
+    w.setExtensionDock(extensionButtons === 'floating', extensionDock);
+    w.onDockMoved = (dock) => this.store.dispatch({ t: 'settings.set', settings: { extensionDock: dock } });
     w.cardOver = (page) => this.dialogCards.over(page);
     w.lookAtCard = (page) => this.dialogCards.look(page);
     // Chord Player docked in a tab follows the window and whatever covers its pages (player/dock.ts).
@@ -5068,6 +5071,18 @@ export class Browser {
     if (w.isPrivate || (!force && this.store.state.settings.newTabPage !== 'home')) return false;
     this.store.dispatch({ t: 'tab.open', windowId: w.id, url: hash ? `${HOME_URL}#${hash}` : HOME_URL });
     return true;
+  }
+
+  /** Settings → Extensions, or the panel let go elsewhere in another window: every window's panel follows. */
+  extensionDockChanged(): void {
+    const { extensionButtons, extensionDock } = this.store.state.settings;
+    for (const w of this.windows.values()) w.setExtensionDock(extensionButtons === 'floating', extensionDock);
+  }
+
+  /** The floating panel's store button: Mandy's store, in that window. */
+  showStoreIn(w: AppWindow): void {
+    this.lastWindowId = w.id;
+    this.showHome(HOME_PAGES['app.extensionStore']);
   }
 
   /** The home page in the active chord of the last window, at one of its pages: the one there already, or a new one. */

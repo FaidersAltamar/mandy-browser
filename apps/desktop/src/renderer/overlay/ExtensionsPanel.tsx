@@ -1,6 +1,6 @@
 /**
- * The extensions list (DESIGN.md §3): opened from the puzzle piece in the
- * sidebar's shelf, the minimal bar or the title bar, anchored to it. Every
+ * The extensions list (DESIGN.md §3): opened from the floating panel over the
+ * pages or the puzzle piece in the title bar, anchored to it. Every
  * extension with a button is here, pinned or not: a click runs it (its popup
  * opens under the puzzle piece), and the pin decides whether it also gets a
  * button of its own. Clicking outside or Escape closes it.
@@ -37,7 +37,7 @@ export function ExtensionsPanel({ anchor, transition, onClose }: { anchor: Rect 
     return () => document.removeEventListener('keydown', onKey);
   }, [onClose]);
 
-  // Above the button in the sidebar's shelf; below it in a top bar; kept on screen.
+  // Below the button in the window's upper half, above it in the lower half; on the button's side; kept on screen.
   const below = anchor ? anchor.y < window.innerHeight / 2 : true;
   // As far from a side as the button is, but never so far that the panel runs past the other one (a narrow window, #737).
   const from = (distance: number) => `min(${Math.max(EDGE, distance)}px, calc(100% - var(--size-popover-card) - ${EDGE}px))`;
@@ -46,7 +46,8 @@ export function ExtensionsPanel({ anchor, transition, onClose }: { anchor: Rect 
     const top = anchor.y + anchor.height + EDGE;
     style = anchor.x > window.innerWidth / 2 ? { top, right: from(window.innerWidth - anchor.x - anchor.width) } : { top, left: from(anchor.x) };
   } else if (anchor) {
-    style = { bottom: window.innerHeight - anchor.y + EDGE, left: from(anchor.x) };
+    const bottom = window.innerHeight - anchor.y + EDGE;
+    style = anchor.x > window.innerWidth / 2 ? { bottom, right: from(window.innerWidth - anchor.x - anchor.width) } : { bottom, left: from(anchor.x) };
   }
 
   const run = (action: ExtensionAction) => {

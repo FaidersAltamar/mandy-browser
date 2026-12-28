@@ -6,6 +6,7 @@
  *   popover  find bar and permission prompts: sized to its cards, at the frame's top-right
  *   preview  a pinned tab's or folder's hover preview, beside the sidebar (DESIGN.md §7.6)
  *   floating an extension's popup, under its button (at most one)
+ *   dock     the floating extensions panel, on an edge of the pages, a handle until the pointer comes
  *   overlay  the command bar: always loaded, hidden until ⌘T / ⌘L (and Peek's scrim and header)
  *   peek     Peek's page, in the card the overlay draws (DESIGN.md §7.9)
  * At launch, popover, preview and overlay load once the shell has painted (`deferViews`).
@@ -23,6 +24,7 @@ import {
   type Bounds,
   type DevtoolsLayout,
   type DevtoolsSettings,
+  type ExtensionDock,
   type SidebarSide,
   type SplitDirection,
   type WindowId,
@@ -36,6 +38,7 @@ import { FrameSnapshots, offscreen } from './frame-snapshot';
 import { registerCaller, send } from './ipc';
 import { epochNow, markLaunch } from './perf';
 import { atLeastTall, browserMinSize, keptInside } from './bounds';
+import { dockAt, dockRect, draggedRect } from './extension-dock';
 import { ownWindow } from './own-window';
 import { applyMaterial, onUiScale, platform, systemInfo, titleBarOverlay, trafficLightPosition, uiScale, windowChromeOptions } from './platform';
 import { lockToOrigins } from './security';
@@ -135,7 +138,7 @@ export interface PaneLayout {
   sizes: number[];
 }
 
-export type UiSurface = 'shell' | 'overlay' | 'popover' | 'preview' | 'settings' | 'archive' | 'home' | 'mini' | 'reader' | 'devtools' | 'dialog';
+export type UiSurface = 'shell' | 'overlay' | 'popover' | 'preview' | 'settings' | 'archive' | 'home' | 'mini' | 'reader' | 'devtools' | 'dialog' | 'dock';
 
 /** A pane's developer tools, docked beside its page (DESIGN.md §7.16): their view, and the tab they inspect. */
 export interface DockedDevtools {
@@ -166,6 +169,7 @@ const SURFACES: Record<UiSurface, { preload: string; role: Role }> = {
   reader: { preload: 'reader', role: 'reader' },
   devtools: { preload: 'devtools', role: 'devtools' },
   dialog: { preload: 'dialog', role: 'dialog' },
+  dock: { preload: 'dock', role: 'dock' },
 };
 
 /**
@@ -247,9 +251,9 @@ export function createUiView(uiSession: Session, surface: UiSurface, hash?: stri
       spellcheck: false,
       zoomFactor: uiScale(),
       // A view that loads out of sight never takes the keyboard with it (#848): Chord gives it where it's wanted.
-      focusOnNavigation: surface !== 'popover' && surface !== 'preview' && surface !== 'overlay',
+      focusOnNavigation: surface !== 'popover' && surface !== 'preview' && surface !== 'overlay' && surface !== 'dock',
       // Hidden Chord chrome views wait to render and report their size before becoming visible: never throttle them.
-      backgroundThrottling: surface !== 'popover' && surface !== 'preview' && surface !== 'overlay',
+      backgroundThrottling: surface !== 'popover' && surface !== 'preview' && surface !== 'overlay' && surface !== 'dock',
     },
   });
   view.setBackgroundColor('#00000000');
@@ -278,6 +282,18 @@ export class AppWindow extends WindowKeyboard {
   readonly overlay: WebContentsView;
   readonly popover: WebContentsView;
   readonly preview: WebContentsView;
+  /** The floating extensions panel over the pages (extension-dock.ts). */
+  readonly extensionDock: WebContentsView;
+  /** The size its page asks for, in UI units: a handle, or the open panel; 0 × 0 with nothing to show. */
+  private dockSize = { width: 0, height: 0 };
+  private dockPlace: ExtensionDock = { edge: 'right', at: 0.5 };
+  /** Settings → Extensions: the buttons float over the pages (not in the title bar). */
+  private dockOn = true;
+  /** While its grip is dragged: where the pointer took it, and where it is now. */
+  private dockGrab: { x: number; y: number } | null = null;
+  private dockDragged: Rect | null = null;
+  /** Let go on an edge: Browser keeps the place in settings, for every window. */
+  onDockMoved: ((dock: ExtensionDock) => void) | null = null;
   private previewSize = { width: 0, height: 0 };
   /** A preview has a place and a size: it shows, unless a box over a page's card hides it. */
   private previewWanted = false;
@@ -459,15 +475,21 @@ export class AppWindow extends WindowKeyboard {
     this.preview.setVisible(false);
     this.overlay = createUiView(uiSession, 'overlay', undefined, { load });
     this.overlay.setVisible(false);
+    this.extensionDock = createUiView(uiSession, 'dock', undefined, { load: load && !isPrivate });
+    this.extensionDock.setVisible(false);
     // The command bar first: it's the one most likely to be wanted soon.
     if (deferViews)
       this.deferred = [
         { view: this.overlay, surface: 'overlay' },
         { view: this.popover, surface: 'popover' },
         { view: this.preview, surface: 'preview' },
+        ...(isPrivate ? [] : [{ view: this.extensionDock, surface: 'dock' as const }]),
       ];
+    // A press in the panel isn't the keyboard going there: it goes back where it was.
+    this.extensionDock.webContents.on('focus', () => setTimeout(() => this.settleKeys(), 0));
     // Tab views go in at index 1, between the shell and the popover.
     this.window.contentView.addChildView(this.shell);
+    this.window.contentView.addChildView(this.extensionDock);
     this.window.contentView.addChildView(this.popover);
     this.window.contentView.addChildView(this.preview);
     this.window.contentView.addChildView(this.overlay);
@@ -569,7 +591,7 @@ export class AppWindow extends WindowKeyboard {
     const onTheme = () => {
       if (platform !== 'darwin') this.window.setTitleBarOverlay?.(titleBarOverlay(forced));
       applyMaterial(this.window, forced);
-      for (const view of [this.shell, this.popover, this.preview, this.overlay]) send(view.webContents, 'system:changed', systemInfo());
+      for (const view of [this.shell, this.popover, this.preview, this.overlay, this.extensionDock]) send(view.webContents, 'system:changed', systemInfo());
     };
     nativeTheme.on('updated', onTheme);
     // A new interface size: the caption controls follow the strip, and everything is placed again.
@@ -593,7 +615,7 @@ export class AppWindow extends WindowKeyboard {
       clearTimeout(boundsTimer);
       this.snapshots.dispose();
       clearInterval(this.previewAnimation);
-      for (const view of [this.shell, this.popover, this.preview, this.overlay, this.menuView]) pageOf(view)?.close();
+      for (const view of [this.shell, this.popover, this.preview, this.overlay, this.extensionDock, this.menuView]) pageOf(view)?.close();
     });
 
     markLaunch('windowCreated');
@@ -1761,6 +1783,95 @@ export class AppWindow extends WindowKeyboard {
     }, animate);
   }
 
+  /** Settings: whether the extension buttons float over the pages, and where the panel was left. */
+  setExtensionDock(on: boolean, dock: ExtensionDock): void {
+    const edge = dock.edge !== this.dockPlace.edge;
+    if (!edge && on === this.dockOn && dock.at === this.dockPlace.at) return;
+    this.dockOn = on;
+    this.dockPlace = dock;
+    if (edge) send(this.extensionDock.webContents, 'dock:edge', dock.edge);
+    this.layout();
+  }
+
+  get dockEdge(): ExtensionDock['edge'] {
+    return this.dockPlace.edge;
+  }
+
+  /** The panel's page measured itself (its CSS pixels are UI units): a handle, the open panel, or nothing. */
+  setDockSize(width: number, height: number): void {
+    if (this.window.isDestroyed() || (width === this.dockSize.width && height === this.dockSize.height)) return;
+    this.dockSize = { width, height };
+    this.change(() => this.placeDock());
+  }
+
+  /** Whether these are the panel's contents, whose rects are its own. */
+  isDock(contents: WebContents): boolean {
+    return contents === pageOf(this.extensionDock);
+  }
+
+  /** A rect in the panel's CSS pixels, in the window's UI units (the shell's), for what opens by its buttons. */
+  fromDock(rect: Rect): Rect {
+    const b = this.extensionDock.getBounds();
+    const s = uiScale();
+    return { ...rect, x: rect.x + b.x / s, y: rect.y + b.y / s };
+  }
+
+  /** Over a page that's there to see, when there's anything to show; out of the way of Peek, fullscreen and moving pictures. */
+  private dockShown(): boolean {
+    return (
+      this.dockOn &&
+      !this.isPrivate &&
+      this.dockSize.width > 0 &&
+      this.dockSize.height > 0 &&
+      this.panes.length > 0 &&
+      !this.pageFullScreen &&
+      !this.peekOnScreen &&
+      !this.snapshots.active
+    );
+  }
+
+  private placeDock(): void {
+    const view = this.extensionDock;
+    if (!pageOf(view)) return;
+    if (!this.dockShown()) {
+      if (view.getVisible()) view.setVisible(false);
+      return;
+    }
+    place(view, toWindowRect(this.dockDragged ?? dockRect(this.frameRect(), this.dockSize, this.dockPlace)));
+    if (!view.getVisible()) view.setVisible(true);
+  }
+
+  /** Its grip, dragged: it follows the pointer inside the pages' frame, and lands on the nearest edge when let go. */
+  dragDock(phase: 'start' | 'move' | 'end'): void {
+    const view = this.extensionDock;
+    if (this.window.isDestroyed() || !view.getVisible()) return;
+    const s = uiScale();
+    const content = this.window.getContentBounds();
+    const cursor = screen.getCursorScreenPoint();
+    const point = { x: (cursor.x - content.x) / s, y: (cursor.y - content.y) / s };
+    const b = view.getBounds();
+    const now = { x: b.x / s, y: b.y / s, width: b.width / s, height: b.height / s };
+    if (phase === 'start') {
+      this.dockGrab = { x: point.x - now.x, y: point.y - now.y };
+      this.dockDragged = now;
+      return;
+    }
+    if (!this.dockGrab) return;
+    const frame = this.frameRect();
+    const rect = draggedRect(frame, now, point, this.dockGrab);
+    if (phase === 'move') {
+      this.dockDragged = rect;
+      place(view, toWindowRect(rect));
+      return;
+    }
+    this.dockGrab = null;
+    this.dockDragged = null;
+    const dock = dockAt(frame, rect);
+    this.setExtensionDock(this.dockOn, dock);
+    this.layout();
+    this.onDockMoved?.(dock);
+  }
+
   /** The smallest size for the interface size, on the screen the window is on; a window now under it grows. */
   private fitSmallestSize(): void {
     const now = this.window.getBounds();
@@ -1807,6 +1918,7 @@ export class AppWindow extends WindowKeyboard {
       if (this.panes.includes(view) || !pageOf(view)) continue;
       place(view, this.nudged.has(view) ? { ...parkedAt, height: parkedAt.height + 1 } : parkedAt);
     }
+    this.placeDock();
     // The menu under a field: its own view, under its field, and out of sight while the field is (or Peek covers it,
     // or a frame snapshot moves the pages).
     this.placeMenu();
@@ -1908,6 +2020,7 @@ export class AppWindow extends WindowKeyboard {
       shell: this.shell,
       raised: this.shellRaised,
       pages: pages.filter((view) => pageOf(view as WebContentsView)),
+      extensionDock: there(this.extensionDock),
       popover: this.popover,
       menu: there(this.menuView),
       preview: this.preview,

@@ -1,0 +1,267 @@
+/* The floating extensions panel (main/extension-dock.ts). Tokens only; Mandy's blues come inline from Dock.tsx. */
+
+/* Exactly what the view's size is: main makes the view this big. */
+.frame {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  display: flex;
+  inline-size: max-content;
+  block-size: max-content;
+}
+
+.frame[data-edge='left'],
+.frame[data-edge='right'] {
+  --from-y: 0;
+}
+
+.frame[data-edge='top'],
+.frame[data-edge='bottom'] {
+  --from-x: 0;
+}
+
+.frame[data-edge='right'] {
+  --from-x: var(--space-3);
+  --origin: right center;
+}
+
+.frame[data-edge='left'] {
+  --from-x: calc(var(--space-3) * -1);
+  --origin: left center;
+}
+
+.frame[data-edge='top'] {
+  --from-y: calc(var(--space-3) * -1);
+  --origin: center top;
+}
+
+.frame[data-edge='bottom'] {
+  --from-y: var(--space-3);
+  --origin: center bottom;
+}
+
+/* Closed: a slim pill on the edge, and a little room around it for the pointer to find. */
+.handle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: var(--space-3);
+  block-size: var(--space-16);
+}
+
+.frame[data-edge='top'] .handle,
+.frame[data-edge='bottom'] .handle {
+  inline-size: var(--space-16);
+  block-size: var(--space-3);
+}
+
+.frame[data-edge='right'] .handle {
+  justify-content: flex-end;
+  padding-inline-end: var(--space-0);
+}
+
+.frame[data-edge='left'] .handle {
+  justify-content: flex-start;
+  padding-inline-start: var(--space-0);
+}
+
+.frame[data-edge='top'] .handle {
+  align-items: flex-start;
+  padding-block-start: var(--space-0);
+}
+
+.frame[data-edge='bottom'] .handle {
+  align-items: flex-end;
+  padding-block-end: var(--space-0);
+}
+
+.pill {
+  inline-size: var(--space-1);
+  block-size: var(--space-10);
+  border-radius: var(--radius-full);
+  background: color-mix(in oklab, var(--dock-accent) 78%, transparent);
+  box-shadow:
+    0 0 0 var(--size-hairline) color-mix(in oklab, var(--dock-fg) 55%, transparent),
+    var(--shadow-raised);
+  animation: pill-in var(--duration-fade-slow) var(--ease-standard);
+}
+
+.frame[data-edge='top'] .pill,
+.frame[data-edge='bottom'] .pill {
+  inline-size: var(--space-10);
+  block-size: var(--space-1);
+}
+
+@keyframes pill-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* Open: the panel, with room around it for its shadow. */
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-0);
+  align-items: center;
+  margin: var(--space-3);
+  padding: var(--space-1);
+  border-radius: var(--radius-lg);
+  background: var(--dock-bg);
+  box-shadow:
+    0 0 0 var(--size-hairline) color-mix(in oklab, var(--dock-fg) 16%, transparent),
+    inset 0 var(--size-hairline) 0 color-mix(in oklab, var(--dock-fg) 10%, transparent),
+    var(--shadow-lift);
+  color: var(--dock-fg);
+  transform-origin: var(--origin);
+  animation: dock-in var(--spring-snappy-duration) var(--spring-snappy);
+}
+
+.frame[data-edge='top'] .panel,
+.frame[data-edge='bottom'] .panel {
+  flex-direction: row;
+}
+
+.frame[data-phase='closing'] .panel {
+  animation: dock-out var(--duration-fade-fast) var(--ease-standard) forwards;
+}
+
+@keyframes dock-in {
+  from {
+    opacity: 0;
+    transform: translate(var(--from-x), var(--from-y)) scale(0.9);
+  }
+}
+
+@keyframes dock-out {
+  to {
+    opacity: 0;
+    transform: translate(var(--from-x), var(--from-y)) scale(0.94);
+  }
+}
+
+.grip {
+  display: grid;
+  place-items: center;
+  inline-size: var(--size-icon-button);
+  block-size: var(--space-4);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: color-mix(in oklab, var(--dock-fg) 50%, transparent);
+  cursor: grab;
+  touch-action: none;
+  transition:
+    color var(--duration-fade-fast) var(--ease-standard),
+    background-color var(--duration-fade-fast) var(--ease-standard);
+}
+
+.grip:hover {
+  background: color-mix(in oklab, var(--dock-fg) 10%, transparent);
+  color: var(--dock-fg);
+}
+
+.frame[data-edge='top'] .grip,
+.frame[data-edge='bottom'] .grip {
+  inline-size: var(--space-4);
+  block-size: var(--size-icon-button);
+}
+
+.frame[data-dragging] .grip {
+  cursor: grabbing;
+  color: var(--dock-fg);
+}
+
+.frame[data-dragging] .panel {
+  box-shadow:
+    0 0 0 var(--size-hairline) color-mix(in oklab, var(--dock-bright) 70%, transparent),
+    var(--shadow-lift);
+}
+
+.action,
+.tool,
+.empty {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  inline-size: var(--size-icon-button);
+  block-size: var(--size-icon-button);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: color-mix(in oklab, var(--dock-fg) 82%, transparent);
+  transition:
+    background-color var(--duration-fade-fast) var(--ease-standard),
+    color var(--duration-fade-fast) var(--ease-standard),
+    transform var(--spring-press-duration) var(--spring-press);
+}
+
+.empty {
+  color: color-mix(in oklab, var(--dock-fg) 40%, transparent);
+}
+
+.action:hover,
+.tool:hover {
+  background: color-mix(in oklab, var(--dock-fg) 14%, transparent);
+  color: var(--dock-fg);
+}
+
+.action:active,
+.tool:active {
+  transform: scale(0.92);
+}
+
+.tool[data-store] {
+  background: linear-gradient(160deg, var(--dock-bright), var(--dock-accent));
+  color: var(--dock-fg);
+  box-shadow: inset 0 var(--size-hairline) 0 color-mix(in oklab, var(--dock-fg) 30%, transparent);
+}
+
+.tool[data-store]:hover {
+  background: linear-gradient(160deg, var(--dock-bright), var(--dock-bright));
+}
+
+.icon {
+  inline-size: var(--size-icon);
+  block-size: var(--size-icon);
+  object-fit: contain;
+  pointer-events: none;
+}
+
+.badge {
+  position: absolute;
+  inset-block-end: 0;
+  inset-inline-end: 0;
+  box-sizing: border-box;
+  max-inline-size: var(--size-icon-button);
+  min-inline-size: var(--size-icon-sm);
+  padding-inline: calc(var(--space-1) / 2);
+  overflow: hidden;
+  border-radius: var(--radius-xs);
+  background: var(--dock-accent);
+  box-shadow: 0 0 0 var(--size-hairline) var(--dock-bg);
+  color: var(--dock-fg);
+  font: var(--text-glyph);
+  letter-spacing: var(--text-glyph-tracking);
+  text-align: center;
+  white-space: nowrap;
+}
+
+.divider {
+  flex: none;
+  inline-size: calc(var(--size-icon-button) - var(--space-2));
+  block-size: var(--size-hairline);
+  margin-block: var(--space-0);
+  background: color-mix(in oklab, var(--dock-fg) 18%, transparent);
+}
+
+.frame[data-edge='top'] .divider,
+.frame[data-edge='bottom'] .divider {
+  inline-size: var(--size-hairline);
+  block-size: calc(var(--size-icon-button) - var(--space-2));
+  margin-block: 0;
+  margin-inline: var(--space-0);
+}

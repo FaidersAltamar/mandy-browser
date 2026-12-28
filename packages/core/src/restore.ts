@@ -19,6 +19,7 @@ import {
   SIDEBAR_WIDTH,
   extensionKey,
   isUiScale,
+  validDock,
   type Chord,
   type CustomTheme,
   type Favorite,
@@ -233,7 +234,10 @@ export function restoreSettings(saved: Record<string, unknown>, platform?: Platf
     if (isUnit(ui['glass'])) settings.interface.glass = ui['glass'];
   }
   const buttons = saved['extensionButtons'];
-  if (buttons === 'sidebar' || buttons === 'titleBar') settings.extensionButtons = buttons;
+  // The sidebar's shelf gave way to the floating panel: who had it there gets the panel.
+  if (buttons === 'titleBar') settings.extensionButtons = buttons;
+  const dock = validDock(saved['extensionDock']);
+  if (dock) settings.extensionDock = dock;
   if (Array.isArray(saved['themes'])) settings.themes = saved['themes'].map(validTheme).filter((t): t is CustomTheme => t !== null);
   if (typeof saved['separateSignIns'] === 'boolean') settings.separateSignIns = saved['separateSignIns'];
   if (typeof saved['onboarded'] === 'boolean') settings.onboarded = saved['onboarded'];

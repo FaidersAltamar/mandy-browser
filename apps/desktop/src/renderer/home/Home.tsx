@@ -4,7 +4,7 @@
  * Tareas are the assistant's scheduled tasks and what they found; Extensiones is Mandy's extension store.
  */
 import type { HomeSite, HomeSnapshot, ScheduledResult, SystemInfo } from '@chord/ipc';
-import { ArrowRight, Bot, CalendarClock, Download, House, Puzzle, Search, Sparkles } from 'lucide-react';
+import { ArrowRight, Bot, CalendarClock, Download, House, Search, Sparkles, Store } from 'lucide-react';
 import { useEffect, useState, type CSSProperties } from 'react';
 import { ChordMark } from '../shared/ChordMark';
 import { Favicon } from '../shared/Favicon';
@@ -22,7 +22,7 @@ const ROUTES: { id: Route; label: string; title: string; icon: typeof House }[] 
   { id: 'inicio', label: 'Inicio', title: 'Inicio', icon: House },
   { id: 'actividad', label: 'Actividad de agentes', title: 'Actividad de agentes', icon: Bot },
   { id: 'tareas', label: 'Tareas programadas', title: 'Tareas programadas', icon: CalendarClock },
-  { id: 'extensiones', label: 'Extensiones', title: 'Tienda de extensiones', icon: Puzzle },
+  { id: 'extensiones', label: 'Extensiones', title: 'Tienda de extensiones', icon: Store },
 ];
 
 function routeOf(hash: string): Route {

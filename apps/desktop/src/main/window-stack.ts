@@ -11,6 +11,8 @@ export interface Shown<V> {
   raised: boolean;
   /** The pages in the frame: panes, their docked developer tools, parked tabs. No two of them overlap. */
   pages: readonly V[];
+  /** The floating extensions panel: just over the pages, under everything else of Chord's. */
+  extensionDock?: V | null;
   popover: V;
   /** The menu under a sign-in field, once it's made. */
   menu: V | null;
@@ -48,7 +50,8 @@ export function stackOrder<V>(s: Shown<V>): V[] {
   /** A page, and its card on it where something is in front of both. */
   const withCard = (page: V | null): (V | null)[] => (page ? [page, ...cards.filter((c) => c.page === page && !inFront(page)).map((c) => c.card)] : []);
   const pages = s.pages.filter((p) => p !== s.full && p !== peekPage).flatMap(withCard);
-  const bottom = s.raised ? [...pages, s.shell] : [s.shell, ...pages];
+  const dock = s.extensionDock ?? null;
+  const bottom = s.raised ? [...pages, dock, s.shell] : [s.shell, ...pages, dock];
   // With a box over, the menu under a field stays under it.
   const small = s.boxOver ? [s.menu, s.popover, s.preview, s.popup] : [s.popover, s.menu, s.preview, s.popup];
   // The preview keeps its place above the popover: with a box over a card it's hidden (window.ts), never moved.

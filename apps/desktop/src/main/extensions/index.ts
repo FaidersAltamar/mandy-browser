@@ -858,6 +858,7 @@ export class Extensions {
         if (this.barSent.get(w.id) === json) continue;
         this.barSent.set(w.id, json);
         send(w.shell.webContents, 'extensions:state', state);
+        send(w.extensionDock.webContents, 'extensions:state', state);
       }
     });
   }

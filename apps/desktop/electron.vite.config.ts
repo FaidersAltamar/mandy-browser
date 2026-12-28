@@ -156,6 +156,7 @@ export default defineConfig({
           archive: src('preload/archive.ts'),
           home: src('preload/home.ts'),
           mini: src('preload/mini.ts'),
+          dock: src('preload/dock.ts'),
           reader: src('preload/reader.ts'),
           devtools: src('preload/devtools.ts'),
           // Dictation's own pages, the engine's and the microphone's: one port, nothing else (S21).
@@ -195,6 +196,7 @@ export default defineConfig({
           archive: src('renderer/archive/index.html'),
           home: src('renderer/home/index.html'),
           mini: src('renderer/mini/index.html'),
+          dock: src('renderer/dock/index.html'),
           reader: src('renderer/reader/index.html'),
           devtools: src('renderer/devtools/index.html'),
           dialog: src('renderer/dialog/index.html'),

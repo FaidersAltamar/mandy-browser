@@ -57,7 +57,7 @@ import {
   Rss,
   Wrench,
   BookmarkPlus,
-  Puzzle,
+  Store,
 } from 'lucide-react';
 import { motion, MotionConfig } from 'motion/react';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent } from 'react';
@@ -195,7 +195,7 @@ const ACTION_ICONS: Partial<Record<ActionId, typeof X>> = {
   'app.home': House,
   'app.agentActivity': Activity,
   'app.scheduledTasks': CalendarClock,
-  'app.extensionStore': Puzzle,
+  'app.extensionStore': Store,
   'tab.next': ArrowDown,
   'tab.previous': ArrowUp,
   'nav.hardReload': RotateCw,

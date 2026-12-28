@@ -157,7 +157,7 @@ export function ExtensionsSection({ snapshot }: { snapshot: SettingsSnapshot }) 
       <div className={settingsStyles.group}>
         <Row
           label="Mostrar botones de extensiones"
-          description="Las extensiones fijadas tienen un botón. La pieza de rompecabezas las muestra todas."
+          description="Flotando: un panel oculto en el borde de la página que aparece al acercar el cursor; arrástralo a cualquier borde. En la barra de título: las fijadas tienen un botón."
           changed={settings.extensionButtons !== DEFAULT_SETTINGS.extensionButtons}
           onReset={() => void api.settings.set({ extensionButtons: DEFAULT_SETTINGS.extensionButtons })}
           control={
@@ -165,7 +165,7 @@ export function ExtensionsSection({ snapshot }: { snapshot: SettingsSnapshot }) 
               label="Mostrar botones de extensiones"
               value={settings.extensionButtons}
               options={[
-                { value: 'sidebar', label: 'En la barra lateral' },
+                { value: 'floating', label: 'Flotando sobre la página' },
                 { value: 'titleBar', label: 'En la barra de título' },
               ]}
               onChange={(extensionButtons) => void api.settings.set({ extensionButtons })}

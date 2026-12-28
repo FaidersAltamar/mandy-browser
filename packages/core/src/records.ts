@@ -413,6 +413,7 @@ export const SETTING_TRAVEL: Record<keyof Settings, SettingTravel> = {
   uiScale: 'computer',
   themes: 'records',
   extensionButtons: 'sync',
+  extensionDock: 'computer',
   checkForUpdates: 'computer',
   agentsEnabled: 'computer',
   agentsAllowed: 'computer',

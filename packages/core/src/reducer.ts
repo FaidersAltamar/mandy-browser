@@ -28,6 +28,7 @@ import {
   isPrivateProfile,
   isUiScale,
   privateProfileId,
+  validDock,
   type ArchivedTab,
   type ArchiveReason,
   type Bounds,
@@ -2215,6 +2216,8 @@ function run(draft: Draft<State>, cmd: Command, ctx: Context, effects: Effect[])
     case 'settings.set': {
       const { searchEngine, motion, colorScheme, archiveAfter, sleepTabs, searchSuggestions, checkForUpdates, extensionButtons } = cmd.settings;
       if (extensionButtons !== undefined && draft.settings.extensionButtons !== extensionButtons) draft.settings.extensionButtons = extensionButtons;
+      const dock = cmd.settings.extensionDock === undefined ? null : validDock(cmd.settings.extensionDock);
+      if (dock && (dock.edge !== draft.settings.extensionDock.edge || dock.at !== draft.settings.extensionDock.at)) draft.settings.extensionDock = dock;
       const { googleFree } = cmd.settings;
       if (googleFree !== undefined && draft.settings.googleFree !== googleFree) draft.settings.googleFree = googleFree;
       // Google-free mode searches with anything but Google: choosing Google is ignored, and turning the mode on moves off it.

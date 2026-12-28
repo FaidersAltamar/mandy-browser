@@ -1,6 +1,7 @@
 import { siteColors, type Appearance } from '@chord/tokens';
 import { useState, type CSSProperties } from 'react';
 import styles from './Favicon.module.css';
+import { ownPage, OwnPageIcon } from './OwnPageIcon';
 import { displayHost, monogram, siteHue } from './site';
 
 interface Props {
@@ -50,6 +51,7 @@ function measureDark(img: HTMLImageElement): boolean {
 export function Favicon({ url, title, favicon, loading = false, appearance }: Props) {
   const [dark, setDark] = useState(() => (favicon ? (darkIcons.get(favicon) ?? false) : false));
   const [, setBroken] = useState(0);
+  if (ownPage(url)) return <OwnPageIcon url={url} />;
   if (loading) return <span className={styles.spinner} aria-hidden />;
   if (favicon && !brokenIcons.has(favicon)) {
     const plated = appearance === 'dark' && dark;
