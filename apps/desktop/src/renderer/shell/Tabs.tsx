@@ -51,7 +51,7 @@ import {
 } from '@chord/core';
 import { CollisionPriority } from '@dnd-kit/abstract';
 import { pointerIntersection } from '@dnd-kit/collision';
-import { Accessibility, AutoScroller, type Draggable, KeyboardSensor, PointerActivationConstraints, PointerSensor } from '@dnd-kit/dom';
+import { Accessibility, AutoScroller, type DragDropManager, type Draggable, type Droppable, KeyboardSensor, PointerActivationConstraints, PointerSensor } from '@dnd-kit/dom';
 import { DragDropProvider, useDraggable, useDragDropMonitor, useDroppable } from '@dnd-kit/react';
 import { isSortable, useSortable } from '@dnd-kit/react/sortable';
 import type { SystemInfo } from '@chord/ipc';
@@ -94,7 +94,7 @@ import { EdgeScroller } from './edge-scroll';
 import { useKeys } from './keys';
 import { SPLIT_DROP, splitDropFor, type SplitDrop } from './split-drop';
 import { usePinnedCollapsed } from './pinned-collapse';
-import { CHORD_DROP, flattenPinned, type Nodes, levelsFor, MAX_VISUAL_DEPTH, projectDrop, type Drop, type FlatRow } from './tree';
+import { CHORD_DROP, dropsInto, flattenPinned, type Nodes, levelsFor, MAX_VISUAL_DEPTH, projectAcross, projectDrop, type Drop, type FlatRow } from './tree';
 import { useListWindow } from './useListWindow';
 import { grow, inOrder, inSpan, landsAt, moveId, OVERSCAN, pieces, reconcile, rowChanges, visibleSpan, WINDOW_ABOVE, type Placed, type RowChanges } from './virtual';
 
@@ -307,6 +307,55 @@ export function SidebarDnd({
     return null;
   };
 
+  /** The folder a drop goes inside, the pointer being on its row: marked on its element, as `merging` is. */
+  const intoFolder = useRef<string | null>(null);
+  const markInto = (id: string | null) => {
+    if (intoFolder.current === id) return;
+    const row = (nodeId: string) => document.querySelector(`[data-row="folder"][data-id="${CSS.escape(nodeId)}"]`);
+    if (intoFolder.current) row(intoFolder.current)?.removeAttribute('data-drop-into');
+    intoFolder.current = id;
+    if (id) row(id)?.setAttribute('data-drop-into', '');
+  };
+  const intoCandidate = (source: Draggable, target: Droppable, y: number): string | null => {
+    const id = String(source.id);
+    const folderId = String(target.id);
+    const { state: s, chordId: c, drag: d } = latest.current;
+    const folder = nodeOf(s, folderId);
+    const box = target.shape?.boundingRectangle;
+    // One already in the folder passes it freely, on its way out.
+    if (folder?.kind !== 'folder' || folderId === id || !box?.height || source.type === 'favorite' || nodeOf(s, id)?.parentId === folderId) return null;
+    let passing: 'down' | 'up' | null = null;
+    if (isSortable(source) && source.group === 'pinned') {
+      const ids = orderOf(d.order, 'pinned', c, pinnedRows().map((r) => r.id));
+      passing = ids.indexOf(id) < ids.indexOf(folderId) ? 'down' : 'up';
+    }
+    return dropsInto((y - box.top) / box.height, passing, folder.collapsed) ? folderId : null;
+  };
+
+  /** Within a list, the dragged row moves to where `targetId` is, and the rows between make room. */
+  const makeRoom = (source: Draggable, targetId: string, position: { initial: { x: number }; current: { x: number } }, manager: DragDropManager) => {
+    if (!isSortable(source)) return;
+    const { state: s, chordId: c, drag: d } = latest.current;
+    const section = source.group as Section;
+    const ids = orderOf(d.order, section, c, section === 'today' ? todayIds(s, c) : pinnedRows().map((r) => r.id));
+    const next = moveId(ids, String(source.id), targetId);
+    if (next === ids) return;
+    const order = { chordId: c, section, ids: next, moved: String(source.id), hiding: d.active?.type === 'folder' ? d.active.id : null };
+    // A second move before React draws the first builds on it.
+    latest.current = { ...latest.current, drag: { ...d, order } };
+    // Pinned's projection from its new place too: onDragMove projected from the place before this move, and the
+    // pointer may not move again before it's let go (#503).
+    const x = projectedX.current ?? position.current.x;
+    const projected = section === 'pinned' ? (projectWithin(String(source.id), shownAt(String(source.id), source.index), x - position.initial.x) ?? d.projected) : d.projected;
+    latest.current = { ...latest.current, drag: { ...latest.current.drag, projected } };
+    setDrag((dd) => ({ ...dd, order, projected }));
+    // As dnd-kit does after its own moves: the dragged row is under the pointer now, until it moves on.
+    manager.collisionObserver.disable();
+    void manager.renderer.rendering
+      .then(() => manager.actions.setDropTarget(source.id))
+      .finally(() => manager.collisionObserver.enable());
+  };
+
   /** The Pinned rows as drawn while dragging (a dragged folder travels closed). */
   const pinnedRows = () => {
     const { state: s, chordId: c, drag: d } = latest.current;
@@ -394,13 +443,19 @@ export function SidebarDnd({
           if (type === 'tab') onLift(true);
           onDragging(true, true);
         }}
-        onDragMove={(event) => {
-          const { source, position } = event.operation;
+        onDragMove={(event, manager) => {
+          const { source, target, position } = event.operation;
+          if (!source || ended.current) return;
+          const into = target ? intoCandidate(source, target, event.to?.y ?? position.current.y + (event.by?.y ?? 0)) : null;
+          const wasInto = intoFolder.current;
+          markInto(into);
           if (!isSortable(source)) return;
+          // Past the folder it was over: now the rows make room, as over any other row.
+          if (wasInto && !into && source.group === 'pinned' && target && String(target.id) === wasInto) makeRoom(source, wasInto, position, manager);
           // From where this move goes: dnd-kit tells of it before it moves the pointer's position, so position.current is
           // one move behind, and the indent drawn would lag the drop's (#508 r1, Fable's B1). And from the shown place.
           const x = event.to?.x ?? position.current.x + (event.by?.x ?? 0);
-          markMerge(mergeCandidate(source, x - position.initial.x));
+          markMerge(into ? null : mergeCandidate(source, x - position.initial.x));
           if (source.group !== 'pinned') return;
           projectedX.current = x;
           const projected = projectWithin(String(source.id), shownAt(String(source.id), source.index), x - position.initial.x);
@@ -411,7 +466,8 @@ export function SidebarDnd({
           // A closed folder just above the row: spring it open.
           const rows = pinnedRows().filter((r) => r.id !== String(source.id));
           const above = rows[source.index - 1];
-          springLoad(above?.kind === 'folder' && above.collapsed ? above.id : null);
+          const over = into ? rows.find((r) => r.id === into) : above;
+          springLoad(over?.kind === 'folder' && over.collapsed ? over.id : null);
         }}
         onDragOver={(event, manager) => {
           // Live reordering stays within a list (see the note at the top).
@@ -422,30 +478,14 @@ export function SidebarDnd({
             if (isSortable(source) && isSortable(target)) event.preventDefault();
             return;
           }
+          // Over a folder: inside it, until the pointer is past it (onDragMove).
+          const into = source && target && !ended.current ? intoCandidate(source, target, event.operation.position.current.y) : null;
+          markInto(into);
+          if (into) markMerge(null);
           // Within a list, React makes room: the dragged row moves to where the row under it is.
           if (isSortable(source) && isSortable(target) && source.group === target.group && (source.group === 'today' || source.group === 'pinned')) {
             event.preventDefault();
-            const { state: s, chordId: c, drag: d } = latest.current;
-            const section = source.group as Section;
-            const ids = orderOf(d.order, section, c, section === 'today' ? todayIds(s, c) : pinnedRows().map((r) => r.id));
-            const next = moveId(ids, String(source.id), String(target.id));
-            if (next !== ids) {
-              const order = { chordId: c, section, ids: next, moved: String(source.id), hiding: d.active?.type === 'folder' ? d.active.id : null };
-              // A second move before React draws the first builds on it.
-              latest.current = { ...latest.current, drag: { ...d, order } };
-              // Pinned's projection from its new place too: onDragMove projected from the place before this move, and the
-              // pointer may not move again before it's let go (#503).
-              const { position } = event.operation;
-              const x = projectedX.current ?? position.current.x;
-              const projected = section === 'pinned' ? (projectWithin(String(source.id), shownAt(String(source.id), source.index), x - position.initial.x) ?? d.projected) : d.projected;
-              latest.current = { ...latest.current, drag: { ...latest.current.drag, projected } };
-              setDrag((dd) => ({ ...dd, order, projected }));
-              // As dnd-kit does after its own moves: the dragged row is under the pointer now, until it moves on.
-              manager.collisionObserver.disable();
-              void manager.renderer.rendering
-                .then(() => manager.actions.setDropTarget(source.id))
-                .finally(() => manager.collisionObserver.enable());
-            }
+            if (!into) makeRoom(source, String(target.id), event.operation.position, manager);
           }
           // Dragging over a closed folder from the other list springs it open too.
           const node = target ? nodeOf(latest.current.state, String(target.id)) : undefined;
@@ -460,6 +500,8 @@ export function SidebarDnd({
           projectedX.current = null;
           const mergeWith = merging.current;
           markMerge(null);
+          const into = intoFolder.current;
+          markInto(null);
           if (latest.current.drag.active?.type === 'tab') onLift(false);
           onDragging(false, holds(sidebarShown(), event.operation.position.current));
           setDrag({ active: null, projected: null, order: null });
@@ -516,6 +558,20 @@ export function SidebarDnd({
           }
           if (targetId === PINNED_ZONE) {
             void api.state.dispatch({ t: 'node.move', nodeId, section: 'pinned', index: 0, parentId: null });
+            return;
+          }
+          // Onto a folder: inside it, after what it holds. It opens, so you see it there.
+          const folder = into ? nodeOf(s, into) : undefined;
+          if (folder?.kind === 'folder') {
+            // Pinned's rows stay as the drag left them until main has the move, as below.
+            const held = order?.chordId === c && order.section === 'pinned' ? order : null;
+            if (held) setDrag((d) => ({ ...d, order: held }));
+            void api.state
+              .dispatch({ t: 'node.move', nodeId, section: 'pinned', index: childrenShared(s, c, 'pinned', folder.id).length, parentId: folder.id })
+              .finally(() => {
+                if (held) letGo(held);
+              });
+            if (folder.collapsed) void api.state.dispatch({ t: 'folder.toggle', nodeId: folder.id, collapsed: false });
             return;
           }
           // A split's tab dragged from under its row isn't one of the list's rows: it lands beside one, leaving
@@ -579,7 +635,7 @@ export function SidebarDnd({
             const rows = flattenPinned(s, c);
             const at = rows.findIndex((r) => r.id === targetId);
             if (at < 0) return;
-            const drop = projectDrop(rows, at + (below() ? 1 : 0), 0, levelsFor(position.current.x - position.initial.x));
+            const drop = projectAcross(rows, at, below(), levelsFor(position.current.x - position.initial.x));
             void api.state.dispatch({ t: 'node.move', nodeId, section: 'pinned', index: drop.index, parentId: drop.parentId });
           }
         }}
@@ -1070,9 +1126,11 @@ interface FolderRowProps extends RowBase {
   moving: boolean;
   projected: Drop | null;
   renaming: boolean;
+  /** Nothing in it: open, it says so. */
+  empty: boolean;
 }
 
-const FolderRow = memo(function FolderRow({ folder, unread, index, depth, pos, size: count, moving, projected, renaming, ctx }: FolderRowProps) {
+const FolderRow = memo(function FolderRow({ folder, empty, unread, index, depth, pos, size: count, moving, projected, renaming, ctx }: FolderRowProps) {
   const { element, handle, isDragging, isDropTarget, binder } = useRowSortable({ id: folder.id, index, group: 'pinned', type: 'folder' }, true);
   const { setRenaming } = ctx;
   // A folder being dragged travels closed.
@@ -1110,7 +1168,22 @@ const FolderRow = memo(function FolderRow({ folder, unread, index, depth, pos, s
         <Glyph className={styles.rowGlyph} size={16} strokeWidth={1.75} aria-hidden />
         <span className={styles.ellipsis}>{folder.title}</span>
         {!open && <Count unread={unread} />}
+        {open && empty && <span className={styles.folderEmpty}>Vacía</span>}
       </div>
+      {!renaming && (
+        // For the pointer, as the rows' other buttons: the keyboard has the row's menu.
+        <button
+          type="button"
+          tabIndex={-1}
+          aria-hidden
+          className={styles.close}
+          aria-label={`Nueva pestaña en ${folder.title}`}
+          title="Nueva pestaña en esta carpeta"
+          onClick={() => void api.overlay.open('new', undefined, folder.id)}
+        >
+          <Plus size={14} strokeWidth={2} />
+        </button>
+      )}
       <UnreadWords id={folder.id} unread={open ? null : unread} />
       {renaming && (
         // Over the title, where the name is typed.
@@ -1961,7 +2034,7 @@ export function SidebarTabs({
       case 'tab':
         return <TabRow key={e.id} tab={node} live={state.live[e.id]} index={e.index} shows={shows} section={section} isActive={e.id === activeId} assistantRead={readTabs.has(e.id)} {...drag} {...base} />;
       case 'folder':
-        return <FolderRow key={e.id} folder={node} unread={node.collapsed ? countWithin(state, e.id) : null} index={e.index} renaming={renaming === e.id} {...drag} {...base} />;
+        return <FolderRow key={e.id} folder={node} empty={childrenShared(state, chordId, 'pinned', e.id).length === 0} unread={node.collapsed ? countWithin(state, e.id) : null} index={e.index} renaming={renaming === e.id} {...drag} {...base} />;
       case 'split': {
         const panes = membersOf(state, e.id);
         return (

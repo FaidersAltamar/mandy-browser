@@ -22,7 +22,7 @@ const api: ShellApi = {
   system: systemApi,
   state: stateApi,
   nav: { command: (action) => invoke('nav:command', { action }) },
-  overlay: { open: (mode, anchor) => invoke('overlay:open', anchor ? { mode, anchor } : { mode }) },
+  overlay: { open: (mode, anchor, folderId) => invoke('overlay:open', { mode, ...(anchor ? { anchor } : {}), ...(folderId ? { folderId } : {}) }) },
   downloads: downloadsApi,
   layout: {
     anchor: (rect) => invoke('layout:anchor', rect),

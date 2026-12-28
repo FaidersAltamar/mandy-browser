@@ -172,7 +172,7 @@ const chordName = z.string().max(64);
 
 /** Commands a renderer may send. Engine-only commands (tab.updated, tab.live) are not accepted from renderers. */
 export const RendererCommand = z.discriminatedUnion('t', [
-  z.object({ t: z.literal('tab.open'), windowId: id, url, background: z.boolean().optional(), pinned: z.boolean().optional(), route: z.boolean().optional() }),
+  z.object({ t: z.literal('tab.open'), windowId: id, url, background: z.boolean().optional(), pinned: z.boolean().optional(), route: z.boolean().optional(), folderId: id.optional() }),
   // Link routes (from Crest): "Always open linear.app in Work?" answers with linkRoute.set.
   // A route's site: a host, and maybe a path (`github.com/acme`).
   z.object({ t: z.literal('linkRoute.set'), host: z.string().min(1).max(1000), chordId: id }),
@@ -1717,6 +1717,8 @@ const OverlayOpen = z.object({
    */
   mode: z.enum(['new', 'edit', 'downloads', 'extensions', 'split']),
   anchor: z.object({ x: z.number(), y: z.number(), width: z.number(), height: z.number() }).optional(),
+  /** `new`, from a folder's +: what you pick opens inside it. */
+  folderId: id.optional(),
 });
 type OverlayOpen = z.infer<typeof OverlayOpen>;
 
@@ -1737,6 +1739,8 @@ export interface OverlayOpenEvent {
   peek?: PeekState;
   /** Taking a screenshot: the page's pane, in capture mode. */
   capture?: CaptureStart;
+  /** The folder the new tab goes in, in new mode. */
+  folderId?: string;
   /**
    * When main got the request to open (the shortcut, or the shell's button), in
    * epoch ms (`performance.timeOrigin + performance.now()`). The command bar
@@ -2969,7 +2973,8 @@ export interface ShellApi {
   state: StateApi;
   nav: { command(action: NavAction): Promise<void> };
   sitePermissions: { open(): Promise<void> };
-  overlay: { open(mode: OverlayOpen['mode'], anchor?: Rect): Promise<void> };
+  /** `folderId`: with `new`, the folder the tab goes in. */
+  overlay: { open(mode: OverlayOpen['mode'], anchor?: Rect, folderId?: string): Promise<void> };
   downloads: DownloadsApi;
   layout: {
     anchor(rect: Rect | null): Promise<void>;

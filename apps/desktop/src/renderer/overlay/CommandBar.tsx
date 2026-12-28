@@ -7,7 +7,7 @@
  * keyword or `@filter` followed by Tab narrows the bar to a chip, and the
  * engine's suggestions slot in under the local rows when they arrive.
  */
-import { activeTabId, imageSearchFor, keycapFor, parseInput, type ActionId, type AssistantHit, type SearchEngineId } from '@chord/core';
+import { activeTabId, children, imageSearchFor, keycapFor, nodeOf, parseInput, type ActionId, type AssistantHit, type SearchEngineId } from '@chord/core';
 import type { CaptureStart, HistorySearch, OverlayOpenEvent, PeekState, SystemInfo } from '@chord/ipc';
 import {
   AppWindow,
@@ -97,6 +97,8 @@ interface Session {
   peek?: PeekState;
   /** Taking a screenshot: the page's pane. */
   capture?: CaptureStart;
+  /** From a folder's +: what you pick goes inside it. */
+  folderId?: string;
   /** Not an opening: the unseen warm-up render while the overlay is still hidden (see below). */
   warm?: boolean;
 }
@@ -299,6 +301,7 @@ export function CommandBar({ info: infoSource, mirror }: { info: Live<SystemInfo
         seq: event.seq,
         ...(event.peek ? { peek: event.peek } : {}),
         ...(event.capture ? { capture: event.capture } : {}),
+        ...(event.folderId ? { folderId: event.folderId } : {}),
       });
       setQuery(event.mode === 'edit' ? event.url : '');
       setAnswer(null);
@@ -579,6 +582,10 @@ export function CommandBar({ info: infoSource, mirror }: { info: Live<SystemInfo
     setSuggested(null);
   };
 
+  /** The folder a new tab goes in, while it's still there. */
+  const asked = session?.folderId ? nodeOf(state, session.folderId) : undefined;
+  const folder = asked?.kind === 'folder' ? asked : null;
+
   const run = (result: Result, where: Where) => {
     if (result.kind === 'scope') {
       enterScope(result.scope);
@@ -632,8 +639,11 @@ export function CommandBar({ info: infoSource, mirror }: { info: Live<SystemInfo
       // The tab on screen: an agent's the window shows over your chord's, if any (S18 M2e-1: your address takes it over).
       const shownId = activeTabId(state, windowId);
       if (session?.mode === 'edit' && shownId && where === 'here') void dispatch({ t: 'tab.navigate', nodeId: shownId, url: result.url });
-      else void dispatch({ t: 'tab.open', windowId, url: result.url, background: where === 'background', route: true });
+      else void dispatch({ t: 'tab.open', windowId, url: result.url, background: where === 'background', route: true, ...(session?.folderId ? { folderId: session.folderId } : {}) });
     } else if (result.kind === 'tab') {
+      // Already open in this chord: it moves into the folder, rather than opening twice.
+      if (folder && result.tab.chordId === folder.chordId)
+        void dispatch({ t: 'node.move', nodeId: result.tab.id, section: 'pinned', index: children(state, folder.chordId, 'pinned', folder.id).length, parentId: folder.id });
       void dispatch({ t: 'tab.activate', windowId, nodeId: result.tab.id });
     } else if (result.kind === 'chord') {
       void dispatch({ t: 'chord.activate', windowId, chordId: result.chord.id });
@@ -798,7 +808,7 @@ export function CommandBar({ info: infoSource, mirror }: { info: Live<SystemInfo
     ? assistantReady
       ? 'Presiona Enter para buscar, o pregunta sobre ella'
       : 'Presiona Enter para buscar con esta imagen'
-    : (label?.placeholder ?? (session.mode === 'split' ? 'Dividir con una pestaña o una página' : 'Busca o escribe una dirección'));
+    : (label?.placeholder ?? (session.mode === 'split' ? 'Dividir con una pestaña o una página' : folder ? `Nueva pestaña en “${folder.title}”` : 'Busca o escribe una dirección'));
   const ScopeIcon = scope ? scopeIcon(scope) : null;
 
   return (

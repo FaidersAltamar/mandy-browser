@@ -3709,6 +3709,7 @@ export class Browser {
           collapsed: node.collapsed,
           toggle: () => this.store.dispatch({ t: 'folder.toggle', nodeId, collapsed: !node.collapsed }),
           rename: () => send(w.shell.webContents, 'sidebar:rename', { nodeId }),
+          newTabInside: () => w.openOverlay('new', '', null, 'shell', undefined, undefined, nodeId),
           newFolderInside: () => this.createFolder(w, node.chordId, null, nodeId),
           delete: () => this.deleteFolder(w, nodeId),
         }),
@@ -3952,6 +3953,8 @@ export class Browser {
     this.store.dispatch({ t: 'folder.create', folderId, chordId, title: 'Nueva carpeta', ...(tabId ? { tabId } : {}) });
     if (!nodeOf(this.store.state, folderId)) return;
     if (parentId) this.store.dispatch({ t: 'node.move', nodeId: folderId, section: 'pinned', index: Number.MAX_SAFE_INTEGER, parentId });
+    // In a closed folder it wouldn't show, nor could it be named.
+    if (parentId) this.store.dispatch({ t: 'folder.toggle', nodeId: parentId, collapsed: false });
     send(w.shell.webContents, 'sidebar:rename', { nodeId: folderId });
   }
 

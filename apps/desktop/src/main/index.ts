@@ -601,11 +601,12 @@ function registerIpc(): void {
       contents.stop();
     }
   });
-  handle('overlay:open', ({ mode, anchor }, sender) => {
+  handle('overlay:open', ({ mode, anchor, folderId }, sender) => {
     const w = senderWindow(sender);
-    if (mode === 'new' && browser!.openHome(w)) return;
+    // In a folder, you say which page: the home page there would be no use.
+    if (mode === 'new' && !folderId && browser!.openHome(w)) return;
     // The sidebar's address bar and buttons: a Peek (one still waiting for the overlay too) goes first, as for ⌘L.
-    browser!.closePeek(w, () => w.openOverlay(mode, mode === 'edit' ? browser!.activeUrl(w.id) : '', anchor ?? null, 'shell'));
+    browser!.closePeek(w, () => w.openOverlay(mode, mode === 'edit' ? browser!.activeUrl(w.id) : '', anchor ?? null, 'shell', undefined, undefined, folderId));
   });
   handle('download:action', ({ id, action }) => downloads.run(id, action));
   handle('safeBrowsing:status', () => safeBrowsing.status());

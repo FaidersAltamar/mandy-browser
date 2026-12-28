@@ -416,10 +416,12 @@ export function buildAgentTabMenu(a: { url: string; copyLink(): void; reload(): 
 }
 
 /** Right-click on a folder row. */
-export function buildFolderMenu(a: { collapsed: boolean; toggle(): void; rename(): void; newFolderInside(): void; delete(): void }): Menu {
+export function buildFolderMenu(a: { collapsed: boolean; toggle(): void; rename(): void; newTabInside(): void; newFolderInside(): void; delete(): void }): Menu {
   return Menu.buildFromTemplate([
     { label: a.collapsed ? 'Abrir carpeta' : 'Cerrar carpeta', click: a.toggle },
     { label: 'Cambiar nombre', click: a.rename },
+    { type: 'separator' },
+    { label: 'Nueva pestaña dentro', click: a.newTabInside },
     { label: 'Nueva carpeta dentro', click: a.newFolderInside },
     { type: 'separator' },
     { label: 'Eliminar carpeta', click: a.delete },

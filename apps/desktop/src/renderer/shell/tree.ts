@@ -94,6 +94,29 @@ export function projectDrop(rows: readonly FlatRow[], toIndex: number, fromDepth
   return { parentId, index, depth };
 }
 
+/** A folder row's edge, as a share of its height: past it, a drop goes beside the folder; before it, inside. */
+const FOLDER_EDGE = 0.25;
+
+/**
+ * Whether a drop on a folder's row goes inside it. `y`: the pointer's place on the row, from 0 (its top) to 1.
+ * `passing`: a row of the same list is on its way past the folder, down or up. It goes inside until the pointer reaches the
+ * folder's far edge, where the rows make room and it's past it. From another list (null) nothing makes room: the top edge
+ * is above the folder, and a closed one's bottom edge below it (right under an open one is inside it anyway).
+ */
+export function dropsInto(y: number, passing: 'down' | 'up' | null, collapsed: boolean): boolean {
+  if (passing === 'down') return y <= 1 - FOLDER_EDGE;
+  if (passing === 'up') return y >= FOLDER_EDGE;
+  return y >= FOLDER_EDGE && y <= (collapsed ? 1 - FOLDER_EDGE : 1);
+}
+
+/**
+ * Where a row from another list lands, dropped on the upper or lower half of row `at`: level with that row, so just under a
+ * folder's last tab is still in the folder. `offset`: levels moved to the right, to go deeper.
+ */
+export function projectAcross(rows: readonly FlatRow[], at: number, below: boolean, offset: number): Drop {
+  return projectDrop(rows, at + (below ? 1 : 0), rows[at]?.depth ?? 0, Math.max(0, offset));
+}
+
 /** Droppable ids for chords in the switcher: drop a tab there to move it to that chord. */
 export const CHORD_DROP = 'chord:';
 

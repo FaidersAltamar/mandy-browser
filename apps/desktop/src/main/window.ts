@@ -370,6 +370,7 @@ export class AppWindow extends WindowKeyboard {
     from: 'shell' | 'page';
     requestedAt: number;
     capture?: OverlayOpenEvent['capture'];
+    folderId?: string;
   } | null = null;
   /** The shell has painted its first frame: the window's launch is over. */
   private shellPainted = false;
@@ -1417,6 +1418,7 @@ export class AppWindow extends WindowKeyboard {
    * address that was clicked; ⌘L uses the address the shell reported. `from`: where the keyboard was, so dismissing it (Esc, a
    * click outside) gives the focus back there (DESIGN.md §10). `requestedAt` is
    * when the opening was asked for: the command bar's open budget counts from it.
+   * `folderId`: the folder a new tab goes in.
    */
   openOverlay(
     mode: OverlayOpenEvent['mode'],
@@ -1425,6 +1427,7 @@ export class AppWindow extends WindowKeyboard {
     from: 'shell' | 'page' = 'page',
     requestedAt = epochNow(),
     capture?: OverlayOpenEvent['capture'],
+    folderId?: string,
   ): void {
     this.change(() => {
       const here = this.placeNow();
@@ -1432,7 +1435,7 @@ export class AppWindow extends WindowKeyboard {
       this.hidePreview();
       if (!this.overlayReady) {
         // A brand-new window: the command bar opens as soon as it's listening.
-        this.pendingOpen = { mode, url, anchor, from, requestedAt, ...(capture ? { capture } : {}) };
+        this.pendingOpen = { mode, url, anchor, from, requestedAt, ...(capture ? { capture } : {}), ...(folderId ? { folderId } : {}) };
         return;
       }
       this.overlayList = mode === 'extensions' || mode === 'downloads';
@@ -1456,6 +1459,7 @@ export class AppWindow extends WindowKeyboard {
         seq: ++this.overlaySeq,
         requestedAt,
         ...(capture ? { capture } : {}),
+        ...(folderId ? { folderId } : {}),
       });
       this.placementChanged();
     });
@@ -1471,7 +1475,7 @@ export class AppWindow extends WindowKeyboard {
     const pending = this.pendingOpen;
     this.pendingOpen = null;
     if (peek) this.openPeek(peek.view, peek.info, peek.delayMs);
-    else if (pending) this.openOverlay(pending.mode, pending.url, pending.anchor, pending.from, pending.requestedAt, pending.capture);
+    else if (pending) this.openOverlay(pending.mode, pending.url, pending.anchor, pending.from, pending.requestedAt, pending.capture, pending.folderId);
     else if (this.shellPainted) send(this.overlay.webContents, 'overlay:warm', null);
     return peek !== null;
   }

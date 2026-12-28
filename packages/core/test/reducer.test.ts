@@ -41,6 +41,21 @@ function setup(): { state: State; ctx: Context; run: (cmd: Command) => ReturnTyp
 const titles = (state: State) => tabsInOrder(state, 'c1').map((t) => t.url);
 
 describe('reducer', () => {
+  it('a new tab in a folder: at its end, pinned, and the folder opens; one that’s gone, an ordinary new tab', () => {
+    const t = setup();
+    t.run({ t: 'folder.create', folderId: 'f', chordId: 'c1', title: 'F' });
+    t.run({ t: 'tab.open', windowId: 'w1', url: 'https://a.test/', folderId: 'f' });
+    t.run({ t: 'folder.toggle', nodeId: 'f', collapsed: true });
+    t.run({ t: 'tab.open', windowId: 'w1', url: 'https://b.test/', folderId: 'f' });
+    expect(children(t.state, 'c1', 'pinned', 'f')).toMatchObject([
+      { url: 'https://a.test/', section: 'pinned', pinnedUrl: 'https://a.test/' },
+      { url: 'https://b.test/', section: 'pinned', pinnedUrl: 'https://b.test/' },
+    ]);
+    expect(nodeOf(t.state, 'f')).toMatchObject({ collapsed: false });
+    t.run({ t: 'tab.open', windowId: 'w1', url: 'https://c.test/', folderId: 'gone' });
+    expect(children(t.state, 'c1', 'today', null)).toMatchObject([{ url: 'https://c.test/', parentId: null }]);
+  });
+
   it('a site’s Always (#899): one app for each kind, replaced by another, taken back, and nothing for what isn’t whole', () => {
     const t = setup();
     const zoom = { program: 'Zoom', path: '/Applications/zoom.us.app', at: 5 };

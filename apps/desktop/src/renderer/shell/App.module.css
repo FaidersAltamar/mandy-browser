@@ -769,7 +769,16 @@ kbd {
   outline-offset: calc(var(--size-focus-ring) * -1);
 }
 
-.item[data-merge-target]::after {
+/* The folder a dragged row goes inside, let go here (Tabs.tsx' markInto). */
+.item[data-drop-into] {
+  border-radius: var(--radius-sm);
+  background: color-mix(in oklab, var(--color-accent) 22%, transparent);
+  outline: var(--size-focus-ring) solid var(--color-accent);
+  outline-offset: calc(var(--size-focus-ring) * -1);
+}
+
+.item[data-merge-target]::after,
+.item[data-drop-into]::after {
   position: absolute;
   inset-block: 0;
   inset-inline-end: var(--space-2);
@@ -780,6 +789,10 @@ kbd {
   letter-spacing: var(--text-micro-tracking);
   content: 'Crear carpeta';
   pointer-events: none;
+}
+
+.item[data-drop-into]::after {
+  content: 'Mover aquí';
 }
 
 /* Shown while dragging when nothing is pinned yet. */
@@ -853,6 +866,19 @@ kbd {
 
 .chevron[data-open] {
   transform: rotate(90deg);
+}
+
+/* An open folder with nothing in it. */
+.folderEmpty {
+  flex: none;
+  margin-inline-start: auto;
+  color: var(--color-fg-muted);
+  font: var(--text-micro);
+  letter-spacing: var(--text-micro-tracking);
+}
+
+.item[data-drop-into] .folderEmpty {
+  visibility: hidden;
 }
 
 /* Renaming: laid over the folder's title (the row's padding, chevron, glyph and gaps come before it). */
