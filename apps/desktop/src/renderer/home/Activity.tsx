@@ -51,32 +51,35 @@ export function ActivityView({ agentsOn }: { agentsOn: boolean }) {
 
   return (
     <main className={styles.column}>
-      <header className={styles.header}>
-        <h1 className={styles.title}>
-          <Bot size={24} strokeWidth={1.75} aria-hidden />
-          Actividad de agentes
-        </h1>
-        <p className={styles.description}>Lo que los agentes externos hicieron en Mandy, paso a paso y con capturas. Se guarda solo en esta computadora.</p>
-        <div className={styles.toolbar}>
-          <label className={styles.search}>
-            <Search size={16} strokeWidth={1.75} aria-hidden />
-            <input value={query} placeholder="Buscar por agente o sitio" aria-label="Buscar por agente o sitio" spellCheck={false} onChange={(e) => setQuery(e.target.value)} />
-          </label>
-          <div className={styles.filters} role="radiogroup" aria-label="Mostrar">
-            {FILTERS.map((f) => (
-              <button key={f.id} type="button" role="radio" aria-checked={status === f.id} className={styles.filter} onClick={() => setStatus(f.id)}>
-                {f.label}
-              </button>
-            ))}
-          </div>
-          {list && list.length > 0 && (
-            <button type="button" className={styles.quiet} onClick={() => void api.activity.clear()}>
-              <Trash2 size={14} strokeWidth={1.75} aria-hidden />
-              Borrar todo
-            </button>
-          )}
+      <header className={styles.sectionHero}>
+        <span className={styles.heroIcon}>
+          <Bot size={26} strokeWidth={1.75} aria-hidden />
+        </span>
+        <div className={styles.heroCopy}>
+          <p className={styles.eyebrow}>Agentes</p>
+          <h1 className={styles.heroTitle}>Actividad de agentes</h1>
+          <p className={styles.heroSub}>Lo que los agentes externos hicieron en Mandy, paso a paso y con capturas. Se guarda solo en esta computadora.</p>
         </div>
       </header>
+      <div className={styles.toolbar}>
+        <label className={styles.search}>
+          <Search size={16} strokeWidth={1.75} aria-hidden />
+          <input value={query} placeholder="Buscar por agente o sitio" aria-label="Buscar por agente o sitio" spellCheck={false} onChange={(e) => setQuery(e.target.value)} />
+        </label>
+        <div className={styles.filters} role="radiogroup" aria-label="Mostrar">
+          {FILTERS.map((f) => (
+            <button key={f.id} type="button" role="radio" aria-checked={status === f.id} className={styles.filter} onClick={() => setStatus(f.id)}>
+              {f.label}
+            </button>
+          ))}
+        </div>
+        {list && list.length > 0 && (
+          <button type="button" className={styles.quiet} onClick={() => void api.activity.clear()}>
+            <Trash2 size={14} strokeWidth={1.75} aria-hidden />
+            Borrar todo
+          </button>
+        )}
+      </div>
 
       {list && list.length === 0 && (
         <div className={styles.empty}>

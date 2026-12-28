@@ -14,6 +14,7 @@ import { ActivityView } from './Activity';
 import { api } from './api';
 import styles from './Home.module.css';
 import { StoreView } from './Store';
+import { BRAND } from './store-ui';
 import { TasksView } from './Tasks';
 
 type Route = 'inicio' | 'actividad' | 'tareas' | 'extensiones';
@@ -55,15 +56,17 @@ export function HomePage({ info: infoSource, snapshot: snapshotSource }: { info:
   };
 
   return (
-    <div className={styles.page} style={style as CSSProperties}>
-      <nav className={styles.nav} aria-label="Secciones">
-        {ROUTES.map(({ id, label, icon: Icon }) => (
-          <button key={id} type="button" className={styles.navItem} aria-current={route === id ? 'page' : undefined} onClick={() => go(id)}>
-            <Icon size={15} strokeWidth={1.75} aria-hidden />
-            {label}
-          </button>
-        ))}
-      </nav>
+    <div className={styles.page} style={{ ...(style as CSSProperties), ...BRAND }}>
+      <div className={styles.navBar}>
+        <nav className={styles.nav} aria-label="Secciones">
+          {ROUTES.map(({ id, label, icon: Icon }) => (
+            <button key={id} type="button" className={styles.navItem} aria-current={route === id ? 'page' : undefined} onClick={() => go(id)}>
+              <Icon size={15} strokeWidth={1.75} aria-hidden />
+              {label}
+            </button>
+          ))}
+        </nav>
+      </div>
       {route === 'inicio' && <Inicio snapshot={snapshot} appearance={appearance} go={go} />}
       {route === 'actividad' && <ActivityView agentsOn={snapshot.agents} />}
       {route === 'tareas' && <TasksView />}

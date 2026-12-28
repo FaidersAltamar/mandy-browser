@@ -74,15 +74,17 @@ export function TasksView() {
 
   return (
     <main className={styles.column}>
-      <header className={styles.header}>
-        <h1 className={styles.title}>
-          <CalendarClock size={24} strokeWidth={1.75} aria-hidden />
-          Tareas programadas
-        </h1>
-        <p className={styles.description}>
-          Pídele a Mandy que haga algo por su cuenta cada cierto tiempo: leer una página y resumirla, vigilar un precio, prepararte el día. Mientras Mandy esté abierto.
-        </p>
-        {view?.blocked && <p className={styles.banner}>{view.blocked}</p>}
+      <header className={styles.sectionHero}>
+        <span className={styles.heroIcon}>
+          <CalendarClock size={26} strokeWidth={1.75} aria-hidden />
+        </span>
+        <div className={styles.heroCopy}>
+          <p className={styles.eyebrow}>Automatización</p>
+          <h1 className={styles.heroTitle}>Tareas programadas</h1>
+          <p className={styles.heroSub}>
+            Pídele a Mandy que haga algo por su cuenta cada cierto tiempo: leer una página y resumirla, vigilar un precio, prepararte el día. Mientras Mandy esté abierto.
+          </p>
+        </div>
         {!draft && (
           <button type="button" className={styles.primary} onClick={() => setDraft({ ...EMPTY })}>
             <Plus size={16} strokeWidth={2} aria-hidden />
@@ -90,21 +92,26 @@ export function TasksView() {
           </button>
         )}
       </header>
+      {view?.blocked && <p className={styles.banner}>{view.blocked}</p>}
 
       {draft && <TaskForm draft={draft} setDraft={setDraft} />}
 
       {view && view.tasks.length === 0 && !draft && (
-        <div className={styles.examples}>
-          <p className={styles.sectionTitle}>Ideas para empezar</p>
-          {EXAMPLES.map((ex) => (
-            <button key={ex.name} type="button" className={styles.example} onClick={() => setDraft(draftOf({ ...ex, url: ex.url || null }))}>
-              <span className={styles.exampleName}>{ex.name}</span>
-              <span className={styles.exampleBody}>
-                {ex.prompt} · {everyText(ex.every)}
-              </span>
-            </button>
-          ))}
-        </div>
+        <section>
+          <h2 className={styles.sectionTitle}>Ideas para empezar</h2>
+          <div className={styles.examples}>
+            {EXAMPLES.map((ex) => (
+              <button key={ex.name} type="button" className={styles.example} onClick={() => setDraft(draftOf({ ...ex, url: ex.url || null }))}>
+                <span className={styles.exampleName}>{ex.name}</span>
+                <span className={styles.exampleBody}>{ex.prompt}</span>
+                <span className={styles.exampleEvery}>
+                  <CalendarClock size={13} strokeWidth={1.75} aria-hidden />
+                  {everyText(ex.every)}
+                </span>
+              </button>
+            ))}
+          </div>
+        </section>
       )}
 
       {view && view.tasks.length > 0 && (
