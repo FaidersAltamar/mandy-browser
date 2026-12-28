@@ -14,7 +14,7 @@ import { ActivityView } from './Activity';
 import { api } from './api';
 import styles from './Home.module.css';
 import { StoreView } from './Store';
-import { BRAND } from './store-ui';
+import { BRAND, tile } from './store-ui';
 import { TasksView } from './Tasks';
 
 type Route = 'inicio' | 'actividad' | 'tareas' | 'extensiones';
@@ -75,6 +75,12 @@ export function HomePage({ info: infoSource, snapshot: snapshotSource }: { info:
   );
 }
 
+const SHORTCUTS: { id: Route; label: string; hint: string; icon: typeof House; swatch: Parameters<typeof tile>[0] }[] = [
+  { id: 'actividad', label: 'Actividad de agentes', hint: 'Lo que hicieron, paso a paso', icon: Bot, swatch: 'periwinkle' },
+  { id: 'tareas', label: 'Tareas programadas', hint: 'Mandy trabaja por ti', icon: CalendarClock, swatch: 'mint' },
+  { id: 'extensiones', label: 'Extensiones', hint: 'Dale superpoderes a Mandy', icon: Store, swatch: 'tangerine' },
+];
+
 function greeting(now: Date): string {
   const h = now.getHours();
   return h < 6 ? 'Buenas noches' : h < 13 ? 'Buenos días' : h < 20 ? 'Buenas tardes' : 'Buenas noches';
@@ -87,6 +93,7 @@ function Inicio({ snapshot, appearance, go }: { snapshot: HomeSnapshot; appearan
   const [fresh, setFresh] = useState<ScheduledResult[]>([]);
   const [live, setLive] = useState(0);
   const [hello] = useState(() => greeting(new Date()));
+  const [today] = useState(() => new Date().toLocaleDateString('es', { weekday: 'long', day: 'numeric', month: 'long' }));
 
   useEffect(() => {
     void api.home.sites().then(setSites);
@@ -114,12 +121,24 @@ function Inicio({ snapshot, appearance, go }: { snapshot: HomeSnapshot; appearan
 
   return (
     <main className={styles.inicio}>
+      <div className={styles.aurora} aria-hidden />
       <div className={styles.hero}>
-        <ChordMark className={styles.logo} />
-        <h1 className={styles.greeting}>
-          {hello}
-          {snapshot.chord ? <span className={styles.greetingChord}> · {snapshot.chord.name}</span> : null}
-        </h1>
+        <div className={styles.mascot}>
+          <span className={styles.halo} aria-hidden />
+          <span className={styles.halo} data-outer aria-hidden />
+          <ChordMark className={styles.logo} />
+        </div>
+        <p className={styles.today}>{today}</p>
+        <h1 className={styles.greeting}>{hello}</h1>
+        <p className={styles.tagline}>
+          {snapshot.chord ? (
+            <>
+              Estás en <b>{snapshot.chord.name}</b>. ¿Qué hacemos hoy?
+            </>
+          ) : (
+            '¿Qué hacemos hoy? Busca algo, pregúntale a Mandy o vuelve a tus sitios.'
+          )}
+        </p>
       </div>
 
       <form
@@ -183,6 +202,21 @@ function Inicio({ snapshot, appearance, go }: { snapshot: HomeSnapshot; appearan
           ))}
         </div>
       )}
+
+      <nav className={styles.shortcuts} aria-label="Accesos rápidos">
+        {SHORTCUTS.map(({ id, label, hint, icon: Icon, swatch }) => (
+          <button key={id} type="button" className={styles.shortcut} style={tile(swatch)} onClick={() => go(id)}>
+            <span className={styles.shortcutIcon}>
+              <Icon size={18} strokeWidth={1.75} aria-hidden />
+            </span>
+            <span className={styles.shortcutText}>
+              <span className={styles.shortcutLabel}>{label}</span>
+              <span className={styles.shortcutHint}>{hint}</span>
+            </span>
+            <ArrowRight className={styles.shortcutArrow} size={15} strokeWidth={2} aria-hidden />
+          </button>
+        ))}
+      </nav>
 
       {sites && sites.length > 0 && (
         <section aria-labelledby="sites-title" className={styles.sitesSection}>

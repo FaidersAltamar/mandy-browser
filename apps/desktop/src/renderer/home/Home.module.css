@@ -59,37 +59,142 @@
 /* ---------- Inicio ---------- */
 
 .inicio {
+  position: relative;
+  isolation: isolate;
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
   align-items: center;
-  max-inline-size: 46rem;
+  max-inline-size: 48rem;
   margin-inline: auto;
-  padding: 12vh var(--space-8) var(--space-16);
+  padding: 6vh var(--space-8) var(--space-16);
+}
+
+.aurora {
+  position: absolute;
+  z-index: -1;
+  inset-block-start: calc(var(--space-16) * -2);
+  inset-inline-start: 50%;
+  inline-size: min(70rem, 100vw);
+  block-size: 34rem;
+  background:
+    radial-gradient(ellipse 40% 55% at 50% 45%, color-mix(in oklab, var(--brand-bright) 32%, transparent), transparent 70%),
+    radial-gradient(ellipse 30% 40% at 22% 30%, color-mix(in oklab, var(--brand) 22%, transparent), transparent 70%),
+    radial-gradient(ellipse 30% 40% at 78% 35%, color-mix(in oklab, var(--brand-bright) 20%, transparent), transparent 70%);
+  filter: blur(1.5rem);
+  translate: -50% 0;
+  pointer-events: none;
 }
 
 .hero {
   display: flex;
   flex-direction: column;
-  gap: var(--space-4);
   align-items: center;
   margin-block-end: var(--space-8);
+  text-align: center;
+}
+
+.mascot {
+  position: relative;
+  display: grid;
+  place-items: center;
+  inline-size: 11rem;
+  block-size: 11rem;
+  margin-block-end: var(--space-6);
+}
+
+.halo {
+  position: absolute;
+  inset: -0.75rem;
+  border: var(--size-hairline) solid color-mix(in oklab, var(--brand-bright) 35%, transparent);
+  border-radius: calc(var(--radius-lg) * 3);
+  background: color-mix(in oklab, var(--brand-bright) 6%, transparent);
+  animation: breathe calc(var(--duration-pulse) * 3) var(--ease-standard) infinite alternate;
+}
+
+.halo[data-outer] {
+  inset: -1.75rem;
+  border-color: color-mix(in oklab, var(--brand-bright) 18%, transparent);
+  border-radius: calc(var(--radius-lg) * 3.75);
+  background: transparent;
+  animation-delay: calc(var(--duration-pulse) * -1.5);
 }
 
 .logo {
-  block-size: 4rem;
-  filter: drop-shadow(0 0.5rem 1.5rem color-mix(in oklab, var(--brand-bright) 45%, transparent));
+  position: relative;
+  inline-size: 100%;
+  block-size: 100%;
+  border-radius: calc(var(--radius-lg) * 2.5);
+  box-shadow:
+    0 1.5rem 3rem color-mix(in oklab, var(--brand) 45%, transparent),
+    0 0.25rem 0.75rem color-mix(in oklab, var(--brand-deep) 30%, transparent);
+  animation: bob calc(var(--duration-pulse) * 4) var(--ease-standard) infinite alternate;
+}
+
+@keyframes breathe {
+  from {
+    opacity: 0.55;
+    scale: 0.97;
+  }
+
+  to {
+    opacity: 1;
+    scale: 1.03;
+  }
+}
+
+@keyframes bob {
+  from {
+    translate: 0 0;
+    rotate: -1.5deg;
+  }
+
+  to {
+    translate: 0 -0.5rem;
+    rotate: 1.5deg;
+  }
+}
+
+:root[data-reduced-motion] .halo,
+:root[data-reduced-motion] .logo {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .halo,
+  .logo {
+    animation: none;
+  }
+}
+
+.today {
+  margin: var(--space-2) 0 var(--space-2);
+  color: var(--brand-bright);
+  font: var(--text-micro);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
 }
 
 .greeting {
   margin: 0;
-  font: var(--text-display);
+  padding-block-end: 0.1em;
+  background: linear-gradient(135deg, var(--color-fg) 30%, var(--brand-bright));
+  background-clip: text;
+  color: transparent;
+  font: 750 3.25rem/1.1 var(--font-family);
   letter-spacing: var(--text-display-tracking);
-  text-align: center;
 }
 
-.greetingChord {
+.tagline {
+  max-inline-size: 32rem;
+  margin: var(--space-3) 0 0;
   color: var(--color-fg-muted);
+  font: 450 1.0625rem/1.5 var(--font-family);
+}
+
+.tagline b {
+  color: var(--color-fg);
+  font-weight: 600;
 }
 
 .box {
@@ -98,12 +203,12 @@
   gap: var(--space-3);
   align-items: center;
   inline-size: 100%;
-  min-block-size: 3.5rem;
-  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-5);
+  min-block-size: 4rem;
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-6);
   border: var(--size-hairline) solid var(--color-divider);
   border-radius: var(--radius-full);
   background: var(--color-surface-raised);
-  box-shadow: var(--shadow-raised);
+  box-shadow: var(--shadow-lift);
   color: var(--color-fg-muted);
   transition:
     box-shadow var(--duration-fade-fast) var(--ease-standard),
@@ -111,15 +216,15 @@
 }
 
 .box:focus-within {
-  border-color: var(--color-accent);
+  border-color: var(--brand-bright);
   box-shadow:
     var(--shadow-lift),
-    0 0 0 var(--size-focus-ring) color-mix(in oklab, var(--color-accent) 35%, transparent);
+    0 0 0 var(--size-focus-ring) color-mix(in oklab, var(--brand-bright) 35%, transparent);
 }
 
 .box[data-asking] {
-  border-color: color-mix(in oklab, var(--color-accent) 60%, var(--color-divider));
-  color: var(--color-accent);
+  border-color: color-mix(in oklab, var(--brand-bright) 60%, var(--color-divider));
+  color: var(--brand-bright);
 }
 
 .box input {
@@ -270,15 +375,111 @@
   }
 }
 
-.sitesSection {
+.shortcuts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-3);
   inline-size: 100%;
-  margin-block-start: var(--space-10);
+  margin-block-start: var(--space-8);
+}
+
+.shortcut {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  align-items: flex-start;
+  min-inline-size: 0;
+  padding: var(--space-4);
+  border: var(--size-hairline) solid var(--color-divider);
+  border-radius: var(--radius-lg);
+  background: linear-gradient(135deg, color-mix(in oklab, var(--tile) 14%, var(--color-surface-raised)), var(--color-surface-raised) 70%);
+  color: var(--color-fg);
+  text-align: start;
+  cursor: pointer;
+  transition:
+    translate var(--duration-fade-base) var(--ease-standard),
+    box-shadow var(--duration-fade-base) var(--ease-standard),
+    border-color var(--duration-fade-base) var(--ease-standard);
+}
+
+.shortcut:hover {
+  border-color: color-mix(in oklab, var(--tile) 50%, var(--color-divider));
+  box-shadow: var(--shadow-raised);
+  translate: 0 -0.125rem;
+}
+
+.shortcutIcon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  inline-size: 2.5rem;
+  block-size: 2.5rem;
+  border-radius: var(--radius-md);
+  background: linear-gradient(135deg, color-mix(in oklab, var(--tile) 80%, var(--brand-fg)), var(--tile));
+  color: var(--brand-fg);
+  box-shadow: var(--shadow-raised);
+}
+
+.shortcutText {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 0.125rem;
+  min-inline-size: 0;
+}
+
+.shortcutLabel {
+  font: var(--text-label);
+}
+
+.shortcutHint {
+  color: var(--color-fg-muted);
+  font: var(--text-small);
+}
+
+.shortcutArrow {
+  position: absolute;
+  inset-block-start: var(--space-4);
+  inset-inline-end: var(--space-4);
+  color: var(--color-fg-subtle);
+  opacity: 0;
+  translate: -0.25rem 0;
+  transition:
+    opacity var(--duration-fade-fast) var(--ease-standard),
+    translate var(--duration-fade-fast) var(--ease-standard);
+}
+
+.shortcut:hover .shortcutArrow {
+  opacity: 1;
+  translate: 0 0;
+}
+
+@media (width < 44rem) {
+  .shortcuts {
+    grid-template-columns: 1fr;
+  }
+
+  .greeting {
+    font-size: 2.5rem;
+  }
+}
+
+.sitesSection {
+  box-sizing: border-box;
+  inline-size: 100%;
+  margin-block-start: var(--space-6);
+  padding: var(--space-5);
+  border: var(--size-hairline) solid var(--color-divider);
+  border-radius: calc(var(--radius-lg) * 1.25);
+  background: color-mix(in oklab, var(--color-surface-raised) 70%, transparent);
+  backdrop-filter: blur(0.5rem);
 }
 
 .sites {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: var(--space-3);
+  grid-template-columns: repeat(auto-fill, minmax(6.5rem, 1fr));
+  gap: var(--space-2);
   margin: 0;
   padding: 0;
   list-style: none;
