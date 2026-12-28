@@ -123,11 +123,7 @@ function Inicio({ snapshot, appearance, go }: { snapshot: HomeSnapshot; appearan
     <main className={styles.inicio}>
       <div className={styles.aurora} aria-hidden />
       <div className={styles.hero}>
-        <div className={styles.mascot}>
-          <span className={styles.halo} aria-hidden />
-          <span className={styles.halo} data-outer aria-hidden />
-          <ChordMark className={styles.logo} />
-        </div>
+        <ChordMark className={styles.logo} />
         <p className={styles.today}>{today}</p>
         <h1 className={styles.greeting}>{hello}</h1>
         <p className={styles.tagline}>

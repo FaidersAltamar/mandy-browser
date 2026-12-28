@@ -78,7 +78,7 @@
   inline-size: min(70rem, 100vw);
   block-size: 34rem;
   background:
-    radial-gradient(ellipse 40% 55% at 50% 45%, color-mix(in oklab, var(--brand-bright) 32%, transparent), transparent 70%),
+    radial-gradient(ellipse 40% 55% at 50% 45%, color-mix(in oklab, var(--brand-bright) 20%, transparent), transparent 70%),
     radial-gradient(ellipse 30% 40% at 22% 30%, color-mix(in oklab, var(--brand) 22%, transparent), transparent 70%),
     radial-gradient(ellipse 30% 40% at 78% 35%, color-mix(in oklab, var(--brand-bright) 20%, transparent), transparent 70%);
   filter: blur(1.5rem);
@@ -94,77 +94,12 @@
   text-align: center;
 }
 
-.mascot {
-  position: relative;
-  display: grid;
-  place-items: center;
-  inline-size: 11rem;
-  block-size: 11rem;
-  margin-block-end: var(--space-6);
-}
-
-.halo {
-  position: absolute;
-  inset: -0.75rem;
-  border: var(--size-hairline) solid color-mix(in oklab, var(--brand-bright) 35%, transparent);
-  border-radius: calc(var(--radius-lg) * 3);
-  background: color-mix(in oklab, var(--brand-bright) 6%, transparent);
-  animation: breathe calc(var(--duration-pulse) * 3) var(--ease-standard) infinite alternate;
-}
-
-.halo[data-outer] {
-  inset: -1.75rem;
-  border-color: color-mix(in oklab, var(--brand-bright) 18%, transparent);
-  border-radius: calc(var(--radius-lg) * 3.75);
-  background: transparent;
-  animation-delay: calc(var(--duration-pulse) * -1.5);
-}
-
 .logo {
-  position: relative;
-  inline-size: 100%;
-  block-size: 100%;
-  border-radius: calc(var(--radius-lg) * 2.5);
-  box-shadow:
-    0 1.5rem 3rem color-mix(in oklab, var(--brand) 45%, transparent),
-    0 0.25rem 0.75rem color-mix(in oklab, var(--brand-deep) 30%, transparent);
-  animation: bob calc(var(--duration-pulse) * 4) var(--ease-standard) infinite alternate;
-}
-
-@keyframes breathe {
-  from {
-    opacity: 0.55;
-    scale: 0.97;
-  }
-
-  to {
-    opacity: 1;
-    scale: 1.03;
-  }
-}
-
-@keyframes bob {
-  from {
-    translate: 0 0;
-    rotate: -1.5deg;
-  }
-
-  to {
-    translate: 0 -0.5rem;
-    rotate: 1.5deg;
-  }
-}
-
-:root[data-reduced-motion] .halo,
-:root[data-reduced-motion] .logo {
-  animation: none;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .halo,
-  .logo {
-    animation: none;
-  }
+  inline-size: 10rem;
+  block-size: 10rem;
+  margin-block-end: var(--space-6);
+  filter: drop-shadow(0 1.25rem 1.75rem color-mix(in oklab, var(--brand-deep) 55%, transparent))
+    drop-shadow(0 0.25rem 0.5rem color-mix(in oklab, var(--brand-deep) 30%, transparent));
 }
 
 .today {
