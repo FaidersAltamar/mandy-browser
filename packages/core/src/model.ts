@@ -10,6 +10,7 @@ import type { ExtensionAgreement } from './extension-access';
 import type { AssistantKeep, AssistantProvider, AssistantScope } from './assistant';
 import type { DictationKind } from './dictation';
 import type { ImportRecord } from './import';
+import { DEFAULT_LISTEN, type ListenSettings } from './listen';
 import { DEFAULT_READER, type ReaderSettings } from './reader';
 import { DEFAULT_PASSWORD_SETTINGS, type PasswordSettings } from './passwords';
 import type { ProxySettings } from './proxy';
@@ -585,6 +586,8 @@ export interface Settings {
   miniWindowSize: { width: number; height: number } | null;
   /** Reader view's text size, line width, colors and font, the same on every page (DESIGN.md §7.11). */
   reader: ReaderSettings;
+  /** Listen to this page: the voice for each language, its speed, pitch and volume (Settings → Voz). */
+  listen: ListenSettings;
   /** Effects (ARCHITECTURE.md §9): the Dry/Wet switch for every site at once. */
   effects: EffectsSettings;
   /** Developer tools: the side and size docked ones take, and whether new ones open in a window (DESIGN.md §7.16). */
@@ -903,6 +906,7 @@ export const DEFAULT_SETTINGS: Settings = {
   downloadRules: [],
   miniWindowSize: null,
   reader: DEFAULT_READER,
+  listen: DEFAULT_LISTEN,
   effects: { wet: true },
   devtools: DEFAULT_DEVTOOLS,
   proxy: { mode: 'system', server: null, pac: null },
@@ -925,6 +929,7 @@ export const defaultSettings = (): Settings => ({
   tabCounts: { ...DEFAULT_SETTINGS.tabCounts, offSites: [] },
   assistant: { ...DEFAULT_SETTINGS.assistant, neverSites: [], offChords: [], chordActing: {} },
   reader: { ...DEFAULT_SETTINGS.reader },
+  listen: { ...DEFAULT_SETTINGS.listen, voices: {} },
   effects: { ...DEFAULT_SETTINGS.effects },
   devtools: { ...DEFAULT_SETTINGS.devtools },
   proxy: { mode: 'system', server: null, pac: null },
@@ -987,6 +992,8 @@ export interface SettingsPatch {
   shortcuts?: Partial<Record<ActionId, readonly string[] | null>>;
   assistant?: Partial<AssistantSettings>;
   reader?: Partial<ReaderSettings>;
+  /** `voices` is the whole new map; numbers are clamped to their range (listen.ts). */
+  listen?: Partial<ListenSettings>;
   effects?: Partial<EffectsSettings>;
   /** Sizes are clamped to their side's minimum and DEVTOOLS.max. */
   devtools?: Partial<DevtoolsSettings>;

@@ -322,6 +322,16 @@ const SettingsPatch = z.strictObject({
   cleanLinks: z.boolean().optional(),
   sidebarSide: z.enum(['left', 'right']).optional(),
   rejectCookies: z.boolean().optional(),
+  // Settings → Voz: core clamps the numbers and drops what isn't a language's voice.
+  listen: z
+    .strictObject({
+      voices: z.record(z.string().regex(/^[a-z]{2,3}$/), z.string().min(1).max(300)),
+      rate: z.number().min(0.5).max(2),
+      pitch: z.number().min(0.5).max(1.5),
+      volume: z.number().min(0.1).max(1),
+    })
+    .partial()
+    .optional(),
   prompts: z
     .array(z.strictObject({ id: z.string().regex(/^[\w-]{1,40}$/), name: z.string().min(1).max(60), text: z.string().min(1).max(4000) }))
     .max(30)

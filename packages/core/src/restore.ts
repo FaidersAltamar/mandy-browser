@@ -52,6 +52,7 @@ import { SEARCH_ENGINES } from './input';
 import { routeKey } from './links';
 import { restorePasswordSettings } from './passwords';
 import { cleanProxy } from './proxy';
+import { cleanListenSettings } from './listen';
 import { cleanReaderSettings } from './reader';
 import { seedState, type SeedOptions } from './seed';
 import { sortedChords } from './select';
@@ -323,6 +324,7 @@ export function restoreSettings(saved: Record<string, unknown>, platform?: Platf
     if (typeof assistant['about'] === 'string') settings.assistant.about = assistant['about'].slice(0, ASSISTANT_ABOUT_MAX);
   }
   settings.reader = cleanReaderSettings(settings.reader, saved['reader']);
+  settings.listen = cleanListenSettings(settings.listen, saved['listen']);
   const effects = saved['effects'] as Record<string, unknown> | undefined;
   if (effects && typeof effects === 'object' && typeof effects['wet'] === 'boolean') settings.effects.wet = effects['wet'];
   settings.proxy = cleanProxy(saved['proxy']) ?? settings.proxy;

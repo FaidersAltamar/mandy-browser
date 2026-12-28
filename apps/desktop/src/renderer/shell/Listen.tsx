@@ -1,8 +1,10 @@
 /**
  * Listen to this page (Meridian's "Listen to this page"): main sends the page's article, and the shell reads it aloud with
- * the computer's own voices (the Web Speech API: nothing leaves the computer). A card above the sidebar's footer, like
- * Now playing's, pauses, skips a passage either way, changes the speed and stops.
+ * the computer's own voices (the Web Speech API: nothing leaves the computer), with Settings → Voz's voice, speed, pitch
+ * and volume. A card above the sidebar's footer, like Now playing's, pauses, skips a passage either way, changes the speed
+ * for this reading and stops.
  */
+import { pickVoice, type ListenSettings } from '@chord/core';
 import type { ListenStart } from '@chord/ipc';
 import { durations, space } from '@chord/tokens';
 import { AudioLines, Pause, Play, SkipBack, SkipForward, X } from 'lucide-react';
@@ -14,7 +16,7 @@ import styles from './App.module.css';
 const ICON = { size: 16, strokeWidth: 1.75 } as const;
 /** The longest passage spoken at once: Chromium's voices can stop partway through a long one. */
 const PASSAGE_MAX = 240;
-const RATES = [1, 1.25, 1.5, 2, 0.75] as const;
+const RATES = [0.75, 1, 1.25, 1.5, 2] as const;
 
 interface Job extends ListenStart {
   key: number;
@@ -53,24 +55,31 @@ export function passagesOf(text: string): string[] {
   return out;
 }
 
-/** The voice for a language: the computer's own for it first, else any for it, else the default. */
-function voiceFor(lang: string): SpeechSynthesisVoice | null {
+/** The voice for a language: the one chosen in Settings → Voz, else the best of the computer's (never a sound effect). */
+function voiceFor(lang: string, settings: ListenSettings): SpeechSynthesisVoice | null {
   const voices = window.speechSynthesis.getVoices();
-  const base = lang.toLowerCase().split('-')[0] ?? '';
-  const fits = voices.filter((v) => v.lang.toLowerCase().startsWith(base));
-  return fits.find((v) => v.localService && v.lang.toLowerCase() === lang.toLowerCase()) ?? fits.find((v) => v.localService) ?? fits[0] ?? null;
+  const picked = pickVoice(voices, lang, settings);
+  return voices.find((v) => v === picked) ?? null;
 }
 
-export function ListenCard({ enter }: { enter: Transition }) {
+/** Shows how fast it reads: 1.25 → "1,25×". */
+const rateText = (rate: number) => `${rate.toLocaleString('es', { maximumFractionDigits: 2 })}×`;
+
+export function ListenCard({ enter, settings }: { enter: Transition; settings: ListenSettings }) {
   const [job, setJob] = useState<Job | null>(null);
   const [paused, setPaused] = useState(false);
-  const [rate, setRate] = useState<(typeof RATES)[number]>(1);
+  /** This reading's speed from the card; null follows Settings → Voz. */
+  const [cardRate, setCardRate] = useState<number | null>(null);
+  const rate = cardRate ?? settings.rate;
+  const { pitch, volume } = settings;
+  const chosen = settings.voices;
 
   useEffect(
     () =>
       api.listen.onStart((event) => {
         window.speechSynthesis.cancel();
         setPaused(false);
+        setCardRate(null);
         const passages = passagesOf(event.text);
         setJob(passages.length ? { ...event, key: Date.now(), passages, at: 0 } : null);
       }),
@@ -84,10 +93,12 @@ export function ListenCard({ enter }: { enter: Transition }) {
     if (key === undefined || passage === undefined) return;
     const synth = window.speechSynthesis;
     const utterance = new SpeechSynthesisUtterance(passage);
-    const voice = voiceFor(lang);
+    const voice = voiceFor(lang, { voices: chosen, rate, pitch, volume });
     utterance.lang = voice?.lang ?? lang;
     if (voice) utterance.voice = voice;
     utterance.rate = rate;
+    utterance.pitch = pitch;
+    utterance.volume = volume;
     utterance.onend = () => setJob((j) => (j?.key !== key ? j : j.at + 1 < j.passages.length ? { ...j, at: j.at + 1 } : null));
     utterance.onerror = (event) => {
       if (event.error !== 'interrupted' && event.error !== 'canceled') setJob((j) => (j?.key === key ? null : j));
@@ -100,7 +111,7 @@ export function ListenCard({ enter }: { enter: Transition }) {
       utterance.onerror = null;
       synth.cancel();
     };
-  }, [key, passage, lang, rate]);
+  }, [key, passage, lang, rate, pitch, volume, chosen]);
 
   const stop = () => {
     window.speechSynthesis.cancel();
@@ -118,7 +129,7 @@ export function ListenCard({ enter }: { enter: Transition }) {
   };
   const nextRate = () => {
     setPaused(false);
-    setRate(RATES[(RATES.indexOf(rate) + 1) % RATES.length]!);
+    setCardRate(RATES.find((r) => r > rate + 0.01) ?? RATES[0]);
   };
 
   const exit = { opacity: 0, y: space[1], transition: { duration: durations.fadeFast / 1000 } };
@@ -168,8 +179,8 @@ export function ListenCard({ enter }: { enter: Transition }) {
             >
               <SkipForward {...ICON} />
             </button>
-            <button type="button" className={styles.nowPlayingTab} aria-label={`Velocidad: ${rate}×`} title="Cambiar la velocidad" onClick={nextRate}>
-              <span className={styles.ellipsis}>{rate}×</span>
+            <button type="button" className={styles.nowPlayingTab} aria-label={`Velocidad: ${rateText(rate)}`} title="Cambiar la velocidad (la de siempre está en Ajustes → Voz)" onClick={nextRate}>
+              <span className={styles.ellipsis}>{rateText(rate)}</span>
             </button>
             <button type="button" className={styles.iconButton} aria-label="Dejar de escuchar" title="Dejar de escuchar" onClick={stop}>
               <X {...ICON} />

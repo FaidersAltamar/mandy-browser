@@ -5,7 +5,7 @@
  */
 import { DEFAULT_PROFILE, DEFAULT_SETTINGS, chordIconText, keycapFor, SEARCH_ENGINES, searchEngine, type ArchiveAfter, type MotionSettings, type NewTabPage } from '@chord/core';
 import type { AboutInfo, DefaultBrowserStatus, SettingsSnapshot, SystemInfo, UpdateStatus } from '@chord/ipc';
-import { ArrowDownUp, Asterisk, Blend, Check, EyeOff, Info, Keyboard, KeyRound, Palette, Puzzle, ShieldCheck, SlidersHorizontal, Sparkles, X } from 'lucide-react';
+import { ArrowDownUp, AudioLines, Asterisk, Blend, Check, EyeOff, Info, Keyboard, KeyRound, Palette, Puzzle, ShieldCheck, SlidersHorizontal, Sparkles, X } from 'lucide-react';
 import { ChordMark } from '../shared/ChordMark';
 import { AssistantIcon } from '../shared/icons';
 import { AnimatePresence, motion, MotionConfig } from 'motion/react';
@@ -28,12 +28,14 @@ import { Links } from './Links';
 import { PasswordsSection } from './Passwords';
 import { PlayerSettings } from './Player';
 import { SitesSection, Spelling } from './Sites';
+import { VoiceSection } from './Voice';
 import { YourDataSection } from './YourData';
 
 const SECTIONS = [
   { id: 'general', label: 'General', icon: SlidersHorizontal },
   { id: 'appearance', label: 'Apariencia', icon: Palette },
   { id: 'motion', label: 'Movimiento', icon: Sparkles },
+  { id: 'voice', label: 'Voz', icon: AudioLines },
   { id: 'privacy', label: 'Privacidad', icon: EyeOff },
   { id: 'passwords', label: 'Contraseñas', icon: KeyRound },
   { id: 'effects', label: 'Efectos', icon: Blend },
@@ -620,6 +622,7 @@ export function Settings({ info: infoSource, snapshot: snapshotSource, about }: 
               {section === 'general' && <General snapshot={snapshot} info={info} />}
               {section === 'appearance' && <AppearanceSection snapshot={snapshot} info={info} editColors={editColors} />}
               {section === 'motion' && <Motion snapshot={snapshot} />}
+              {section === 'voice' && <VoiceSection snapshot={snapshot} />}
               {section === 'privacy' && <PrivacySection snapshot={snapshot} proxyFocus={proxyFocus} />}
               {section === 'passwords' && <PasswordsSection snapshot={snapshot} appearance={appearance} />}
               {section === 'effects' && <EffectsSection snapshot={snapshot} />}

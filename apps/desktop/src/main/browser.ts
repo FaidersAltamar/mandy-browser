@@ -4793,6 +4793,7 @@ export class Browser {
           ...(dev.length && isDevSite(page?.getURL() ?? '') ? [{ label: 'Modo desarrollador', submenu: dev }, { type: 'separator' as const }] : []),
           item('page.translate', 'Traducir esta página'),
           item('page.listen', 'Escuchar esta página'),
+          { label: 'Voz y velocidad de lectura…', click: () => this.openSettingsFrom('voice', w) },
           item('page.point', 'Señalar algo para el asistente'),
           item('page.watch', 'Avisarme cuando cambie'),
           item('page.qr', 'Abrir en el teléfono'),

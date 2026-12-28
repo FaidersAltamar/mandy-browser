@@ -847,7 +847,7 @@ export function App({ info: infoSource, mirror, toasts }: { info: Live<SystemInf
               <NowPlayingCard state={state} windowId={windowId} appearance={appearance} muteTitle={muteTitle} enter={spring('overlay', 'sidebar')} />
 
               {/* Listen to this page: the page read aloud. */}
-              <ListenCard enter={spring('overlay', 'sidebar')} />
+              <ListenCard enter={spring('overlay', 'sidebar')} settings={state.settings.listen} />
 
               {!inTitleBar && <ExtensionsShelf bar={extensionsBar} />}
 

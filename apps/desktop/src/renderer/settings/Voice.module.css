@@ -1,0 +1,52 @@
+/* Settings → Voz. Tokens only. */
+
+.controls {
+  display: inline-flex;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+.try {
+  display: inline-flex;
+  gap: var(--space-1);
+  align-items: center;
+  block-size: var(--size-icon-button);
+  padding-inline: var(--space-3);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: var(--color-accent);
+  color: var(--color-accent-fg);
+  font: var(--text-label);
+  white-space: nowrap;
+}
+
+.try:hover {
+  filter: brightness(1.08);
+}
+
+.slider {
+  display: inline-flex;
+  gap: var(--space-3);
+  align-items: center;
+  inline-size: min(100%, calc(var(--size-preview-width) * 0.9));
+}
+
+.slider input {
+  flex: 1;
+  min-inline-size: 0;
+  accent-color: var(--color-accent);
+}
+
+.value {
+  min-inline-size: 4ch;
+  color: var(--color-fg-muted);
+  font: var(--text-small);
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
+
+.tip {
+  margin: var(--space-3) var(--space-1) 0;
+  color: var(--color-fg-muted);
+  font: var(--text-small);
+}

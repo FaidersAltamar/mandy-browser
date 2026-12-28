@@ -69,6 +69,7 @@ import { isTabUrl } from './records';
 import { forgetChordIds, restoreChord, validTheme } from './restore';
 import { applyPasswordPatch } from './passwords';
 import { cleanProxy, sameProxy, type ProxySettings } from './proxy';
+import { cleanListenSettings } from './listen';
 import { cleanReaderSettings } from './reader';
 import { shortcutById, type ActionId } from './shortcuts';
 import type { SyncApply, SyncGone } from './sync';
@@ -2352,6 +2353,14 @@ function run(draft: Draft<State>, cmd: Command, ctx: Context, effects: Effect[])
         if (current.width !== next.width) current.width = next.width;
         if (current.theme !== next.theme) current.theme = next.theme;
         if (current.font !== next.font) current.font = next.font;
+      }
+      if (cmd.settings.listen) {
+        const next = cleanListenSettings(draft.settings.listen, cmd.settings.listen);
+        const current = draft.settings.listen;
+        if (JSON.stringify(current.voices) !== JSON.stringify(next.voices)) current.voices = next.voices;
+        if (current.rate !== next.rate) current.rate = next.rate;
+        if (current.pitch !== next.pitch) current.pitch = next.pitch;
+        if (current.volume !== next.volume) current.volume = next.volume;
       }
       if (cmd.settings.effects?.wet !== undefined && draft.settings.effects.wet !== cmd.settings.effects.wet) draft.settings.effects.wet = cmd.settings.effects.wet;
       if (cmd.settings.passwords) applyPasswordPatch(draft.settings.passwords, cmd.settings.passwords);

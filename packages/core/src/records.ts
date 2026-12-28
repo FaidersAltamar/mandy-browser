@@ -446,6 +446,7 @@ export const SETTING_TRAVEL: Record<keyof Settings, SettingTravel> = {
   downloadRules: 'computer',
   miniWindowSize: 'computer',
   reader: 'sync',
+  listen: 'computer',
   effects: 'sync',
   devtools: 'computer',
   proxy: 'export',
