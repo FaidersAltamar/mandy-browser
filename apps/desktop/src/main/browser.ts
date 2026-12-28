@@ -3943,7 +3943,7 @@ export class Browser {
   }
 
   /** For a row's menu: its chord's other folders, never itself nor one inside it, and the way out of its own. */
-  private folderMoves(nodeId: NodeId): FolderMoves {
+  private folderMoves(w: AppWindow, nodeId: NodeId): FolderMoves {
     const state = this.store.state;
     const node = nodeOf(state, nodeId);
     const folders: FolderMoves['folders'] = [];
@@ -3960,8 +3960,14 @@ export class Browser {
     return {
       folders,
       moveInto: (folderId) => {
-        this.store.dispatch({ t: 'folder.toggle', nodeId: folderId, collapsed: false });
+        const now = this.store.state;
+        const moved = nodeOf(now, nodeId);
+        const to = nodeOf(now, folderId);
+        if (!moved || to?.kind !== 'folder') return;
+        const was = { section: moved.section, parentId: moved.parentId, index: children(now, moved.chordId, moved.section, moved.parentId).findIndex((n) => n.id === nodeId) };
+        // A closed folder stays closed, and the toast says where it went.
         this.store.dispatch({ t: 'node.move', nodeId, section: 'pinned', index: Number.MAX_SAFE_INTEGER, parentId: folderId });
+        w.toast({ id: `tab-moved:${nodeId}`, message: `Se movió a ${to.title}`, action: { label: 'Deshacer', command: { t: 'node.move', nodeId, ...was } } });
       },
       // Right after the folder.
       moveOut:
@@ -3986,7 +3992,7 @@ export class Browser {
           rename: () => send(w.shell.webContents, 'sidebar:rename', { nodeId }),
           newTabInside: () => w.openOverlay('new', '', null, 'shell', undefined, undefined, nodeId),
           newFolderInside: () => this.createFolder(w, node.chordId, null, nodeId),
-          folderMoves: this.folderMoves(nodeId),
+          folderMoves: this.folderMoves(w, nodeId),
           delete: () => this.deleteFolder(w, nodeId),
         }),
         { ...at, width: 0, height: 0 },
@@ -4001,7 +4007,7 @@ export class Browser {
           pinned,
           canPin: !isPrivateChord(this.store.state, node.chordId),
           togglePin: () => first && this.store.dispatch({ t: pinned ? 'tab.unpin' : 'tab.pin', nodeId: first.id }),
-          folderMoves: this.folderMoves(nodeId),
+          folderMoves: this.folderMoves(w, nodeId),
           separate: () => this.separateSplit(w, nodeId),
           close: () =>
             this.closeTabs(
@@ -4060,7 +4066,7 @@ export class Browser {
         addFavorite: this.canFavorite(tab) ? () => this.store.dispatch({ t: 'favorite.add', favoriteId: uuidv7(), nodeId }) : null,
         newFolder: () => this.createFolder(w, tab.chordId, nodeId),
         // A split's tabs go together, as its row does.
-        folderMoves: this.folderMoves(ownSplit?.id ?? nodeId),
+        folderMoves: this.folderMoves(w, ownSplit?.id ?? nodeId),
         openInSplit: canSplit && shown ? () => this.store.dispatch({ t: 'split.add', windowId: w.id, withId: shown.id, nodeId }) : null,
         splitHidden: Boolean(tab.sandbox),
         removeFromSplit: ownSplit ? () => this.store.dispatch({ t: 'split.remove', nodeId }) : null,

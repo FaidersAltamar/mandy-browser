@@ -24,6 +24,12 @@ function showing(row: HTMLElement, at: DOMRect): boolean {
   return !list || (at.top + at.height / 2 >= list.top && at.top + at.height / 2 <= list.bottom);
 }
 
+/** A folder took something in without showing it (it's closed, or it went out of view): its row lights up for a moment. */
+export function received(folderId: string): void {
+  rowOf(folderId)?.animate({ backgroundColor: ['color-mix(in oklab, var(--color-accent) 45%, transparent)', 'transparent'] }, { duration: RECEIVED_MS, easing: 'ease-out' });
+}
+const RECEIVED_MS = 700;
+
 export class Landing {
   private readonly picture: HTMLElement;
   private readonly from: DOMRect;
@@ -34,6 +40,8 @@ export class Landing {
   constructor(
     readonly id: string,
     row: HTMLElement,
+    /** The folder it goes in, if it was let go on one: where it flies to when it has no place in view there. */
+    private readonly into: string | null = null,
   ) {
     this.row = row;
     this.from = row.getBoundingClientRect();
@@ -73,11 +81,12 @@ export class Landing {
       return;
     }
     if (this.row !== row) this.row.removeAttribute(LANDING);
+    if (!row && this.into) return this.goIn(this.into, animate);
     if (!animate || !row) return this.fade(row, animate);
     // It springs in as any row new to its list does: not under its own picture.
     // Finished, not canceled: dnd-kit waits on its own.
     for (const animation of row.getAnimations()) animation.finish();
-    if (!showing(row, row.getBoundingClientRect())) return this.fade(row, true);
+    if (!showing(row, row.getBoundingClientRect())) return this.into ? this.goIn(this.into, true) : this.fade(row, true);
     row.setAttribute(LANDING, '');
     this.picture.style.setProperty('--depth', row.style.getPropertyValue('--depth') || '0');
     // Its place can still move on the way (the lists growing and shrinking around it): each frame flies to where it is now.
@@ -94,6 +103,18 @@ export class Landing {
       requestAnimationFrame(step);
     };
     step();
+  }
+
+  /** Into the folder's row: smaller and fainter on the way, and the row lights up. */
+  private goIn(folderId: string, animate: boolean): void {
+    received(folderId);
+    const folder = rowOf(folderId);
+    if (!animate || !folder) return this.fade(null, animate);
+    this.row.removeAttribute(LANDING);
+    rowOf(this.id)?.removeAttribute(LANDING);
+    const y = folder.getBoundingClientRect().top - Number.parseFloat(this.picture.style.top);
+    const gone = () => this.picture.remove();
+    this.picture.animate({ transform: ['none', `translateY(${y}px) scale(0.85)`], opacity: [1, 0] }, { duration: durations.fadeBase, easing: 'ease-in', fill: 'forwards' }).finished.then(gone, gone);
   }
 
   private fade(row: HTMLElement | null, animate: boolean): void {

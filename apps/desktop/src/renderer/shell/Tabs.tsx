@@ -34,6 +34,8 @@ import {
   rowMark,
   sumMarks,
   tabForFavorite,
+  placeKey,
+  nodesOfChord,
   unreadWords,
   uuidv7,
   nodeOf,
@@ -93,7 +95,7 @@ import { AssistantReadTabs } from './assistant-context';
 import { EdgeScroller } from './edge-scroll';
 import { useKeys } from './keys';
 import { SPLIT_DROP, splitDropFor, type SplitDrop } from './split-drop';
-import { Landing, LANDING } from './landing';
+import { Landing, LANDING, received } from './landing';
 import { usePinnedCollapsed } from './pinned-collapse';
 import { CHORD_DROP, dropsInto, flattenPinned, type Nodes, levelsFor, MAX_VISUAL_DEPTH, projectAcross, projectDrop, type Drop, type FlatRow } from './tree';
 import { useListWindow } from './useListWindow';
@@ -112,9 +114,11 @@ const ROW_ACCEPTS = ['tab', 'folder', 'split'];
 /** A folder takes favorites too: their page goes in it. */
 const FOLDER_ACCEPTS = [...ROW_ACCEPTS, 'favorite'];
 const FRAME_ACCEPTS = ['tab'];
+const TODAY_ZONE = 'today-zone';
+const TODAY_ACCEPTS = ['tab', 'split'];
 const FAVORITE_ACCEPTS = ['favorite', 'tab'];
 /** Hovering a closed folder this long while dragging opens it (DESIGN.md §6.5). */
-const SPRING_LOAD_MS = 600;
+const SPRING_LOAD_MS = 800;
 
 type Section = 'pinned' | 'today';
 
@@ -280,13 +284,13 @@ export function SidebarDnd({
     landing.current = null;
     flight.arrive(tabMotion === 'on');
   };
-  const land = (source: Draggable, manager: DragDropManager) => {
+  const land = (source: Draggable, manager: DragDropManager, into: string | null = null) => {
     arrive();
     const row = source.element;
     if (!(row instanceof HTMLElement)) return;
     const id = String(source.id);
     // A move main refused draws nothing: it goes back to its place after a moment.
-    landing.current = { flight: new Landing(id, row), from: placeOf(id, latest.current.state), timer: setTimeout(arrive, LET_GO_MS) };
+    landing.current = { flight: new Landing(id, row, into), from: placeOf(id, latest.current.state), timer: setTimeout(arrive, LET_GO_MS) };
     // dnd-kit's own way back is for a row that stays in its list. Asked for again at the next drag's start.
     const feedback = manager.registry.plugins.get(Feedback);
     if (feedback) feedback.dropAnimation = null;
@@ -307,9 +311,19 @@ export function SidebarDnd({
       id: folderId,
       timer: setTimeout(() => {
         springTimer.current = null;
+        sprung.current.add(folderId);
         void api.state.dispatch({ t: 'folder.toggle', nodeId: folderId, collapsed: false });
       }, SPRING_LOAD_MS),
     };
+  };
+  /** Folders this drag sprang open: they close again at its end, but for the ones the row was put among the rows of. */
+  const sprung = useRef(new Set<string>());
+  const closeSprung = (placedIn: string | null) => {
+    const { state: s } = latest.current;
+    const kept = new Set<string>();
+    for (let id = placedIn; id && !kept.has(id); id = nodeOf(s, id)?.parentId ?? null) kept.add(id);
+    for (const id of sprung.current) if (!kept.has(id)) void api.state.dispatch({ t: 'folder.toggle', nodeId: id, collapsed: true });
+    sprung.current.clear();
   };
 
   /**
@@ -346,12 +360,12 @@ export function SidebarDnd({
 
   /** The folder a drop goes inside, the pointer being on its row: marked on its element, as `merging` is. */
   const intoFolder = useRef<string | null>(null);
-  const markInto = (id: string | null) => {
+  const markInto = (id: string | null, adds = false) => {
     if (intoFolder.current === id) return;
     const row = (nodeId: string) => document.querySelector(`[data-row="folder"][data-id="${CSS.escape(nodeId)}"]`);
     if (intoFolder.current) row(intoFolder.current)?.removeAttribute('data-drop-into');
     intoFolder.current = id;
-    if (id) row(id)?.setAttribute('data-drop-into', '');
+    if (id) row(id)?.setAttribute('data-drop-into', adds ? 'add' : '');
     // The folder's name reads through the row held over it.
     for (const held of document.querySelectorAll('[data-dnd-dragging]')) held.toggleAttribute('data-going-in', id !== null);
   };
@@ -370,11 +384,9 @@ export function SidebarDnd({
     }
     return dropsInto(y, passing, folder.collapsed) ? folderId : null;
   };
-  /** Inside a folder, after what it holds. It opens first, so the row has its place there when it comes. */
+  /** Inside a folder, after what it holds. A closed one stays closed: opened, a big one would push the rest out of view. */
   const moveInto = (nodeId: string, folderId: string): Promise<unknown> => {
     const { state: s, chordId: c } = latest.current;
-    const folder = nodeOf(s, folderId);
-    if (folder?.kind === 'folder' && folder.collapsed) void api.state.dispatch({ t: 'folder.toggle', nodeId: folderId, collapsed: false });
     return api.state.dispatch({ t: 'node.move', nodeId, section: 'pinned', index: childrenShared(s, c, 'pinned', folderId).length, parentId: folderId });
   };
   const intoCandidate = (source: Draggable, target: Droppable, y: number): string | null => {
@@ -422,7 +434,7 @@ export function SidebarDnd({
         const under = !followUp || ended.current || section !== 'pinned' ? null : slotUnder(source, manager.dragOperation.position.current);
         if (!under) return;
         const into = goesInto(source, under.id, under.y);
-        markInto(into);
+        markInto(into, source?.type === 'favorite');
         if (!into) makeRoom(source, under.id, manager.dragOperation.position, manager, false);
       });
   };
@@ -524,7 +536,7 @@ export function SidebarDnd({
           if (!source || ended.current) return;
           const into = target ? intoCandidate(source, target, event.to?.y ?? position.current.y + (event.by?.y ?? 0)) : null;
           const wasInto = intoFolder.current;
-          markInto(into);
+          markInto(into, source?.type === 'favorite');
           if (!isSortable(source)) return;
           // Past the folder it was over: now the rows make room, as over any other row.
           if (wasInto && !into && source.group === 'pinned' && target && String(target.id) === wasInto) makeRoom(source, wasInto, position, manager);
@@ -556,7 +568,7 @@ export function SidebarDnd({
           }
           // Over a folder: inside it, until the pointer is past it (onDragMove).
           const into = source && target && !ended.current ? intoCandidate(source, target, event.operation.position.current.y) : null;
-          markInto(into);
+          markInto(into, source?.type === 'favorite');
           if (into) markMerge(null);
           // Within a list, React makes room: the dragged row moves to where the row under it is.
           if (isSortable(source) && isSortable(target) && source.group === target.group && (source.group === 'today' || source.group === 'pinned')) {
@@ -584,6 +596,9 @@ export function SidebarDnd({
           onDragging(false, holds(sidebarShown(), event.operation.position.current));
           setDrag({ active: null, projected: null, order: null });
           clearSpring();
+          if (into) closeSprung(null);
+          // After the drop below, which keeps the one it puts the row in.
+          queueMicrotask(() => closeSprung(null));
           if (event.canceled) return;
           const { source, target, position } = event.operation;
           if (!source) return;
@@ -602,10 +617,15 @@ export function SidebarDnd({
           // stays a tab.
           if (source.type === 'favorite' && into) {
             const favorite = s.favorites[String(source.id).slice(FAVORITE.length)];
-            const tab = favorite && tabForFavorite(s, c, favorite.url);
-            if (tab?.parentId === into) return;
-            if (tab) moveInto(tab.id, into);
-            else if (favorite) void api.state.dispatch({ t: 'tab.open', windowId: w, url: favorite.url, background: true, folderId: into });
+            if (!favorite) return;
+            received(into);
+            // Only that very page's tab, and only one from Today: kept in another folder, it stays there.
+            const place = placeKey(favorite.url);
+            const its = nodesOfChord(s, c).filter((n) => n.kind === 'tab' && place !== null && placeKey(n.url) === place);
+            if (its.some((n) => n.parentId === into)) return;
+            const loose = its.find((n) => n.section === 'today' && n.parentId === null);
+            if (loose) void moveInto(loose.id, into);
+            else void api.state.dispatch({ t: 'tab.open', windowId: w, url: favorite.url, background: true, folderId: into });
             return;
           }
           // Favorites: reorder among themselves.
@@ -649,13 +669,19 @@ export function SidebarDnd({
             void api.state.dispatch({ t: 'node.move', nodeId, section: 'pinned', index: 0, parentId: null });
             return;
           }
-          // Onto a folder: inside it, after what it holds. It opens, so you see it there.
+          // Under Today's rows: the last of them.
+          if (targetId === TODAY_ZONE && !into && node.section === 'pinned' && node.kind !== 'folder') {
+            land(source, manager);
+            void api.state.dispatch({ t: 'node.move', nodeId, section: 'today', index: childrenShared(s, c, 'today', null).length });
+            return;
+          }
+          // Onto a folder: inside it, after what it holds. Closed, the row flies into it.
           const folder = into ? nodeOf(s, into) : undefined;
           if (folder?.kind === 'folder') {
             // Pinned's rows stay as the drag left them until main has the move, as below.
             const held = order?.chordId === c && order.section === 'pinned' ? order : null;
             if (held) setDrag((d) => ({ ...d, order: held }));
-            land(source, manager);
+            land(source, manager, folder.id);
             void moveInto(nodeId, folder.id).finally(() => {
               if (held) letGo(held);
             });
@@ -691,6 +717,7 @@ export function SidebarDnd({
             const { place, held, draw } = dropWithin(source, 'pinned', orderOf(order, 'pinned', c, pinnedRows().map((r) => r.id)), shown, position.current.y);
             const drop = (place === shown ? projected : null) ?? projectWithin(nodeId, place, (lastX ?? position.current.x) - position.initial.x);
             if (!drop) return;
+            closeSprung(drop.parentId);
             draw();
             void api.state
               .dispatch({ t: 'node.move', nodeId, section: 'pinned', index: drop.index, parentId: drop.parentId })
@@ -726,6 +753,7 @@ export function SidebarDnd({
             const at = rows.findIndex((r) => r.id === targetId);
             if (at < 0) return;
             const drop = projectAcross(rows, at, below(), levelsFor(position.current.x - position.initial.x));
+            closeSprung(drop.parentId);
             land(source, manager);
             void api.state.dispatch({ t: 'node.move', nodeId, section: 'pinned', index: drop.index, parentId: drop.parentId });
           }
@@ -1497,6 +1525,19 @@ function playExit(layer: HTMLElement, el: HTMLElement, top: number, kind: Leavin
 }
 
 /**
+ * Everything under Today's rows, New tab included, while a tab or a split of Pinned's is dragged: let go there, it's a tab
+ * of Today's. With no rows in Today there was nothing to drop it on.
+ */
+function TodayDropZone({ empty }: { empty: boolean }) {
+  const { ref, isDropTarget } = useDroppable({ id: TODAY_ZONE, type: 'today', accept: TODAY_ACCEPTS, collisionPriority: CollisionPriority.Low });
+  return (
+    <div ref={ref} className={styles.todayZone} data-over={isDropTarget || undefined} data-empty={empty || undefined}>
+      {empty && !isDropTarget && <span>Suelta aquí para sacarla de Fijadas</span>}
+    </div>
+  );
+}
+
+/**
  * Where to drop a tab to pin it while nothing is pinned yet: laid over the
  * Today divider, so the rows don't jump down when a drag begins (with the
  * keyboard they'd land somewhere else).
@@ -2219,7 +2260,7 @@ export function SidebarTabs({
         the lists: outside the pane's presence.
       */}
       <PresenceContext.Provider value={null}>
-      <div className={styles.pinnedBox}>
+      <div className={styles.pinnedBox} style={{ '--today-rows': today.length } as CSSProperties}>
         {pinned.length > 0 && !pinnedAway && (
           <ul
             ref={pinnedRef}
@@ -2286,6 +2327,7 @@ export function SidebarTabs({
         >
           {rowsOf(today, drawn, 'today')}
         </ul>
+        {active && (active.type === 'tab' || active.type === 'split') && nodeOf(state, active.id)?.section === 'pinned' && <TodayDropZone empty={today.length === 0} />}
         {/* Rows leaving Today go out here, where they were (playExit). */}
         <div ref={todayExits} className={styles.exits} aria-hidden inert />
       </div>

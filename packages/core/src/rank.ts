@@ -129,6 +129,22 @@ export function prefixes(typed: string, text: string): boolean {
  * and query; no scheme or fragment. Null for anything but http(s).
  */
 export function placeKey(url: string): string | null {
+  const known = places.get(url);
+  if (known !== undefined) return known;
+  const place = readPlace(url);
+  if (places.size >= MAX_PLACES) places.clear();
+  places.set(url, place);
+  return place;
+}
+
+/**
+ * Addresses read before. Every favorite is looked for among every tab each time the sidebar draws: with a thousand tabs,
+ * parsing them all again took most of a drag's frames.
+ */
+const places = new Map<string, string | null>();
+const MAX_PLACES = 10_000;
+
+function readPlace(url: string): string | null {
   try {
     const u = new URL(url);
     if ((u.protocol !== 'http:' && u.protocol !== 'https:') || !u.hostname) return null;

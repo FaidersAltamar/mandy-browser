@@ -630,6 +630,28 @@ kbd {
   overflow-anchor: none;
 }
 
+/* Where a row of Pinned's becomes one of Today's: the whole list, under its rows (Tabs.tsx). */
+.todayZone {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  border: var(--size-hairline) dashed transparent;
+  border-radius: var(--radius-sm);
+  color: var(--color-fg-muted);
+  font: var(--text-small);
+  pointer-events: none;
+}
+
+.todayZone[data-empty] {
+  border-color: var(--color-divider);
+}
+
+.todayZone[data-over] {
+  border-color: var(--color-accent);
+  color: var(--color-fg);
+}
+
 .exits {
   position: absolute;
   inset: 0;
@@ -648,8 +670,15 @@ kbd {
   flex: none;
   flex-direction: column;
 
-  /* About half the pane, down to whole rows: on the row grid, so no row shows cut at the top or bottom. */
-  max-block-size: round(down, var(--share-pinned-max), var(--size-row));
+  /*
+   * About half the pane, or more when Today leaves room: all but the space's name, the divider, New tab, Today's rows and one spare to drop
+   * on. Down to whole rows: on the row grid, so no row shows cut at the top or bottom.
+   */
+  max-block-size: round(
+    down,
+    max(var(--share-pinned-max), 100% - var(--size-chord-header) - var(--size-divider) - (var(--today-rows, 0) + 2) * var(--size-row)),
+    var(--size-row)
+  );
   min-block-size: 0;
 }
 
@@ -795,6 +824,11 @@ kbd {
   content: 'Mover aquí';
 }
 
+/* A favorite: it stays one too. */
+.item[data-drop-into='add']::after {
+  content: 'Agregar aquí';
+}
+
 /* Held over that folder: only its plate, so the folder's name and "Mover aquí" read through it. */
 .item[data-going-in] > *,
 .favoriteItem[data-going-in] > * {
@@ -885,6 +919,12 @@ kbd {
 
 .item[data-drop-into] .folderEmpty {
   visibility: hidden;
+}
+
+/* The name ends before what's said over the row (Mover aquí, Crear carpeta). */
+.item[data-merge-target] > .row,
+.item[data-drop-into] > .row {
+  padding-inline-end: calc(var(--size-row) * 2.75);
 }
 
 /* A dropped row's picture on its way to another list or folder (landing.ts); the row keeps its place there, unseen. */
