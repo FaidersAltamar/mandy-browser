@@ -52,6 +52,8 @@ export function ProfilePanel({
   const [search, setSearch] = useState('');
   const [startedOnly, setStartedOnly] = useState(false);
   const [dueWanted, setDueOnly] = useState(false);
+  /** The group a profile is dragged over. */
+  const [overGroup, setOverGroup] = useState<string | null>(null);
   const now = useNow();
   const [picks, setPicked] = useState<ReadonlySet<string>>(new Set());
   /** Null: not selecting. */
@@ -292,6 +294,18 @@ export function ProfilePanel({
                 <button
                   type="button"
                   className={styles.group}
+                  data-over={overGroup === key || undefined}
+                  onDragOver={(e) => {
+                    if (!movable || !e.dataTransfer.types.includes(DRAG)) return;
+                    e.preventDefault();
+                    setOverGroup(key);
+                  }}
+                  onDragLeave={() => setOverGroup(null)}
+                  onDrop={(e) => {
+                    setOverGroup(null);
+                    const moved = e.dataTransfer.getData(DRAG);
+                    if (moved) mark({ group }, [moved]);
+                  }}
                   aria-expanded={!folded}
                   title={`${profiles.length === 0 ? 'Sin perfiles' : profiles.length === 1 ? '1 perfil' : `${profiles.length} perfiles`}\n${startedIn(profiles)}`}
                   onClick={() => set({ folded: folded ? options.folded.filter((g) => g !== key) : [...options.folded, key] })}
@@ -424,7 +438,10 @@ function Card({
   const drop = (moved: string, after: boolean) => {
     const others = all.filter((c) => c.id !== moved);
     const at = others.findIndex((c) => c.id === chord.id);
-    if (at >= 0) void api.state.dispatch({ t: 'antidetect.move', chordId: moved, beforeId: after ? (others[at + 1]?.id ?? null) : chord.id });
+    if (at < 0) return;
+    void api.state.dispatch({ t: 'antidetect.move', chordId: moved, beforeId: after ? (others[at + 1]?.id ?? null) : chord.id });
+    // The move takes the group of the one it's put before, which past a group's last is the next group's.
+    void api.state.dispatch({ t: 'antidetect.about', chordIds: [moved], about: { group: identity.about?.group ?? null } });
   };
   return (
     <div

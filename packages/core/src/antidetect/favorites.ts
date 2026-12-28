@@ -77,6 +77,19 @@ export function favoritesBar(state: State, chordId: string): FavoritesBar {
   };
 }
 
+/** The folders once a favorite is put in one of them (`into`), before another or last; or in none (null). */
+export function arrangeFolders(folders: readonly FavoriteFolder[], id: string, into: string | null, before: string | null): FavoriteFolder[] {
+  return folders.map((f) => {
+    if (f.id !== into && !f.items.includes(id)) return f;
+    const items = f.items.filter((i) => i !== id);
+    if (f.id === into) {
+      const at = before === null ? -1 : items.indexOf(before);
+      items.splice(at < 0 ? items.length : at, 0, id);
+    }
+    return { ...f, items };
+  });
+}
+
 export interface FavoriteChange {
   id: string;
   url: string;

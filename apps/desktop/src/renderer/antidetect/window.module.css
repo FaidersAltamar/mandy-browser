@@ -235,8 +235,13 @@
   box-sizing: border-box;
   block-size: var(--size-row);
   padding-inline: var(--space-2);
-  overflow: hidden;
+  overflow: auto hidden;
+  scrollbar-width: none;
   background: var(--color-item-active-bg);
+}
+
+.favorites[data-over] {
+  box-shadow: inset 0 0 0 var(--size-hairline) var(--color-accent);
 }
 
 .none {
@@ -249,6 +254,7 @@
 }
 
 .favorite {
+  position: relative;
   display: flex;
   flex: 0 1 auto;
   gap: var(--space-2);
@@ -265,6 +271,40 @@
 }
 
 .favorite:hover {
+  background: var(--color-item-hover);
+}
+
+.favorite[data-over="into"] {
+  background: var(--color-item-hover);
+  box-shadow: inset 0 0 0 var(--size-focus-ring) var(--color-accent);
+}
+
+.favorite[data-over="before"]::after,
+.favorite[data-over="after"]::after {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  inline-size: var(--size-focus-ring);
+  background: var(--color-accent);
+  content: "";
+}
+
+.favorite[data-over="after"]::after {
+  inset-inline: auto 0;
+}
+
+.favoriteFolder {
+  display: flex;
+  flex: 0 1 auto;
+  gap: var(--space-1);
+  align-items: center;
+  min-inline-size: var(--size-icon-button);
+  border-radius: var(--radius-xs);
+}
+
+/* Open: what's in it follows its name, all on one ground. */
+.favoriteFolder[data-open] {
+  flex: none;
   background: var(--color-item-hover);
 }
 
@@ -380,6 +420,11 @@
   color: var(--color-fg-subtle);
   font: var(--text-small);
   text-align: start;
+}
+
+button.group[data-over] {
+  box-shadow: inset 0 0 0 var(--size-focus-ring) var(--color-accent);
+  color: var(--color-fg);
 }
 
 button.group:hover {

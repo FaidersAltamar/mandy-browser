@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { changedAbout, cleanIdentity, cleanLooks, cleanNotes, cleanOptions, dayKey, dueOf, favoriteUrl, isDay, lookCss, lookFor, ORIGINAL_LOOK } from '../../src';
+import { arrangeFolders, changedAbout, cleanIdentity, cleanLooks, cleanNotes, cleanOptions, dayKey, dueOf, favoriteUrl, isDay, lookCss, lookFor, ORIGINAL_LOOK } from '../../src';
 
 describe('a profile’s state', () => {
   const states = [{ id: 'a', name: 'Calentando', color: 'gray' as const }];
@@ -52,6 +52,18 @@ describe('favorites and folders', () => {
   });
   it('fills in what options saved before lack', () => {
     expect(cleanOptions({ favoritesBar: true })).toMatchObject({ view: 'groups', groups: [], every: [], folders: [], looks: {} });
+  });
+});
+
+describe('a favorite dragged between folders', () => {
+  const folder = (id: string, ...items: string[]) => ({ id, name: id, chordId: null, items });
+  const items = (all: { items: string[] }[]) => all.map((f) => f.items.join(''));
+  const all = [folder('A', 'a', 'b', 'c'), folder('B', 'd')];
+  it('goes before another, last, or out of them all, and is only ever in one', () => {
+    expect(items(arrangeFolders(all, 'c', 'A', 'a'))).toEqual(['cab', 'd']);
+    expect(items(arrangeFolders(all, 'a', 'B', null))).toEqual(['bc', 'da']);
+    expect(items(arrangeFolders(all, 'x', 'B', 'gone'))).toEqual(['abc', 'dx']);
+    expect(items(arrangeFolders(all, 'b', null, null))).toEqual(['ac', 'd']);
   });
 });
 

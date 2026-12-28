@@ -2,10 +2,10 @@
  * The antidetect version's window (ARCHITECTURE.md §9, *Identidad*): the open profile's tabs along the top, its address
  * under them, its favorites, and the panel of profiles at the left. Nothing of the normal version's sidebar is in it.
  */
-import { antidetectOptions, favoritesBar, hostOf, isInternalUrl, sortedFavorites, tabsInOrder, type BarFavorite, type Chord, type FavoritesBar as FavoritesBarShown, type LiveTab, type State, type TabNode } from '@chord/core';
+import { antidetectOptions, arrangeFolders, favoritesBar, favoritesFor, hostOf, isInternalUrl, nodeOf, sortedFavorites, tabsInOrder, type BarFavorite, type Chord, type FavoritesBar as FavoritesBarShown, type LiveTab, type State, type TabNode } from '@chord/core';
 import type { PagesBar, SystemInfo } from '@chord/ipc';
 import type { Appearance } from '@chord/tokens';
-import { AppWindow, ArrowLeft, ArrowRight, Contrast, EllipsisVertical, Folder, House, Lock, Globe, PanelLeft, PanelLeftClose, Plus, Star, StarOff, Volume2, VolumeX, X } from 'lucide-react';
+import { AppWindow, ArrowLeft, ArrowRight, Contrast, EllipsisVertical, Folder, FolderOpen, House, Lock, Globe, PanelLeft, PanelLeftClose, Plus, Star, StarOff, Volume2, VolumeX, X } from 'lucide-react';
 import { useEffect, useRef, useState, type DragEvent, type MouseEvent, type ReactNode } from 'react';
 import { Favicon } from '../shared/Favicon';
 import { displayHost, pageTitle } from '../shared/site';
@@ -13,7 +13,7 @@ import { api } from '../shell/api';
 import { useKeys } from '../shell/keys';
 import { Hints } from './Hints';
 import { ProfilePanel, TrashPanel } from './Panel';
-import { ModeButton, addProfile, startProfile, under } from './ShellParts';
+import { ModeButton, addProfile, startProfile } from './ShellParts';
 import { viewNamed } from './views';
 import styles from './window.module.css';
 
@@ -55,7 +55,10 @@ function Tab({
       data-pinned={pinned || undefined}
       data-over={over ?? undefined}
       draggable
-      onDragStart={(e) => e.dataTransfer.setData(TAB_DRAG, tab.id)}
+      onDragStart={(e) => {
+        e.dataTransfer.setData(TAB_DRAG, tab.id);
+        e.dataTransfer.setData(PAGE_DRAG, tab.id);
+      }}
       onDragOver={(e) => {
         if (!e.dataTransfer.types.includes(TAB_DRAG)) return;
         e.preventDefault();
@@ -117,6 +120,12 @@ function Tab({
   );
 }
 const TAB_DRAG = 'application/x-mandy-tab';
+/** A tab's page, by the tab's id: from the tabs or the address, to the favorites bar. */
+const PAGE_DRAG = 'application/x-mandy-page';
+const FAVORITE_DRAG = 'application/x-mandy-favorite';
+const FOLDER_DRAG = 'application/x-mandy-favorite-folder';
+/** A link dragged out of a page. */
+const LINK_DRAG = 'text/uri-list';
 
 function TabStrip({ state, windowId, chord, activeId, appearance }: { state: State; windowId: string; chord: Chord; activeId: string | null; appearance: Appearance }) {
   const tabs = tabsInOrder(state, chord.id);
@@ -199,40 +208,165 @@ function FavoritesBar({ state, windowId, chord, active, appearance }: { state: S
       else if (chosen === 'delete') drop([favorite.id]);
     }
   };
-  const openFolder = async (button: HTMLElement, items: readonly BarFavorite[]) => {
-    const id = await api.antidetect.menu(
-      items.length === 0 ? [{ id: 'none', label: 'Carpeta vacía', enabled: false }] : [...items.map((f) => ({ id: f.id, label: (f.title || displayHost(f.url)).slice(0, 80) })), {}, { id: 'all', label: `Abrir todo (${items.length})` }],
-      under(button),
+  /** The folders open in the bar, with what's in them after their name. */
+  const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
+  const toggle = (id: string) => setOpen((was) => new Set(was.has(id) ? [...was].filter((o) => o !== id) : [...was, id]));
+  const [place, setPlace] = useState<Place | null>(null);
+
+  const placeOf = (e: DragEvent): Place => {
+    const on = (e.target as Element).closest<HTMLElement>('[data-bar]');
+    const id = on?.dataset['id'];
+    if (!on || !id) return { on: null, side: 'into', into: null, before: null };
+    const folder = on.dataset['bar'] === 'folder';
+    const dragsFolder = e.dataTransfer.types.includes(FOLDER_DRAG);
+    if (folder && !dragsFolder) return { on: id, side: 'into', into: id, before: null };
+    // A folder goes among the folders: over a favorite, before the one it's in, or before them all.
+    if (!folder && dragsFolder) {
+      const next = on.dataset['in'] ?? folders[0]?.id ?? null;
+      return { on: next, side: 'before', into: null, before: next };
+    }
+    const r = on.getBoundingClientRect();
+    const after = e.clientX > r.left + r.width / 2;
+    const into = on.dataset['in'] ?? null;
+    const row = folder ? folders : into ? (folders.find((f) => f.id === into)?.items ?? []) : loose;
+    return { on: id, side: after ? 'after' : 'before', into, before: after ? (row[row.findIndex((f) => f.id === id) + 1]?.id ?? null) : id };
+  };
+  const all = [...loose, ...folders.flatMap((f) => f.items)];
+  const put = async (id: string, { into, before }: Place) => {
+    if (id === before) return;
+    if (into || options.folders.some((f) => f.items.includes(id))) await api.state.dispatch({ t: 'antidetect.options', options: { folders: arrangeFolders(options.folders, id, into, before) } });
+    if (into) return;
+    const beforeIt = (row: readonly { id: string }[]) => {
+      const others = row.filter((f) => f.id !== id);
+      const at = others.findIndex((f) => f.id === before);
+      // Those every profile has come first: before one of them is before all of this one's.
+      return at >= 0 ? at : before && options.every.some((f) => f.id === before) ? 0 : others.length;
+    };
+    const every = options.every.find((f) => f.id === id);
+    if (every) await api.state.dispatch({ t: 'antidetect.options', options: { every: options.every.filter((f) => f.id !== id).toSpliced(beforeIt(options.every), 0, every) } });
+    else await api.state.dispatch({ t: 'favorite.move', favoriteId: id, index: beforeIt(favoritesFor(state, chord.id)), chordId: chord.id });
+  };
+  const onDrop = async (e: DragEvent) => {
+    e.preventDefault();
+    setPlace(null);
+    const to = placeOf(e);
+    const data = e.dataTransfer;
+    const folder = options.folders.find((f) => f.id === data.getData(FOLDER_DRAG));
+    if (folder) {
+      const others = options.folders.filter((f) => f.id !== folder.id);
+      const at = others.findIndex((f) => f.id === to.before);
+      if (to.before !== folder.id) await api.state.dispatch({ t: 'antidetect.options', options: { folders: others.toSpliced(at < 0 ? others.length : at, 0, folder) } });
+      return;
+    }
+    const moved = data.getData(FAVORITE_DRAG);
+    if (moved) return put(moved, to);
+    // A page or a link: one that's in the bar already is moved, not kept twice.
+    const tab = nodeOf(state, data.getData(PAGE_DRAG));
+    const url = tab?.kind === 'tab' ? (tab.pinnedUrl ?? tab.url) : (data.getData(LINK_DRAG).split(/\r?\n/).find((line) => line && !line.startsWith('#')) ?? '');
+    if (!/^https?:/i.test(url)) return;
+    const there = all.find((f) => f.url === url);
+    if (there) return put(there.id, to);
+    const id = crypto.randomUUID();
+    if (tab?.kind === 'tab') await api.state.dispatch({ t: 'favorite.add', favoriteId: id, nodeId: tab.id });
+    else await api.state.dispatch({ t: 'antidetect.favorite', chordId: chord.id, favorite: { id, url, title: linkText(data.getData('text/html')), folder: null, every: false } });
+    await put(id, to);
+  };
+
+  const markOf = (id: string) => (place?.on === id ? place.side : undefined);
+  const favorite = (f: BarFavorite, within?: string) => {
+    const name = f.title || displayHost(f.url);
+    return (
+      <button
+        key={f.id}
+        type="button"
+        className={styles.favorite}
+        data-bar="favorite"
+        data-id={f.id}
+        data-in={within}
+        data-over={markOf(f.id)}
+        title={`${name}\n${f.url}`}
+        draggable
+        onDragStart={(e) => {
+          e.dataTransfer.setData(FAVORITE_DRAG, f.id);
+          e.dataTransfer.setData(LINK_DRAG, f.url);
+        }}
+        onClick={() => go(f)}
+        onContextMenu={(e) => void menu(e, { favorite: f })}
+      >
+        <Favicon url={f.url} title={f.title} favicon={f.favicon} appearance={appearance} />
+        <span className={styles.tabTitle}>{name}</span>
+      </button>
     );
-    const one = items.find((f) => f.id === id);
-    if (one) go(one);
-    else if (id === 'all') openNew(items);
   };
   return (
-    <div className={styles.favorites} role="toolbar" aria-label="Favoritos" onContextMenu={(e) => void menu(e, {})}>
+    <div
+      className={styles.favorites}
+      role="toolbar"
+      aria-label="Favoritos"
+      data-over={(place && !place.on) || undefined}
+      onContextMenu={(e) => void menu(e, {})}
+      onWheel={(e) => (e.currentTarget.scrollLeft += e.deltaX || e.deltaY)}
+      onDragOver={(e) => {
+        if (!BAR_TAKES.some((type) => e.dataTransfer.types.includes(type))) return;
+        e.preventDefault();
+        const to = placeOf(e);
+        setPlace((was) => (was?.on === to.on && was.side === to.side ? was : to));
+      }}
+      onDragLeave={(e) => !e.currentTarget.contains(e.relatedTarget as Node | null) && setPlace(null)}
+      onDrop={(e) => void onDrop(e)}
+    >
       {loose.length + folders.length === 0 && (
         <span className={styles.none}>
-          <StarOff {...SMALL} /> Sin favoritos
+          {place ? (
+            'Suelta aquí para guardarla en favoritos'
+          ) : (
+            <>
+              <StarOff {...SMALL} /> Sin favoritos: arrastra aquí una pestaña o la dirección
+            </>
+          )}
         </span>
       )}
-      {loose.map((f) => {
-        const name = f.title || displayHost(f.url);
+      {loose.map((f) => favorite(f))}
+      {folders.map((f) => {
+        const shown = open.has(f.id);
         return (
-          <button key={f.id} type="button" className={styles.favorite} title={`${name}\n${f.url}`} onClick={() => go(f)} onContextMenu={(e) => void menu(e, { favorite: f })}>
-            <Favicon url={f.url} title={f.title} favicon={f.favicon} appearance={appearance} />
-            <span className={styles.tabTitle}>{name}</span>
-          </button>
+          <div key={f.id} className={styles.favoriteFolder} role="group" aria-label={f.name} data-open={shown || undefined}>
+            <button
+              type="button"
+              className={styles.favorite}
+              data-bar="folder"
+              data-id={f.id}
+              data-over={markOf(f.id)}
+              aria-expanded={shown}
+              title={`${f.name}\n${f.items.length === 1 ? '1 favorito' : `${f.items.length} favoritos`}`}
+              draggable
+              onDragStart={(e) => e.dataTransfer.setData(FOLDER_DRAG, f.id)}
+              onClick={() => toggle(f.id)}
+              onContextMenu={(e) => void menu(e, { folder: f })}
+            >
+              {shown ? <FolderOpen {...SMALL} /> : <Folder {...SMALL} />}
+              <span className={styles.tabTitle}>{f.name}</span>
+            </button>
+            {shown && f.items.map((item) => favorite(item, f.id))}
+            {shown && f.items.length === 0 && <span className={styles.none}>Vacía</span>}
+          </div>
         );
       })}
-      {folders.map((f) => (
-        <button key={f.id} type="button" className={styles.favorite} aria-haspopup="menu" title={f.name} onClick={(e) => void openFolder(e.currentTarget, f.items)} onContextMenu={(e) => void menu(e, { folder: f })}>
-          <Folder {...SMALL} />
-          <span className={styles.tabTitle}>{f.name}</span>
-        </button>
-      ))}
     </div>
   );
 }
+
+/** Where on the bar what's dragged would go: by which of it, and into which folder (null: none), before which (null: last). */
+interface Place {
+  on: string | null;
+  side: 'before' | 'after' | 'into';
+  into: string | null;
+  before: string | null;
+}
+const BAR_TAKES = [PAGE_DRAG, FAVORITE_DRAG, FOLDER_DRAG, LINK_DRAG];
+
+/** What a dragged link reads. It's a page's: only ever its text. */
+const linkText = (html: string): string => (new DOMParser().parseFromString(html, 'text/html').querySelector('a')?.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 200);
 
 export interface AntidetectWindowProps {
   state: State;
@@ -301,6 +435,12 @@ export function AntidetectWindow({ state, windowId, chord, active, bar, collapse
               type="button"
               className={styles.address}
               data-address
+              draggable={Boolean(host)}
+              onDragStart={(e) => {
+                if (!active) return;
+                e.dataTransfer.setData(PAGE_DRAG, active.id);
+                e.dataTransfer.setData(LINK_DRAG, active.url);
+              }}
               title={host ? `${withKeys('Editar dirección', 'address.edit')}\n${active?.url ?? ''}` : withKeys('Buscar o ir a una dirección', 'address.edit')}
               aria-label={host ? `Dirección: ${host}` : 'Busca o escribe una dirección'}
               onClick={(e) => onAddress(e.currentTarget)}

@@ -38,6 +38,7 @@ import {
 import { z } from 'zod';
 
 const count = z.number().int().min(0).max(MAX_MEDIA);
+const Every = z.array(z.strictObject({ id: z.string().max(64), url: z.string().max(4000), title: z.string().max(200) })).max(100);
 const Folders = z.array(z.strictObject({ id: z.string().max(64), name: z.string().max(MAX_FOLDER_NAME), chordId: z.string().max(100).nullable(), items: z.array(z.string().max(64)).max(200) })).max(MAX_FOLDERS);
 const Looks = z.record(z.string().min(1).max(253), z.strictObject({ mode: z.enum(SITE_MODES), brightness: z.number(), contrast: z.number(), sepia: z.number() }));
 
@@ -95,7 +96,7 @@ export const IdentitySettingsSchema = z.strictObject({
       order: z.enum(PROFILE_ORDERS),
       view: z.enum(PROFILE_VIEWS),
       groups: z.array(z.string().max(100)).max(MAX_GROUPS),
-      every: z.array(z.strictObject({ id: z.string().max(64), url: z.string().max(4000), title: z.string().max(200) })).max(100),
+      every: Every,
       folders: Folders,
       looks: Looks,
       states: z.array(z.strictObject({ id: z.string().max(64), name: z.string().max(MAX_LABEL), color: z.enum(STATE_COLORS) })).max(MAX_STATES),
@@ -212,6 +213,7 @@ export const antidetectCommands = [
       locked: z.boolean().optional(),
       order: z.enum(PROFILE_ORDERS).optional(),
       view: z.enum(PROFILE_VIEWS).optional(),
+      every: Every.optional(),
       folders: Folders.optional(),
       looks: Looks.optional(),
       folded: z.array(z.string().max(100)).max(500).optional(),
