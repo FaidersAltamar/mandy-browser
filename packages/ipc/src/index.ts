@@ -79,6 +79,8 @@ import {
   type SitePermissions,
   type ChordThemeSpec,
   type ProxySettings as CoreProxySettings,
+  type IdentitySettings as CoreIdentitySettings,
+  FINGERPRINT_VECTORS,
   type State,
   type LateWords,
 } from '@chord/core';
@@ -156,6 +158,24 @@ const ProxySettingsSchema = z.discriminatedUnion('mode', [
 // Compile-time check: the schema is core's type.
 const _proxyMatch = (p: z.infer<typeof ProxySettingsSchema>): CoreProxySettings => p;
 void _proxyMatch;
+
+/**
+ * Antidetección: the fingerprint identity for every space and overrides by
+ * space. Its shape only; core's cleanIdentitySettings normalizes the preset,
+ * seed and vectors, and drops what it can't read.
+ */
+const IdentitySchema = z.strictObject({
+  on: z.boolean(),
+  preset: z.string().max(60),
+  seed: z.string().max(32),
+  vectors: z.array(z.enum(FINGERPRINT_VECTORS)).max(FINGERPRINT_VECTORS.length),
+});
+const IdentitySettingsSchema = z.strictObject({
+  every: IdentitySchema,
+  chords: z.record(z.string().min(1).max(100), IdentitySchema),
+});
+const _identityMatch = (p: z.infer<typeof IdentitySettingsSchema>): CoreIdentitySettings => p;
+void _identityMatch;
 
 /** A theme in the library (Settings → Appearance). */
 const CustomThemeSchema = z.strictObject({
@@ -368,6 +388,8 @@ const SettingsPatch = z.strictObject({
   effects: z.strictObject({ wet: z.boolean() }).partial().optional(),
   // Settings → Privacy → Proxy: the proxy for every chord, whole.
   proxy: ProxySettingsSchema.optional(),
+  // Antidetección: the fingerprint identity setting, whole (core's cleanIdentitySettings normalizes it).
+  identity: IdentitySettingsSchema.optional(),
   // Settings → Your data → Export: whether the card starts with Encrypt with a passphrase on.
   encryptExports: z.boolean().optional(),
   // Settings → Passwords: the switch, Lock after, and each chord's own: on despite a password manager's extension, or off by hand.

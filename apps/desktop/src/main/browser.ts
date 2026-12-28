@@ -52,6 +52,7 @@ import {
   openedTab,
   uuidv7,
   nodeOf,
+  identityForChord,
   nodeList,
   patchTouchesNode,
   type ActionId,
@@ -137,6 +138,7 @@ import {
 } from 'electron';
 import { CONSENT_FRAME, COOKIE_SCRIPT, COOKIE_WORLD } from './cookie-banners';
 import { DevMode, isDevSite } from './dev-mode';
+import { Fingerprint } from './fingerprint';
 import { isWebStoreUrl, STORE_BANNER_SCRIPT, STORE_WORLD, storeHashFor } from './store-banner';
 import type { ExtensionStore } from './extension-store';
 import { extensionIdFrom } from './extensions/crx';
@@ -417,6 +419,8 @@ export class Browser {
   /** Mandy's extension store, once main has made it (extension-store.ts). */
   extensionStore: ExtensionStore | null = null;
   readonly devMode = new DevMode();
+  /** Antidetección: a spoofed device for a space whose identity is on (fingerprint.ts). */
+  readonly fingerprint = new Fingerprint();
   /** Pages being translated now, by tab: Translate again stops it. */
   private readonly translations = new Map<NodeId, AbortController>();
   /** Some window shows an agent's bar (S18): syncAgentBars has bars to take down even once no agent is left. */
@@ -753,6 +757,8 @@ export class Browser {
           // Now-playing cards are for your tabs only: an agent's tab never fetches artwork outside the Fetch hold.
           this.media.attach(contents, nodeId);
           this.devMode.watch(contents);
+          // Antidetección: a spoofed device for a space whose identity is on, before its first page's scripts run.
+          this.fingerprint.attach(contents, identityForChord(this.store.state.settings, nodeOf(this.store.state, nodeId)?.chordId ?? null));
           this.turnDownCookies(contents, nodeId);
           this.offerStoreInstall(contents);
         }

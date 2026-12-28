@@ -32,6 +32,7 @@ export * from './media';
 export * from './merge';
 export * from './never-sites';
 export * from './nodes';
+export * from './identity';
 export * from './model';
 export * from './page';
 export * from './passwords';

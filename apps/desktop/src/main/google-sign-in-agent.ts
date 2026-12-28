@@ -71,9 +71,16 @@ const CALLS: Record<string, (arg: unknown, urls: string[], at: number) => string
   },
 };
 
+/** Pages with an agent of their own (a space's identity, fingerprint.ts): kept on every load, Google's sign-in too. */
+const ownAgents = new WeakMap<object, string>();
+
+export function keepOwnAgent(page: object, agent: string): void {
+  ownAgents.set(page, agent);
+}
+
 /** Gives `page` the agent `signInAgent` (Electron's default) on Google's sign-in pages, and its session's elsewhere. */
 export function watchGoogleSignInAgent(page: SignInPage, signInAgent: string, testOrigin?: string): void {
-  const wanted = (url: string) => (isGoogleSignIn(url, testOrigin) ? signInAgent : page.session.getUserAgent());
+  const wanted = (url: string) => ownAgents.get(page) ?? (isGoogleSignIn(url, testOrigin) ? signInAgent : page.session.getUserAgent());
   const set = (url: string) => {
     const agent = wanted(url);
     if (page.getUserAgent() !== agent) page.setUserAgent(agent);

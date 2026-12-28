@@ -451,6 +451,7 @@ export const SETTING_TRAVEL: Record<keyof Settings, SettingTravel> = {
   effects: 'sync',
   devtools: 'computer',
   proxy: 'export',
+  identity: 'computer',
   encryptExports: 'sync',
   passwords: 'sync',
 };

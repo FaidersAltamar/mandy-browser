@@ -1,0 +1,134 @@
+/* Settings → Identidad (Antidetección). Tokens only. */
+
+/* A space's editor, under its switch: the preset, the seed, and the vectors. */
+.editor {
+  display: flex;
+  flex-direction: column;
+  background: var(--color-item-hover);
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+}
+
+.field + .field {
+  box-shadow: 0 calc(var(--size-hairline) * -1) 0 var(--color-divider);
+}
+
+.fieldHead {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.fieldLabel {
+  font: var(--text-label);
+  color: var(--color-fg);
+}
+
+.fieldNote {
+  font: var(--text-small);
+  color: var(--color-fg-muted);
+}
+
+.seedRow {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+.seed {
+  flex: 1;
+  min-inline-size: 0;
+  block-size: var(--size-icon-button);
+  padding-inline: var(--space-2);
+  border: 0;
+  border-radius: var(--radius-sm);
+  outline: 0;
+  background: var(--color-item-hover);
+  color: var(--color-fg);
+  font: var(--text-small);
+  font-family: var(--font-mono);
+}
+
+.seed:focus-visible {
+  box-shadow: 0 0 0 var(--size-focus-ring) var(--color-accent);
+}
+
+/* The vectors: a row each, divided as the card's rows are. */
+.vectors {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.vector {
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+  justify-content: space-between;
+  padding-block: var(--space-1);
+}
+
+.vectorText {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--space-1) / 2);
+  min-inline-size: 0;
+}
+
+.vectorLabel {
+  font: var(--text-small);
+  color: var(--color-fg);
+}
+
+.vectorHint {
+  font: var(--text-small);
+  color: var(--color-fg-muted);
+}
+
+.actions {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.button {
+  block-size: var(--size-icon-button);
+  padding-inline: var(--space-3);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: var(--color-item-hover);
+  color: var(--color-fg);
+  font: var(--text-label);
+  cursor: pointer;
+}
+
+.button:hover {
+  background: var(--color-item-active);
+}
+
+.button:focus-visible {
+  outline: 0;
+  box-shadow: 0 0 0 var(--size-focus-ring) var(--color-accent);
+}
+
+/* A chord's row, and its editor when open, set in a little (as Proxy's). */
+.chord {
+  display: flex;
+  flex-direction: column;
+}
+
+@media (forced-colors: active) {
+  .button {
+    border: var(--size-hairline) solid ButtonText;
+  }
+
+  .seed:focus-visible {
+    outline: var(--size-focus-ring) solid Highlight;
+  }
+}

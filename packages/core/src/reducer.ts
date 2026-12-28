@@ -64,6 +64,7 @@ import {
   cleanDownloadRules,
   cleanChordActing,
 } from './model';
+import { cleanIdentitySettings } from './identity';
 import { routeFor, routeKey } from './links';
 import { emptyMergeUndo, type MergePart, type MergeUndo } from './merge';
 import { isTabUrl } from './records';
@@ -2349,6 +2350,7 @@ function run(draft: Draft<State>, cmd: Command, ctx: Context, effects: Effect[])
       if (cmd.settings.prompts !== undefined) draft.settings.prompts = cleanSavedPrompts(cmd.settings.prompts);
       if (cmd.settings.rejectCookies !== undefined && draft.settings.rejectCookies !== cmd.settings.rejectCookies) draft.settings.rejectCookies = cmd.settings.rejectCookies;
       if (cmd.settings.downloadRules !== undefined) draft.settings.downloadRules = cleanDownloadRules(cmd.settings.downloadRules);
+      if (cmd.settings.identity !== undefined) draft.settings.identity = cleanIdentitySettings(cmd.settings.identity);
       if (miniWindowSize !== undefined) {
         const size = miniWindowSize && { width: clampSize(miniWindowSize.width), height: clampSize(miniWindowSize.height) };
         const same = size && draft.settings.miniWindowSize?.width === size.width && draft.settings.miniWindowSize.height === size.height;

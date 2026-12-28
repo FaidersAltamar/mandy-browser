@@ -13,6 +13,7 @@ import type { ImportRecord } from './import';
 import { DEFAULT_LISTEN, type ListenSettings } from './listen';
 import { DEFAULT_READER, type ReaderSettings } from './reader';
 import { DEFAULT_PASSWORD_SETTINGS, type PasswordSettings } from './passwords';
+import { DEFAULT_IDENTITY_SETTINGS, type IdentitySettings } from './identity';
 import type { ProxySettings } from './proxy';
 import type { PageThreat, ThreatKind } from './safe-browsing';
 import type { ActionId, ShortcutOverrides } from './shortcuts';
@@ -615,6 +616,12 @@ export interface Settings {
    * The system's, as Electron does by default, unless you choose another.
    */
   proxy: ProxySettings;
+  /**
+   * Antidetección (ARCHITECTURE.md §9, *Identidad*): the fingerprint identity for
+   * every space, and overrides by space. Per computer (a device's cores, screen
+   * and GPU are its own), so it never travels to another.
+   */
+  identity: IdentitySettings;
   /** Settings → Your data → Export: *Encrypt with a passphrase*, remembered for next time (the passphrase never is). */
   encryptExports: boolean;
   /** Chord's own passwords (docs/decisions/S17-passwords.md): the switch, when the vault locks, and each chord's own (on despite an extension, or off by hand). */
@@ -928,6 +935,7 @@ export const DEFAULT_SETTINGS: Settings = {
   effects: { wet: true },
   devtools: DEFAULT_DEVTOOLS,
   proxy: { mode: 'system', server: null, pac: null },
+  identity: DEFAULT_IDENTITY_SETTINGS,
   // Plain by default (S15 §3): a forgotten passphrase is a worse failure for a backup than a file someone else might read.
   encryptExports: false,
   passwords: DEFAULT_PASSWORD_SETTINGS,
@@ -1018,6 +1026,8 @@ export interface SettingsPatch {
   devtools?: Partial<DevtoolsSettings>;
   /** The whole new proxy for every chord; one that can't be used (core's cleanProxy) is ignored. */
   proxy?: ProxySettings;
+  /** The whole new identity setting (core's cleanIdentitySettings normalizes it). */
+  identity?: IdentitySettings;
   encryptExports?: boolean;
   /** `onChords` and `offChords` are each the whole new list. */
   passwords?: Partial<PasswordSettings>;

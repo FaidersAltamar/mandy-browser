@@ -48,6 +48,7 @@ import { isWholeAlways } from './app-link-kinds';
 import { cleanOverrides } from './bindings';
 import { DICTATION_KINDS } from './dictation';
 import { cleanDevtoolsSettings } from './devtools';
+import { cleanIdentitySettings } from './identity';
 import { ARCHIVE_AFTER_MS } from './idle';
 import { SEARCH_ENGINES } from './input';
 import { routeKey } from './links';
@@ -258,6 +259,7 @@ export function restoreSettings(saved: Record<string, unknown>, platform?: Platf
   settings.prompts = cleanSavedPrompts(saved['prompts']);
   if (typeof saved['rejectCookies'] === 'boolean') settings.rejectCookies = saved['rejectCookies'];
   settings.downloadRules = cleanDownloadRules(saved['downloadRules']);
+  settings.identity = cleanIdentitySettings(saved['identity']);
   settings.miniWindowSize = restoreMiniSize(saved['miniWindowSize']);
   const devtools = saved['devtools'];
   if (devtools && typeof devtools === 'object') settings.devtools = cleanDevtoolsSettings(settings.devtools, devtools as Record<string, unknown>);

@@ -316,6 +316,13 @@ const AUDITED: Record<string, [Site['kind'], string, string][]> = {
       "Developer Mode's light/dark, print and JavaScript switches, through the debugger queue, on a tab of yours only (never offered on an agent's page); detached only if it attached it (mine)",
     ],
   ],
+  'fingerprint.ts': [
+    [
+      'debugger',
+      'debug',
+      "a space's identity (Antidetección), as the page is made, before any other client, on a tab of yours only (browser.ts never calls it for an agent's); held for the page's life, never detached here",
+    ],
+  ],
   'devtools.ts': [['window-open', 'contents', 'DevTools: denied']],
   'dictation/walls.ts': [['window-open', 'contents', "dictation's own pages, the speech engine's and the microphone's (S21): denied"]],
   'extensions/index.ts': [['window-open', 'win.webContents', "an extension's own window: links become tabs of yours"]],
