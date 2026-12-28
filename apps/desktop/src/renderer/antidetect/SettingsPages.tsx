@@ -1,7 +1,7 @@
 /** The version's settings, as a page of the window: their column at the left, narrow beside a profile's or the proxies. */
 import { isAntidetect, isTrashed } from '@chord/core';
 import type { AboutInfo, SettingsSnapshot } from '@chord/ipc';
-import { ArrowLeft, ChevronDown, Info, Network, SlidersHorizontal, UserCog, type LucideIcon } from 'lucide-react';
+import { ArrowLeft, ChevronDown, CircleHelp, Info, Network, SlidersHorizontal, UserCog, type LucideIcon } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { About } from '../settings/About';
 import { api } from '../settings/api';
@@ -16,6 +16,7 @@ import { HistoryPage } from './profile/History';
 import { InfoPage } from './profile/Info';
 import type { ProfileChord } from './profile/shared';
 import { ProxiesPage } from './Proxies';
+import { SupportPage } from './Support';
 import { PROFILE_PAGES } from './views';
 
 const PAGES = { info: InfoPage, proxy: ConnectionPage, device: DevicePage, cookies: CookiesPage, history: HistoryPage, addons: AddonsPage };
@@ -29,7 +30,7 @@ export function SettingsPages({ snapshot, view, about, onClose }: { snapshot: Se
   const current = profile ?? profiles.find((c) => c.id === snapshot.chord?.id) ?? profiles[0];
   const page = PROFILE_PAGES.find((p) => p.id === asked)?.id ?? 'info';
   const Page = PAGES[page];
-  const named = view === 'proxies' || view === 'general' || view === 'about';
+  const named = view === 'proxies' || view === 'general' || view === 'about' || view === 'support';
   // The profile was put in the trash with its settings open.
   const gone = !named && !profile;
   useEffect(() => {
@@ -49,6 +50,7 @@ export function SettingsPages({ snapshot, view, about, onClose }: { snapshot: Se
         {item('Gestionar proxies', Network, view === 'proxies', () => go('proxies'))}
         {item('Configuración general', SlidersHorizontal, view === 'general', () => go('general'))}
         {item('Acerca de', Info, view === 'about', () => go('about'))}
+        {item('Soporte', CircleHelp, view === 'support', () => go('support'))}
         <span className={styles.push} />
         {item('Volver', ArrowLeft, false, onClose)}
       </nav>
@@ -70,6 +72,7 @@ export function SettingsPages({ snapshot, view, about, onClose }: { snapshot: Se
           {view === 'proxies' && <ProxiesPage snapshot={snapshot} />}
           {view === 'general' && <GeneralPage snapshot={snapshot} />}
           {view === 'about' && <About about={about} snapshot={snapshot} />}
+          {view === 'support' && <SupportPage profileId={current?.id ?? null} />}
         </div>
       </main>
     </div>

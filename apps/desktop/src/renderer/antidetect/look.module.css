@@ -9,6 +9,11 @@
   font: var(--text-label);
 }
 
+.avatar[data-large] {
+  inline-size: calc(var(--size-row) * 1.6);
+  block-size: calc(var(--size-row) * 1.6);
+}
+
 /* Started: a page of it is open. */
 .dot {
   position: absolute;

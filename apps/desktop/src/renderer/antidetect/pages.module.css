@@ -371,6 +371,23 @@
   margin-block-end: var(--space-4);
 }
 
+/* A question, and its answer once it's opened. */
+.asked {
+  padding: var(--space-3) var(--space-4);
+}
+
+.asked > summary {
+  font: var(--text-label);
+}
+
+.asked > p {
+  margin-block: var(--space-2) var(--space-3);
+}
+
+.report {
+  margin-block-start: var(--space-4);
+}
+
 .save {
   inline-size: 100%;
   block-size: var(--size-row);

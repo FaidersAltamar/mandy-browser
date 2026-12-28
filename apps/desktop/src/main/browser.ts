@@ -194,7 +194,7 @@ import type { Going } from './agents/chords';
 import { noLongerShared, sharesEnded } from './agents/shares';
 import { AgentPages } from './agents/agent-pages';
 import { ProfilePages } from './antidetect/pages';
-import { buildAntidetectAppMenu, buildMoreMenu, buildPanelMenu, buildProfileMenu, buildTopTabMenu, type AntidetectMenuHost } from './antidetect/menu';
+import { buildAntidetectAppMenu, buildMoreMenu, buildPanelMenu, buildProfileMenu, buildTopTabMenu, MORE_MENU_WIDTH, type AntidetectMenuHost } from './antidetect/menu';
 import { buildAgentTabMenu, buildAppMenu, buildChordMenu, buildFavoriteMenu, buildFolderMenu, buildSplitMenu, buildTabMenu, OPTIONS_MENU_WIDTH, type AgentShareMenu, type FolderMoves } from './menu';
 import { AppLinks, type AppLinksDeps } from './app-links/broker';
 import { handedOver } from './load-gate';
@@ -3938,7 +3938,8 @@ export class Browser {
 
   openAppMenu(contents: WebContents, anchor: Rect): void {
     const w = this.windowFor(contents);
-    w?.popupMenu(this.inAntidetect(w.id) ? buildMoreMenu(this.antidetectMenus(w)) : this.appMenu, anchor, OPTIONS_MENU_WIDTH);
+    if (w && this.inAntidetect(w.id)) w.popupMenu(buildMoreMenu(this.antidetectMenus(w)), anchor, MORE_MENU_WIDTH);
+    else w?.popupMenu(this.appMenu, anchor, OPTIONS_MENU_WIDTH);
   }
 
   /** For a row's menu: its chord's other folders, never itself nor one inside it, and the way out of its own. */

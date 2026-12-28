@@ -1,0 +1,126 @@
+/* A profile's own form: each field a box with its name inside. Tokens only. */
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.line {
+  display: flex;
+  gap: var(--space-3);
+  align-items: stretch;
+}
+
+.box {
+  position: relative;
+  display: flex;
+  flex: 1;
+  gap: var(--space-3);
+  align-items: center;
+  box-sizing: border-box;
+  min-inline-size: 0;
+  min-block-size: calc(var(--size-row) * 1.6);
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--radius-sm);
+  background: var(--color-item-hover);
+  color: var(--color-fg);
+}
+
+.box:focus-within {
+  box-shadow: 0 0 0 var(--size-focus-ring) var(--color-accent);
+}
+
+.box > svg {
+  flex: none;
+  color: var(--color-fg-muted);
+}
+
+.words {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-inline-size: 0;
+}
+
+.name {
+  color: var(--color-fg-muted);
+  font: var(--text-small);
+}
+
+/* Nothing chosen yet: its name is all there is to read. */
+.name[data-alone] {
+  color: var(--color-fg);
+  font: var(--text-body);
+}
+
+.value {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  overflow: hidden;
+  font: var(--text-body);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.type {
+  inline-size: 100%;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--color-fg);
+  font: var(--text-body);
+}
+
+/* The system's own list, over the box it's drawn as. */
+.pick {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  opacity: 0;
+}
+
+.help {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  margin: 0;
+  padding-inline: var(--space-1);
+  color: var(--color-fg-muted);
+  font: var(--text-small);
+}
+
+.palette {
+  position: relative;
+  display: flex;
+}
+
+.swatch {
+  box-sizing: border-box;
+  inline-size: calc(var(--size-row) * 1.6);
+  padding: var(--space-2);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: var(--color-item-hover);
+}
+
+.swatch > span {
+  display: block;
+  block-size: 100%;
+  border-radius: var(--radius-sm);
+}
+
+.colors {
+  position: absolute;
+  z-index: 1;
+  inset-block-start: calc(100% + var(--space-2));
+  inset-inline-end: 0;
+  padding: var(--space-3);
+  border: var(--size-hairline) solid var(--color-divider);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-raised);
+  box-shadow: var(--shadow-lift);
+}

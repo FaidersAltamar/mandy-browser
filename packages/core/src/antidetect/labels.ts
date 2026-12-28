@@ -192,6 +192,5 @@ export const CHECK_SITES: readonly PlatformSite[] = [
   { title: 'Pixelscan', url: 'https://pixelscan.net/' },
 ];
 export const platformOf = (id: string | undefined) => PLATFORMS.find((p) => p.id === id) ?? null;
-export const platformStart = (id: string | undefined): string | null => platformOf(id)?.sites[0]?.url ?? null;
 /** What its home offers. */
 export const suggestedSites = (id: string | undefined): readonly PlatformSite[] => [...(platformOf(id)?.sites ?? []), ...CHECK_SITES];

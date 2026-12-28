@@ -18,9 +18,9 @@ import {
   generateSeed,
   isTrashed,
   numberedNames,
-  platformStart,
   sortedChords,
   TRASH_DAYS,
+  HOME_URL,
   identityOf,
   isAntidetect,
   isAntidetectProfile,
@@ -89,6 +89,8 @@ interface AntidetectDeps {
 }
 
 /** Those the wizard offers, in turn, so neighbors in the list are told apart. */
+/** What one made at once starts as, so its home and its row have something to offer. */
+const NEW_PROFILE = { platform: 'meta', tag: 'social' } as const;
 const PROFILE_COLORS = ['harbor', 'lagoon', 'dusk', 'aurora', 'ember', 'citrus', 'meadow'];
 
 export class Antidetect {
@@ -227,10 +229,10 @@ export class Antidetect {
       const was = before.windows[windowId];
       const chord = state.chords[activeChordId];
       if (!was || was.activeChordId === activeChordId || !chord || !isAntidetect(chord)) continue;
-      const about = identityOf(state.settings, chord).about;
-      const start = about?.start ?? platformStart(about?.platform);
+      // The page you chose, or a new tab's: a platform's own would be asked for before the profile has its proxy.
+      const start = identityOf(state.settings, chord).about?.start ?? HOME_URL;
       // Once this change is done: a command can't be sent from inside another.
-      if (start && nodesOfChord(state, chord.id).every((n) => n.kind !== 'tab')) setImmediate(() => this.browser!.state().windows[windowId]?.activeChordId === chord.id && this.browser!.dispatch({ t: 'tab.open', windowId, url: start }));
+      if (nodesOfChord(state, chord.id).every((n) => n.kind !== 'tab')) setImmediate(() => this.browser!.state().windows[windowId]?.activeChordId === chord.id && this.browser!.dispatch({ t: 'tab.open', windowId, url: start }));
     }
   }
 
@@ -317,7 +319,7 @@ export class Antidetect {
       const { every } = this.browser!.state().settings.identity;
       const spaces = this.spaces();
       const [name] = numberedNames('Perfil', 1, spaces.map((c) => c.name));
-      const { ids, problem } = await this.create([{ name: name!, color: PROFILE_COLORS[spaces.length % PROFILE_COLORS.length]!, identity: { ...every, on: true, seed: generateSeed(), ...(group ? { about: { group } } : {}) }, proxy: null, login: null, saved: null, cookies: null }]);
+      const { ids, problem } = await this.create([{ name: name!, color: PROFILE_COLORS[spaces.length % PROFILE_COLORS.length]!, identity: { ...every, on: true, seed: generateSeed(), about: { ...NEW_PROFILE, ...(group ? { group } : {}) } }, proxy: null, login: null, saved: null, cookies: null }]);
       if (problem) this.browser!.toast(problem);
       else this.browser!.toast(`“${name}” está listo`, { t: 'antidetect.trash', chordIds: ids, trashed: true });
       if (settings && ids[0]) this.browser!.page(`${ids[0]}/info`);
@@ -550,6 +552,8 @@ export class Antidetect {
       if (!cookies) unread++;
     }
     if (spaces.length === 1) {
+      // Its first tab is open by now (`changed`): one opened later would take the place of the page shown next.
+      await new Promise((done) => setImmediate(done));
       window?.show();
       // The guided creation is gone by now: the window is on the profile.
       if (cookies || unread) browser.toast(cookies ? `Cookies importadas: ${cookies.added}` : 'Las cookies no se pudieron leer: no son JSON ni cookies.txt');

@@ -1,5 +1,5 @@
 /** The version's own pages, by name: how the window's tab and address say each. */
-import { Activity, Cable, Cookie, History, IdCard, Info, MonitorCog, MousePointerClick, Network, Puzzle, SlidersHorizontal, Trash2, UserPlus, type LucideIcon } from 'lucide-react';
+import { Activity, Cable, CircleHelp, Cookie, History, IdCard, Info, MonitorCog, MousePointerClick, Network, Puzzle, SlidersHorizontal, Trash2, UserPlus, type LucideIcon } from 'lucide-react';
 
 export const PROFILE_PAGES = [
   { id: 'info', label: 'Información de perfil', icon: IdCard },
@@ -16,6 +16,7 @@ const VIEWS: Record<string, { tab: string; address?: string; icon: LucideIcon }>
   proxies: { tab: 'Gestionar proxies', icon: Network },
   general: { tab: 'Configuración general', icon: SlidersHorizontal },
   about: { tab: 'Acerca de', icon: Info },
+  support: { tab: 'Soporte', icon: CircleHelp },
   activity: { tab: 'Historial de actividad', icon: Activity },
   deleted: { tab: 'Perfiles eliminados', address: 'Historial de perfiles eliminados', icon: Trash2 },
   select: { tab: 'Modo de selección', icon: MousePointerClick },

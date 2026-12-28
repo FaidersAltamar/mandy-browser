@@ -22,9 +22,9 @@ function initials(name: string): string {
   return (second ? [...first][0]! + [...second][0]! : [...first].slice(0, 2).join('')).toUpperCase();
 }
 
-export function Avatar({ name, theme, started }: { name: string; theme: Pick<ChordThemeSpec, 'stops'>; started?: boolean }) {
+export function Avatar({ name, theme, started, large }: { name: string; theme: Pick<ChordThemeSpec, 'stops'>; started?: boolean; large?: boolean }) {
   return (
-    <span className={styles.avatar} style={avatarStyle(theme)}>
+    <span className={styles.avatar} data-large={large || undefined} style={avatarStyle(theme)}>
       <span aria-hidden>{initials(name)}</span>
       {started && <span className={styles.dot} role="img" aria-label="Iniciado" />}
     </span>

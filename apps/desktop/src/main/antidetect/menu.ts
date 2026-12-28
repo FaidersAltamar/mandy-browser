@@ -85,6 +85,9 @@ function items(host: AntidetectMenuHost) {
   return { item, hidden, profiles, favorites, zoom, normal };
 }
 
+/** The ⋮ menu's width with its longest labels, measured on macOS 26 (Windows: as the options menu's). Any less and, by the screen's edge, macOS opens it to the left of the point. */
+export const MORE_MENU_WIDTH = platform === 'darwin' ? 246 : 230;
+
 /** ⋮, beside the address. */
 export function buildMoreMenu(host: AntidetectMenuHost): Menu {
   const { item, zoom, normal } = items(host);

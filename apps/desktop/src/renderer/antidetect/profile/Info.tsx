@@ -1,15 +1,17 @@
 /** Información de perfil: what's yours to say of it. No site is told any of this. Saved with its button. */
-import { antidetectOptions, marksUsed, MAX_GROUP, MAX_LABEL, platformStart, PLATFORMS, startPage, tagName, tagOf } from '@chord/core';
+import { marksUsed, MAX_GROUP, MAX_LABEL, platformOf, PLATFORMS, startPage, tagName, tagOf, TAGS } from '@chord/core';
 import { presetStops, type PresetId } from '@chord/tokens';
 import { useState } from 'react';
 import { api } from '../../settings/api';
 import settings from '../../settings/Settings.module.css';
+import { Favicon } from '../../shared/Favicon';
 import styles from '../antidetect.module.css';
-import { Avatar, StateDot, TagMark } from '../look';
+import { Avatar, TagMark } from '../look';
 import pages from '../pages.module.css';
-import { ColorChoice, COLORS, Field } from '../parts';
+import { COLORS } from '../parts';
+import { ColorBox, Form, Line, PickBox, TextBox } from './Boxes';
 import { TwoFactor } from './TwoFactor';
-import { markProfiles, Select, useIdentity, type PageProps } from './shared';
+import { markProfiles, useIdentity, type PageProps } from './shared';
 
 const DAY = 24 * 60 * 60 * 1000;
 function createdText(at: number): string {
@@ -23,10 +25,9 @@ function createdText(at: number): string {
 export function InfoPage(props: PageProps) {
   const { snapshot, chord } = props;
   const about = useIdentity(props).identity.about ?? {};
-  const { states } = antidetectOptions(snapshot.settings);
   const used = marksUsed(snapshot.settings);
   const color: PresetId | null = COLORS.find((c) => JSON.stringify(presetStops(c.id)) === JSON.stringify(chord.theme.stops))?.id ?? null;
-  const was = { name: chord.name, color, platform: about.platform ?? '', tag: tagName(about.tag ?? ''), state: about.state ?? '', group: about.group ?? '', start: about.start ?? '' };
+  const was = { name: chord.name, color, platform: about.platform ?? '', tag: about.tag ?? '', group: about.group ?? '', start: about.start ?? '' };
   const key = JSON.stringify(was);
   const [draft, setDraft] = useState(was);
   // Changed from elsewhere (its menu, its card): shown here too.
@@ -35,18 +36,34 @@ export function InfoPage(props: PageProps) {
     setSeen(key);
     setDraft(was);
   }
+  const [token, setToken] = useState('');
+  const [tokenProblem, setTokenProblem] = useState<string | null>(null);
+  const [tokens, setTokens] = useState(0);
+  /** Its boxes go back to their lists as it's saved. */
+  const [saves, setSaves] = useState(0);
   const edit = (change: Partial<typeof was>) => setDraft({ ...draft, ...change });
   const start = startPage(draft.start);
   const badStart = Boolean(draft.start.trim()) && !start;
   const usable = Boolean(draft.name.trim()) && !badStart;
   const changed = JSON.stringify(draft) !== key;
   const tag = tagOf(draft.tag);
-  const save = () => {
-    if (!changed || !usable) return;
-    const name = draft.name.trim();
-    const look = { ...(name !== was.name ? { name } : {}), ...(draft.color && draft.color !== was.color ? { color: draft.color } : {}) };
-    if (Object.keys(look).length > 0) void api.antidetect.look(chord.id, look);
-    markProfiles(snapshot, [chord], { platform: draft.platform, tag: tag ?? undefined, state: draft.state, group: draft.group.trim(), start: start ?? undefined });
+  const theme = { stops: draft.color ? presetStops(draft.color) : chord.theme.stops };
+  const site = platformOf(draft.platform)?.sites[0];
+  const save = async () => {
+    if (!usable) return;
+    if (changed) {
+      const name = draft.name.trim();
+      const look = { ...(name !== was.name ? { name } : {}), ...(draft.color && draft.color !== was.color ? { color: draft.color } : {}) };
+      if (Object.keys(look).length > 0) void api.antidetect.look(chord.id, look);
+      markProfiles(snapshot, [chord], { platform: draft.platform, tag: tag ?? undefined, group: draft.group.trim(), start: start ?? undefined });
+      setSaves(saves + 1);
+    }
+    if (!token.trim()) return;
+    const { problem } = await api.antidetect.twoFactor(chord.id, token.trim()).catch(() => ({ problem: 'No se pudo guardar la clave.' }));
+    setTokenProblem(problem);
+    if (problem) return;
+    setToken('');
+    setTokens((n) => n + 1);
   };
   return (
     <>
@@ -55,89 +72,66 @@ export function InfoPage(props: PageProps) {
         <span className={styles.fieldNote}>Creado en {createdText(chord.createdAt)}</span>
       </header>
       <form
-        id="profile-info"
-        className={settings.group}
         onSubmit={(e) => {
           e.preventDefault();
-          save();
+          void save();
         }}
       >
-        <Field label="Nombre del perfil">
-          <div className={styles.inline}>
-            <Avatar name={draft.name || chord.name} theme={{ stops: draft.color ? presetStops(draft.color) : chord.theme.stops }} />
-            <input className={styles.input} value={draft.name} maxLength={64} aria-label="Nombre del perfil" onChange={(e) => edit({ name: e.target.value })} />
-          </div>
-        </Field>
-        <Field label="Plataforma" note="Sus sitios se ofrecen al abrir una pestaña nueva, y el primero es la página de inicio si no eliges otra.">
-          <div className={styles.inline}>
-            <Select
-              label="Plataforma"
-              value={draft.platform}
-              options={[{ value: '', label: 'General' }, ...PLATFORMS.map((p) => ({ value: p.id, label: p.name }))]}
-              onChange={(platform) => edit({ platform })}
-            />
-          </div>
-        </Field>
-        <Field label="Etiqueta y color">
-          <div className={styles.inline}>
-            {tag && <TagMark tag={tag} theme={chord.theme} />}
-            <input
-              className={styles.input}
+        <Form>
+          <Line>
+            <Avatar name={draft.name || chord.name} theme={theme} large />
+            <TextBox label="Nombre del perfil" value={draft.name} max={64} onChange={(name) => edit({ name })} />
+          </Line>
+          <PickBox
+            label="Plataforma"
+            value={draft.platform}
+            options={[{ value: '', label: 'General' }, ...PLATFORMS.map((p) => ({ value: p.id, label: p.name }))]}
+            mark={site && <Favicon url={site.url} title={site.title} favicon={null} appearance="dark" />}
+            onChange={(platform) => edit({ platform })}
+          />
+          <TwoFactor
+            chordId={chord.id}
+            typed={token}
+            saved={tokens}
+            problem={tokenProblem}
+            onType={(next) => {
+              setToken(next);
+              setTokenProblem(null);
+            }}
+          />
+          <Line>
+            <PickBox
+              key={`tag ${saves}`}
+              label="Etiqueta"
               value={draft.tag}
-              maxLength={MAX_LABEL}
-              list="profile-tags"
-              placeholder="Sin etiqueta"
-              aria-label="Etiqueta"
-              onChange={(e) => edit({ tag: e.target.value })}
+              options={[...TAGS.map((t) => ({ value: t.id, label: t.name })), ...used.tags.filter((t) => !TAGS.some((own) => own.id === t)).map((t) => ({ value: t, label: tagName(t) }))]}
+              mark={tag && <TagMark tag={tag} theme={theme} />}
+              other="Otra etiqueta…"
+              max={MAX_LABEL}
+              onChange={(next) => edit({ tag: next })}
             />
-            <ColorChoice value={draft.color} onChange={(next) => edit({ color: next })} />
-          </div>
-          <datalist id="profile-tags">
-            {used.tags.map((t) => (
-              <option key={t} value={tagName(t)} />
-            ))}
-          </datalist>
-        </Field>
-        <Field label="Grupo">
-          <input
-            className={styles.input}
+            <ColorBox value={draft.color} stops={chord.theme.stops} onChange={(next) => edit({ color: next })} />
+          </Line>
+          <PickBox
+            key={`group ${saves}`}
+            label="Grupo"
             value={draft.group}
-            maxLength={MAX_GROUP}
-            list="profile-groups"
-            placeholder="Sin grupo"
-            aria-label="Grupo"
-            onChange={(e) => edit({ group: e.target.value })}
+            options={used.groups.map((g) => ({ value: g, label: g }))}
+            other="Nuevo grupo…"
+            max={MAX_GROUP}
+            onChange={(group) => edit({ group })}
           />
-          <datalist id="profile-groups">
-            {used.groups.map((g) => (
-              <option key={g} value={g} />
-            ))}
-          </datalist>
-        </Field>
-        {states.length > 0 && (
-          <Field label="Estado">
-            <div className={styles.inline}>
-              <StateDot color={states.find((s) => s.id === draft.state)?.color ?? null} />
-              <Select label="Estado" value={draft.state} options={[{ value: '', label: 'Sin estado' }, ...states.map((s) => ({ value: s.id, label: s.name }))]} onChange={(state) => edit({ state })} />
-            </div>
-          </Field>
-        )}
-        <Field label="Página de inicio" problem={badStart ? 'Escribe una dirección, como facebook.com.' : null}>
-          <input
-            className={styles.input}
-            value={draft.start}
-            maxLength={2000}
-            placeholder={platformStart(draft.platform) ?? 'https://'}
-            aria-label="Página de inicio"
-            spellCheck={false}
-            onChange={(e) => edit({ start: e.target.value })}
-          />
-        </Field>
+          <TextBox label="Página de inicio" value={draft.start} max={2000} placeholder="Una pestaña nueva" onChange={(next) => edit({ start: next })} />
+          {badStart && (
+            <span className={styles.problem} role="alert">
+              Escribe una dirección, como facebook.com.
+            </span>
+          )}
+        </Form>
+        <button type="submit" className={`${styles.primary} ${pages.save}`} disabled={(!changed && !token.trim()) || !usable}>
+          Guardar ediciones
+        </button>
       </form>
-      <TwoFactor chordId={chord.id} />
-      <button type="submit" form="profile-info" className={`${styles.primary} ${pages.save}`} disabled={!changed || !usable}>
-        Guardar ediciones
-      </button>
     </>
   );
 }

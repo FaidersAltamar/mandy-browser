@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cleanIdentity, cleanStates, MAX_STATES, namesFrom, platformStart, STATE_TEMPLATES, suggestedSites, tagName, tagOf } from '../../src';
+import { cleanIdentity, cleanStates, MAX_STATES, namesFrom, STATE_TEMPLATES, suggestedSites, tagName, tagOf } from '../../src';
 
 describe('how profiles are told apart', () => {
   it('a tag is one of Mandy’s by its name, or your own words', () => {
@@ -18,8 +18,6 @@ describe('how profiles are told apart', () => {
   });
 
   it('a platform gives its start page and its sites', () => {
-    expect(platformStart('meta')).toBe('https://www.facebook.com/');
-    expect(platformStart(undefined)).toBeNull();
     expect(suggestedSites('meta').map((s) => s.title)).toContain('Anuncios');
     expect(suggestedSites(undefined).map((s) => s.title)).toEqual(['Iphey', 'Pixelscan']);
   });
