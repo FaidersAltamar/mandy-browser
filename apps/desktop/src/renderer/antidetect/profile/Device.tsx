@@ -8,6 +8,7 @@ import { api } from '../../settings/api';
 import { Row, SectionHeader, Switch } from '../../settings/controls';
 import settings from '../../settings/Settings.module.css';
 import styles from '../antidetect.module.css';
+import { Info } from '../Hints';
 import { Select, Shield, TextValue, useIdentity, useView, withValues, withVector, type PageProps } from './shared';
 
 /** A page that reads the fingerprint back. */
@@ -42,10 +43,32 @@ const KINDS = [
   { key: 'speakers', label: 'Altavoces' },
 ] as const;
 
+/** What each thing is, for who doesn't know its name. */
+const ABOUT: Record<string, string> = {
+  'Navegador (User-Agent)': 'El texto con el que el navegador dice a cada sitio qué programa y qué sistema usas.',
+  'Núcleos de CPU': 'Cuántos núcleos dice tener el procesador. Junto con lo demás, ayuda a reconocer un equipo.',
+  'Memoria RAM': 'Los sitios solo ven una cifra redondeada, de 8 GB como mucho en la mayoría de los navegadores.',
+  'Resolución de pantalla': 'El tamaño de tu pantalla. Uno poco común te distingue de los demás.',
+  Idioma: 'Los idiomas en los que pides las páginas, por orden de preferencia.',
+  'Zona horaria': 'La hora de tu computadora. Si no es la del país de la IP, el sitio puede notarlo.',
+  Geolocalización: 'Las coordenadas que recibe un sitio cuando le das permiso para ver tu ubicación.',
+  Canvas: 'El sitio dibuja una imagen oculta. Cada equipo la pinta con diferencias mínimas, y con ellas te reconoce.',
+  'Tarjeta gráfica (WebGL)': 'El nombre de tu tarjeta gráfica, que las páginas con gráficos 3D pueden leer.',
+  Audio: 'El sitio procesa un sonido que no se oye. El resultado cambia un poco de un equipo a otro.',
+  Fuentes: 'Las tipografías instaladas. La lista suele ser distinta en cada computadora.',
+  'Dispositivos de medios': 'Cuántas cámaras, micrófonos y altavoces hay conectados.',
+  'Client Rects': 'Las medidas exactas de los textos y las cajas de una página, que varían un poco según el equipo.',
+  WebRTC: 'Lo que usan las videollamadas. Sin protección, puede mostrar tu IP real aunque uses un proxy.',
+  'Bloquear puertos': 'Un sitio puede probar puertos de tu computadora para saber qué programas tienes abiertos.',
+  Semilla: 'De este código salen el dispositivo y el ruido del perfil: con el mismo, siempre se ve igual.',
+};
+
 function Param({ label, mode, manual = true, modes, note, onMode, children }: { label: string; mode: Mode; manual?: boolean; modes?: { value: Mode; label: string }[]; note: ReactNode; onMode(mode: Mode): void; children?: ReactNode }) {
   return (
     <div className={styles.param} role="group" aria-label={label}>
-      <span className={styles.fieldLabel}>{label}</span>
+      <span className={styles.fieldLabel}>
+        {label} {ABOUT[label] && <Info>{`${label}\n${ABOUT[label]}`}</Info>}
+      </span>
       <div className={styles.paramControls}>
         <Select label={`${label}: modo`} value={mode} options={modes ?? (manual ? MODES : MODES.slice(0, 2))} onChange={(m) => onMode(m as Mode)} />
         {children}
@@ -222,7 +245,9 @@ export function DevicePage(props: PageProps) {
           {ports === 'manual' && Array.isArray(values.ports) && <TextValue wide label="Puertos bloqueados" value={values.ports.join(', ')} usable={(t) => readPorts(t) !== null} onChange={(t) => set({ ports: readPorts(t)! })} />}
         </Param>
         <div className={styles.param}>
-          <span className={styles.fieldLabel}>Semilla</span>
+          <span className={styles.fieldLabel}>
+            Semilla <Info>{`Semilla\n${ABOUT['Semilla']}`}</Info>
+          </span>
           <div className={styles.paramControls}>
             <TextValue wide label="Semilla" value={identity.seed} usable={isSeed} onChange={(seed) => save({ ...identity, seed })} />
             <button type="button" className={styles.button} onClick={() => save({ ...identity, seed: generateSeed() })}>

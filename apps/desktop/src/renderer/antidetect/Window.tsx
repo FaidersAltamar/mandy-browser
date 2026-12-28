@@ -3,13 +3,15 @@
  * under them, its favorites, and the panel of profiles at the left. Nothing of the normal version's sidebar is in it.
  */
 import { antidetectOptions, favoritesBar, hostOf, isInternalUrl, sortedFavorites, tabsInOrder, type BarFavorite, type Chord, type FavoritesBar as FavoritesBarShown, type LiveTab, type State, type TabNode } from '@chord/core';
-import type { PagesBar } from '@chord/ipc';
+import type { PagesBar, SystemInfo } from '@chord/ipc';
 import type { Appearance } from '@chord/tokens';
 import { AppWindow, ArrowLeft, ArrowRight, Contrast, EllipsisVertical, Folder, House, Lock, Globe, PanelLeft, PanelLeftClose, Plus, Star, StarOff, Volume2, VolumeX, X } from 'lucide-react';
 import { useEffect, useRef, useState, type DragEvent, type MouseEvent, type ReactNode } from 'react';
 import { Favicon } from '../shared/Favicon';
 import { displayHost, pageTitle } from '../shared/site';
 import { api } from '../shell/api';
+import { useKeys } from '../shell/keys';
+import { Hints } from './Hints';
 import { ProfilePanel, TrashPanel } from './Panel';
 import { ModeButton, addProfile, startProfile, under } from './ShellParts';
 import { viewNamed } from './views';
@@ -94,6 +96,7 @@ function Tab({
           type="button"
           className={styles.tabTool}
           aria-label={tab.muted ? 'Activar sonido de la pestaña' : 'Silenciar pestaña'}
+          title={tab.muted ? 'Activar sonido' : 'Silenciar'}
           onClick={() =>
             void api.state.dispatch({
               t: 'tab.mute',
@@ -240,6 +243,7 @@ export interface AntidetectWindowProps {
   bar: PagesBar | null;
   collapsed: boolean;
   appearance: Appearance;
+  info: SystemInfo;
   /** Where ⌘L grows from. */
   addressRef(el: HTMLElement | null): (() => void) | undefined;
   onAddress(el: HTMLElement): void;
@@ -254,7 +258,8 @@ export interface AntidetectWindowProps {
   resize: ReactNode;
 }
 
-export function AntidetectWindow({ state, windowId, chord, active, bar, collapsed, appearance, addressRef, onAddress, onOptions, ...part }: AntidetectWindowProps) {
+export function AntidetectWindow({ state, windowId, chord, active, bar, collapsed, appearance, info, addressRef, onAddress, onOptions, ...part }: AntidetectWindowProps) {
+  const { withKeys } = useKeys(info);
   const own = active ? isInternalUrl(active.url) : false;
   const host = active && !own ? displayHost(active.url) : '';
   const site = active ? hostOf(active.url) : null;
@@ -278,14 +283,14 @@ export function AntidetectWindow({ state, windowId, chord, active, bar, collapse
               type="button"
               className={styles.profilesButton}
               aria-expanded={!collapsed}
-              title={collapsed ? 'Mostrar perfiles' : 'Ocultar perfiles'}
+              title={withKeys(collapsed ? 'Mostrar perfiles' : 'Ocultar perfiles', 'view.toggleSidebar')}
               onClick={() => void api.action.run('view.toggleSidebar')}
             >
               {collapsed ? <PanelLeft {...ICON} /> : <PanelLeftClose {...ICON} />}
               <span>Perfiles</span>
             </button>
             <TabStrip state={state} windowId={windowId} chord={chord} activeId={active?.id ?? null} appearance={appearance} />
-            <button type="button" className={styles.icon} aria-label="Nueva pestaña" title="Nueva pestaña" onClick={() => void api.action.run('tab.new')}>
+            <button type="button" className={styles.icon} aria-label="Nueva pestaña" title={withKeys('Nueva pestaña', 'tab.new')} onClick={() => void api.action.run('tab.new')}>
               <Plus {...ICON} />
             </button>
           </div>
@@ -296,7 +301,7 @@ export function AntidetectWindow({ state, windowId, chord, active, bar, collapse
               type="button"
               className={styles.address}
               data-address
-              title={own ? '' : (active?.url ?? '')}
+              title={host ? `${withKeys('Editar dirección', 'address.edit')}\n${active?.url ?? ''}` : withKeys('Buscar o ir a una dirección', 'address.edit')}
               aria-label={host ? `Dirección: ${host}` : 'Busca o escribe una dirección'}
               onClick={(e) => onAddress(e.currentTarget)}
             >
@@ -322,7 +327,7 @@ export function AntidetectWindow({ state, windowId, chord, active, bar, collapse
               aria-label="Favorito"
               aria-pressed={starred}
               disabled={!host}
-              title={starred ? 'Quitar de favoritos' : 'Añadir a favoritos'}
+              title={withKeys(starred ? 'Quitar de favoritos' : 'Añadir a favoritos', 'tab.favorite')}
               onClick={() => void api.action.run('tab.favorite')}
             >
               <Star {...ICON} fill={starred ? 'currentColor' : 'none'} />
@@ -360,6 +365,7 @@ export function AntidetectWindow({ state, windowId, chord, active, bar, collapse
           {part.resize}
         </nav>
       )}
+      <Hints />
     </>
   );
 }

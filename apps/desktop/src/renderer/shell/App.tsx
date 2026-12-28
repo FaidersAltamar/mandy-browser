@@ -751,6 +751,7 @@ export function App({ info: infoSource, mirror, toasts }: { info: Live<SystemInf
               bar={pagesBar}
               collapsed={collapsed}
               appearance={appearance}
+              info={info}
               addressRef={anchorRef}
               onAddress={editAddressAt}
               onOptions={openOptions}

@@ -4,8 +4,11 @@ import { api } from '../../settings/api';
 import { Row, SectionHeader } from '../../settings/controls';
 import settings from '../../settings/Settings.module.css';
 import styles from '../antidetect.module.css';
+import { Info } from '../Hints';
 import { CookieFields, cookieBytes, cookiesText, NO_COOKIES } from '../parts';
 import type { PageProps } from './shared';
+
+const HOW = 'Cómo importar cookies\nEn el otro navegador, abre el sitio con tu cuenta y exporta sus cookies con una extensión, como Cookie-Editor.\nPega aquí el texto o elige el archivo: vale JSON y cookies.txt.\nQuien tenga esas cookies puede entrar en tu cuenta: borra el archivo al terminar.';
 
 export function CookiesPage({ chord }: PageProps) {
   const [draft, setDraft] = useState(NO_COOKIES);
@@ -35,7 +38,10 @@ export function CookiesPage({ chord }: PageProps) {
   return (
     <>
       <SectionHeader title="Gestionar cookies" description={`Las de ${chord.name}: ningún otro perfil las comparte.`} />
-      <h2 className={settings.groupTitle}>Importar cookies</h2>
+      <h2 className={settings.groupTitle}>
+        Importar cookies
+        <Info>{HOW}</Info>
+      </h2>
       <div className={settings.group}>
         <CookieFields
           draft={draft}

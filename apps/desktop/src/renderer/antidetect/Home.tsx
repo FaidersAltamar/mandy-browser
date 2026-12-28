@@ -7,6 +7,7 @@ import { api } from '../home/api';
 import home from '../home/Home.module.css';
 import { ChordMark } from '../shared/ChordMark';
 import { Favicon } from '../shared/Favicon';
+import { Hints } from './Hints';
 import styles from './home.module.css';
 import { Avatar } from './look';
 
@@ -40,7 +41,7 @@ export function AntidetectHome({ snapshot, appearance }: { snapshot: HomeSnapsho
                 <a
                   className={styles.site}
                   href={site.url}
-                  title={site.url}
+                  title={`${site.title}\n${site.url}`}
                   onClick={(e) => {
                     e.preventDefault();
                     void api.home.go(site.url);
@@ -57,11 +58,12 @@ export function AntidetectHome({ snapshot, appearance }: { snapshot: HomeSnapsho
         </section>
       )}
       {chord && theme && (
-        <p className={styles.who} title={profile ? `${profile.device}\n${profile.proxy ?? 'Sin proxy propio: los sitios ven tu IP'}` : undefined}>
+        <p className={styles.who} title={profile ? `${chord.name}\n${profile.device}\n${profile.proxy ?? 'Sin proxy propio: los sitios ven tu IP'}` : undefined}>
           <Avatar name={chord.name} theme={theme} />
           <span>{chord.name}</span>
         </p>
       )}
+      <Hints />
     </main>
   );
 }

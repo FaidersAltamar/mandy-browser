@@ -68,6 +68,12 @@ export function ProfilePanel({
   const dueOnly = dueWanted && staged;
   const due = dueAmong(all, state.settings, now);
   const dueText = [due.late > 0 && `${due.late} con plazo vencido`, due.today > 0 && `${due.today} ${due.today === 1 ? 'vence' : 'vencen'} hoy`].filter(Boolean).join(' · ');
+  const running = all.filter((c) => started.has(c.id)).length;
+  const startedIn = (list: Chord[]) => {
+    const n = list.filter((c) => started.has(c.id)).length;
+    return n === 0 ? 'Ninguno iniciado' : n === 1 ? '1 iniciado' : `${n} iniciados`;
+  };
+  const activity = [startedIn(all), all.length > running && `${all.length - running} en pausa`, dueText].filter(Boolean).join('\n');
   const filtered = startedOnly || dueOnly;
   const inFilter = all.filter((c) => (!startedOnly || started.has(c.id)) && (!dueOnly || dueOf(identityOf(state.settings, c).about, options.states, now) !== null));
   const groups = listProfiles(inFilter, state.settings, { order, search, view, empty: filtered || search.trim() ? [] : options.groups });
@@ -225,8 +231,10 @@ export function ProfilePanel({
         </header>
       ) : (
         <header className={styles.panelHead}>
-          <h2 className={styles.panelTitle}>Perfiles</h2>
-          <span className={styles.count}>{filtered ? `${inFilter.length} de ${all.length}` : all.length}</span>
+          <div className={styles.panelName} title={activity} data-dot={running > 0 ? 'started' : 'none'}>
+            <h2 className={styles.panelTitle}>Perfiles</h2>
+            <span className={styles.count}>{filtered ? `${inFilter.length} de ${all.length}` : all.length}</span>
+          </div>
           <button
             type="button"
             className={styles.icon}
@@ -284,6 +292,7 @@ export function ProfilePanel({
                   type="button"
                   className={styles.group}
                   aria-expanded={!folded}
+                  title={`${profiles.length === 0 ? 'Sin perfiles' : profiles.length === 1 ? '1 perfil' : `${profiles.length} perfiles`}\n${startedIn(profiles)}`}
                   onClick={() => set({ folded: folded ? options.folded.filter((g) => g !== key) : [...options.folded, key] })}
                   onContextMenu={(e) => view === 'groups' && void groupMenu(e, group)}
                 >
@@ -445,7 +454,9 @@ function Card({
       onPointerDown={() => hover && void api.antidetect.point(null)}
     >
       <button type="button" className={styles.cardOpen} aria-current={current || undefined} aria-pressed={picked ?? undefined} title={hover ? undefined : card} onClick={(e) => onOpen(e.metaKey || e.ctrlKey)}>
-        <Avatar name={chord.name} theme={chord.theme} started={started} />
+        <span title={started ? 'Iniciado' : 'En pausa'} data-dot={started ? 'started' : 'none'}>
+          <Avatar name={chord.name} theme={chord.theme} started={started} />
+        </span>
         <span className={styles.cardText}>
           <span className={styles.cardName}>{chord.name}</span>
           {notes && note && <span className={styles.cardNote}>{note}</span>}

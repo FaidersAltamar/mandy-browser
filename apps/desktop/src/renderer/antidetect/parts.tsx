@@ -20,6 +20,7 @@ import { useId, useRef, useState, type ClipboardEvent, type DragEvent, type Reac
 import { api } from '../settings/api';
 import { RadioGroup, Segmented } from '../settings/controls';
 import styles from './antidetect.module.css';
+import { Info } from './Hints';
 
 export const COLORS: { id: PresetId; name: string }[] = [
   { id: 'harbor', name: 'Puerto' },
@@ -31,10 +32,12 @@ export const COLORS: { id: PresetId; name: string }[] = [
   { id: 'meadow', name: 'Pradera' },
 ];
 
-export function Field({ label, note, problem, children }: { label: string; note?: ReactNode; problem?: string | null; children: ReactNode }) {
+export function Field({ label, about, note, problem, children }: { label: string; about?: string; note?: ReactNode; problem?: string | null; children: ReactNode }) {
   return (
     <div className={styles.field}>
-      <span className={styles.fieldLabel}>{label}</span>
+      <span className={styles.fieldLabel}>
+        {label} {about && <Info>{`${label}\n${about}`}</Info>}
+      </span>
       {children}
       {problem ? (
         <span className={styles.problem} role="alert">
@@ -173,7 +176,7 @@ export const placeText = (place: Place): string => `${[place.city, place.country
 /** The address a seller gives to change the proxy's IP. `savedAt`: the host of the one that's kept, whose text is never shown again. */
 export function ChangeUrlField({ value, savedAt, onChange, onForget }: { value: string; savedAt: string | null; onChange(value: string): void; onForget?(): void }) {
   return (
-    <Field label="URL para cambiar la IP (opcional)" problem={changeUrlOf(value) === undefined ? 'Escribe una dirección que empiece por http:// o https://.' : null} note="Si tu proveedor te da una, el menú del perfil la usa en Cambiar IP. Se guarda cifrada.">
+    <Field label="URL para cambiar la IP (opcional)" about="Los proxies móviles y residenciales con IP dinámica suelen traer un enlace que pide una IP nueva. Lo encuentras en el panel de tu proveedor, a veces como «rotación» o «reset»." problem={changeUrlOf(value) === undefined ? 'Escribe una dirección que empiece por http:// o https://.' : null} note="Si tu proveedor te da una, el menú del perfil la usa en Cambiar IP. Se guarda cifrada.">
       <div className={styles.inline}>
         <input className={styles.input} value={value} placeholder={savedAt ? `Guardada (${savedAt})` : 'https://'} aria-label="URL para cambiar la IP" autoComplete="off" spellCheck={false} onChange={(e) => onChange(e.target.value)} />
         {savedAt && !value && onForget && (

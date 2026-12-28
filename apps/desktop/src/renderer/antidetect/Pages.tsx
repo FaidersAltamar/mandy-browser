@@ -12,6 +12,7 @@ import { chordStyle, useRootColorScheme } from '../shared/theme';
 import { ChangeIpDialog, FavoriteDialog, FolderDialog, GroupNameDialog, SiteLookDialog } from './Boxes';
 import { BulkSpaces } from './BulkSpaces';
 import { ImportPage } from './Import';
+import { Hints } from './Hints';
 import { EraseDialog, GroupDialog, NoteDialog, RenameDialog, TagDialog, TrashDialog } from './Marks';
 import { NewSpace } from './NewSpace';
 import styles from './pages.module.css';
@@ -117,6 +118,7 @@ export function Pages({
           </div>
         )}
         {place !== 'page' && place !== 'beside' && <View key={shown.n} shown={shown} {...rest} />}
+        <Hints />
       </div>
     </MotionConfig>
   );

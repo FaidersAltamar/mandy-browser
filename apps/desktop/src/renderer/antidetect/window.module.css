@@ -296,6 +296,14 @@
   block-size: var(--size-footer);
 }
 
+/* Its name and how many: what they're doing is said as you point at it. */
+.panelName {
+  display: flex;
+  gap: var(--space-1);
+  align-items: center;
+  margin-inline-end: auto;
+}
+
 .panelTitle {
   margin: 0;
   padding-inline-start: var(--space-2);
