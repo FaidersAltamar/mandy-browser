@@ -316,7 +316,7 @@ const AUDITED: Record<string, [Site['kind'], string, string][]> = {
       "Developer Mode's light/dark, print and JavaScript switches, through the debugger queue, on a tab of yours only (never offered on an agent's page); detached only if it attached it (mine)",
     ],
   ],
-  'fingerprint.ts': [
+  'antidetect/fingerprint.ts': [
     [
       'debugger',
       'debug',

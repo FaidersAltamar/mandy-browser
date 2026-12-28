@@ -1,0 +1,45 @@
+/* The antidetect mode in the sidebar: its button and its spaces' sign. Tokens only. */
+
+/* An antidetect space's sign: quiet as the icons beside it, a button to its identity. */
+.identitySign {
+  display: grid;
+  flex: none;
+  place-items: center;
+  inline-size: var(--size-hit-min);
+  block-size: var(--size-hit-min);
+  margin-inline: calc(var(--size-hit-min) / -4);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--color-fg-subtle);
+}
+
+.identitySign:hover {
+  background: var(--color-item-hover);
+  color: var(--color-fg);
+}
+
+/* Normal or antidetect (the sidebar's footer): filled with the accent while it's antidetect, so the mode is never in doubt. */
+.modeButton {
+  display: grid;
+  place-items: center;
+  inline-size: var(--size-icon-button);
+  block-size: var(--size-icon-button);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-fg-muted);
+  -webkit-app-region: no-drag;
+}
+
+.modeButton:hover {
+  background: var(--color-item-hover);
+  color: var(--color-fg);
+}
+
+.modeButton[aria-pressed='true'] {
+  background: var(--color-accent);
+  color: var(--color-accent-fg);
+}

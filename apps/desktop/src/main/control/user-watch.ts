@@ -40,7 +40,7 @@ function unpackaged(): boolean {
 import { withDebugger } from '../debugger-queue';
 import { isReleaseAlert } from '../dialog-release';
 import { navigationUnderWay, reachConflict, reachMembers, reachReady, reachSiteKnown, reachSiteOf, reachSites, reachUnknown, type ReachConflict } from './reach';
-import { ofIdentity } from '../fingerprint';
+import { ofIdentity } from '../antidetect/fingerprint';
 import { frameSessionsOf, onTrip, tabTripped, tripTab } from './frame-sends';
 import { answerSend, failHeld, failHeldFrom, holdSends, holding, sendHoldDeps, sendsGoingFrom, unholdSends, type SendHoldDeps } from './sends';
 import { FRAME_PATTERNS, FrameResponses, onAgentActed, TAIL_MS, type HeldAction } from './frame-response-hold';

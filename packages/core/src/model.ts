@@ -13,7 +13,7 @@ import type { ImportRecord } from './import';
 import { DEFAULT_LISTEN, type ListenSettings } from './listen';
 import { DEFAULT_READER, type ReaderSettings } from './reader';
 import { DEFAULT_PASSWORD_SETTINGS, type PasswordSettings } from './passwords';
-import { DEFAULT_IDENTITY_SETTINGS, type IdentitySettings } from './identity';
+import { DEFAULT_IDENTITY_SETTINGS, type IdentitySettings } from './antidetect/identity';
 import type { ProxySettings } from './proxy';
 import type { PageThreat, ThreatKind } from './safe-browsing';
 import type { ActionId, ShortcutOverrides } from './shortcuts';

@@ -1,10 +1,13 @@
 import { enablePatches } from 'immer';
 import { describe, expect, it } from 'vitest';
-import { apply, chordsFor, emptyState, identityOf, isAntidetect, nodeList, reopenableIndex, sortedChords, type Command, type Context, type State } from '../src';
+import { antidetectProfileId, apply, chordsFor, emptyState, identityOf, isAntidetect, newIdentity, nodeList, reopenableIndex, seedOf, sortedChords, type Command, type Context, type NewSpace, type State } from '../../src';
 
 enablePatches();
 
 const theme = { stops: [{ l: 0.72, c: 0.12, h: 270 }], grain: 0.2, appearance: 'auto' as const };
+
+/** As main makes one: its ids, and an identity with a seed of its own. */
+const space = (name: string, more: Partial<NewSpace> = {}): NewSpace => ({ id: `s-${name}`, profileId: antidetectProfileId(name), name, icon: 'x', theme, identity: newIdentity(seedOf(name)), proxy: null, ...more });
 
 function setup() {
   let n = 0;
@@ -24,7 +27,8 @@ function setup() {
     return result;
   };
   const create = (name: string, antidetect = false) => {
-    run({ t: 'chord.create', windowId: 'w1', name, icon: 'x', theme, ...(antidetect ? { antidetect } : {}) });
+    if (antidetect) run({ t: 'antidetect.create', windowId: 'w1', spaces: [space(name)] });
+    else run({ t: 'chord.create', windowId: 'w1', name, icon: 'x', theme });
     return Object.values(box.state.chords).find((c) => c.name === name)!;
   };
   return { box, run, create, active: () => box.state.windows['w1']!.activeChordId, shown: () => chordsFor(box.state, 'w1').map((c) => c.name) };
@@ -113,5 +117,32 @@ describe('antidetect spaces', () => {
     expect(reopenableIndex(t.box.state, 'w1')).toBe(0);
     t.run({ t: 'window.mode', windowId: 'w1', antidetect: false });
     expect(reopenableIndex(t.box.state, 'w1')).toBe(-1);
+  });
+
+  it('many are made at once, each with its proxy, and no window goes to them', () => {
+    const t = setup();
+    const proxy = { mode: 'server' as const, server: { scheme: 'http' as const, host: 'proxy.example', port: 8080, bypass: [] }, pac: null };
+    t.run({ t: 'antidetect.create', windowId: null, spaces: [space('A', { proxy }), space('B')] });
+    expect(t.active()).toBe('c1');
+    expect(sortedChords(t.box.state).map((c) => [c.name, c.proxy ?? null])).toEqual([['Personal', null], ['A', proxy], ['B', null]]);
+  });
+
+  it('one is never made with another’s sign-ins, nor without the proxy it was asked with', () => {
+    const t = setup();
+    const broken = { mode: 'server', server: null, pac: null } as never;
+    t.run({ t: 'antidetect.create', windowId: 'w1', spaces: [space('A', { profileId: 'default' }), space('B', { proxy: broken })] });
+    expect(Object.keys(t.box.state.chords)).toEqual(['c1']);
+    expect(t.active()).toBe('c1');
+  });
+
+  it('the identity of a space gone for good goes; one that Undo can bring back stays', () => {
+    const t = setup();
+    const a = t.create('A', true);
+    t.run({ t: 'chord.delete', chordId: a.id });
+    t.create('B', true);
+    expect(Object.keys(t.box.state.settings.identity.chords)).toEqual([a.id, 's-B']);
+    t.box.state = { ...t.box.state, deletedChords: [] };
+    t.create('C', true);
+    expect(Object.keys(t.box.state.settings.identity.chords)).toEqual(['s-B', 's-C']);
   });
 });

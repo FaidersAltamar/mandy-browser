@@ -13,7 +13,6 @@ import {
   agentActions,
   PRESSURE_SLEEP_AFTER_MS,
   SLEEP_AFTER_MS,
-  isAntidetectProfile,
   isPrivateProfile,
   isPrivateWindow,
   privateWindowOf,
@@ -127,7 +126,7 @@ import { osKeys, testKeys } from './passwords/keys';
 import { PasswordService } from './passwords/service';
 import { PasswordTransfers } from './passwords/transfer';
 import { createPasswordDetector } from './passwords/detector';
-import { markAntidetect } from './fingerprint';
+import { Antidetect } from './antidetect/service';
 import { proxies } from './proxy';
 import { Quitting } from './quit';
 import { pageGate } from './page-gate';
@@ -379,10 +378,12 @@ const adBlockingServer = app.isPackaged ? undefined : process.env['CHORD_AD_BLOC
  * What a page's first load waits for in its session: its proxy being set, its chord's ad-blocking rules being on (#189), and
  * its extensions having their content scripts (#714).
  */
+const antidetect = new Antidetect({ proxyReady: (ses) => proxies.ready(ses), apart: (create) => proxies.exempt(create) });
 const pageReady = pageGate<Session>({
   proxy: (ses) => proxies.ready(ses),
   rules: (ses) => adBlocking.pending(ses),
   scripts: (ses) => browser?.extensions.scriptsPending(ses) ?? null,
+  place: (ses) => antidetect.ready(ses),
 });
 const adBlocking = new AdBlocking(
   {
@@ -762,6 +763,11 @@ function registerIpc(): void {
   handle('extensions:review', ({ profileId, id }, sender) => browser!.extensions.held.review(profileId, id, browser!.windowFor(sender)?.id));
   handle('extensions:update', () => browser!.extensions.checkForUpdates());
   handle('settings:chordSignIns', ({ chordId, separate }) => browser!.setSeparateSignIns(chordId, separate));
+  handle('antidetect:create', antidetect.handlers.create);
+  handle('antidetect:test', antidetect.handlers.test);
+  handle('antidetect:view', antidetect.handlers.view);
+  handle('antidetect:proxy', antidetect.handlers.proxy);
+  handle('antidetect:cookies', antidetect.handlers.cookies);
   handle('settings:chordProxy', ({ chordId, proxy }) => browser!.setChordProxy(chordId, proxy));
   handle('settings:defaultBrowser', () => defaultBrowserStatus());
   handle('settings:updateStatus', () => updates.status());
@@ -1182,7 +1188,7 @@ if (!app.requestSingleInstanceLock()) {
   app.on('web-contents-created', (_event, contents) => browser?.extensions.watchClicks(contents));
   // A site or proxy asking for a username and password: Chord's own box over the tab, or cancelled.
   app.on('login', (event, contents, details, info, callback) => {
-    if (httpAuth.login(contents, details, info, callback)) event.preventDefault();
+    if (antidetect.login(contents, details, info, callback) || httpAuth.login(contents, details, info, callback)) event.preventDefault();
   });
   // macOS hands links and files over as events, from launch onward.
   app.on('open-url', (event, url) => {
@@ -1362,7 +1368,7 @@ if (!app.requestSingleInstanceLock()) {
         });
         // Once its proxy is in use: a dictionary download inside the proxy's check fails for the run (#464 r3).
         applySpellcheckWhenReady(ses, spellingSettings, proxies.ready(ses));
-        if (isAntidetectProfile(profileId)) markAntidetect(ses, profileId);
+        antidetect.mark(ses, profileId);
         profiles.set(profileId, ses);
       }
       return ses;
@@ -1544,6 +1550,7 @@ if (!app.requestSingleInstanceLock()) {
       uiSession: ui,
       profileSession,
       profileOf: (ses) => [...profiles].find(([, made]) => made === ses)?.[0],
+      antidetect,
       permissions,
       programs: {
         own: app.getName(),

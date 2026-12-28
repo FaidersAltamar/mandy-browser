@@ -43,7 +43,7 @@ function authorize(channel: InvokeChannel, event: IpcMainInvokeEvent): void {
 }
 
 /** Channels whose requests can carry a password or a passphrase, or what you typed for a page (`dialog:`). */
-const SECRET_CHANNELS = ['passwords:', 'auth:', 'export:', 'importFile:', 'sync:', 'dialog:'];
+const SECRET_CHANNELS = ['passwords:', 'auth:', 'export:', 'importFile:', 'sync:', 'dialog:', 'antidetect:'];
 
 const MAX_PAYLOAD_DEPTH = 64;
 

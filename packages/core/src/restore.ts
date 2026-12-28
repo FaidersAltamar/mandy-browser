@@ -48,7 +48,7 @@ import { isWholeAlways } from './app-link-kinds';
 import { cleanOverrides } from './bindings';
 import { DICTATION_KINDS } from './dictation';
 import { cleanDevtoolsSettings } from './devtools';
-import { cleanIdentitySettings } from './identity';
+import { cleanIdentitySettings } from './antidetect/identity';
 import { ARCHIVE_AFTER_MS } from './idle';
 import { SEARCH_ENGINES } from './input';
 import { routeKey } from './links';

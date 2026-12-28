@@ -9,6 +9,13 @@ import { pressedByYou } from './pressed';
 
 const api: SettingsApi = {
   system: systemApi,
+  antidetect: {
+    create: (spaces) => invoke('antidetect:create', { spaces }),
+    test: (proxy, login) => invoke('antidetect:test', { proxy, login }),
+    view: (chordId, check = false) => invoke('antidetect:view', { chordId, check }),
+    proxy: (chordId, proxy, login) => invoke('antidetect:proxy', { chordId, proxy, login }),
+    cookies: (chordId, cookies) => invoke('antidetect:cookies', { chordId, cookies }),
+  },
   settings: {
     snapshot: () => invoke('settings:snapshot'),
     onChange: (listener) => subscribe('settings:changed', listener),

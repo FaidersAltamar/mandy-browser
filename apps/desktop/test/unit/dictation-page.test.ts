@@ -26,7 +26,8 @@ describe('the engine page’s session', () => {
   it('is made in one place, outside Chord’s proxies, and sealed before anything opens in it', () => {
     expect(having('chord-dictation-engine')).toEqual(['dictation/page.ts']);
     expect(having('chord-dictation-microphone')).toEqual(['dictation/microphone.ts']);
-    expect(having('proxies.exempt')).toEqual(['dictation/walls.ts']);
+    // index.ts: the antidetect wizard's test of a proxy, which opens no page (antidetect/service.ts).
+    expect(having('proxies.exempt')).toEqual(['dictation/walls.ts', 'index.ts']);
     expect(having('{ seal, ', 'function seal')).toEqual(['dictation/walls.ts', 'proxy.ts']);
     expect(having('new WalledSession')).toEqual(['dictation/microphone.ts', 'dictation/page.ts']);
     expect(times(main.find(({ name }) => name === 'dictation/walls.ts')!.text, 'fromPartition')).toBe(1);

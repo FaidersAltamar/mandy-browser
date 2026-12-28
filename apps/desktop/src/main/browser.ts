@@ -52,7 +52,6 @@ import {
   openedTab,
   uuidv7,
   nodeOf,
-  identityOf,
   isAntidetect,
   chordsLike,
   nodeList,
@@ -140,7 +139,7 @@ import {
 } from 'electron';
 import { CONSENT_FRAME, COOKIE_SCRIPT, COOKIE_WORLD } from './cookie-banners';
 import { DevMode, isDevSite } from './dev-mode';
-import { antidetectProfileOf, Fingerprint } from './fingerprint';
+import type { Antidetect } from './antidetect/service';
 import { isWebStoreUrl, STORE_BANNER_SCRIPT, STORE_WORLD, storeHashFor } from './store-banner';
 import type { ExtensionStore } from './extension-store';
 import { extensionIdFrom } from './extensions/crx';
@@ -260,6 +259,8 @@ export interface BrowserOptions {
   profileSession(profileId: string): Session;
   /** The profile whose session this is, if it's one made already (never makes one). */
   profileOf(session: Session): string | undefined;
+  /** The antidetect mode: nothing for a normal space's pages. */
+  antidetect: Pick<Antidetect, 'connect' | 'attach'>;
   /** Answers permission requests; connected here once the store exists. */
   permissions: PermissionBroker;
   /** The programs links open (#712): the system's. */
@@ -421,8 +422,6 @@ export class Browser {
   /** Mandy's extension store, once main has made it (extension-store.ts). */
   extensionStore: ExtensionStore | null = null;
   readonly devMode = new DevMode();
-  /** Antidetección: a spoofed device for a space whose identity is on (fingerprint.ts). */
-  readonly fingerprint = new Fingerprint();
   /** Pages being translated now, by tab: Translate again stops it. */
   private readonly translations = new Map<NodeId, AbortController>();
   /** Some window shows an agent's bar (S18): syncAgentBars has bars to take down even once no agent is left. */
@@ -760,11 +759,7 @@ export class Browser {
           this.media.attach(contents, nodeId);
           this.devMode.watch(contents);
           // An antidetect space's page (in its session, whatever shows it): its device, before its first page's scripts run.
-          const antidetect = antidetectProfileOf(contents);
-          if (antidetect) {
-            const chord = Object.values(this.store.state.chords).find((c) => c.profileId === antidetect);
-            this.fingerprint.attach(contents, identityOf(this.store.state.settings, chord ?? { id: '', profileId: antidetect }));
-          }
+          options.antidetect.attach(contents);
           this.turnDownCookies(contents, nodeId);
           this.offerStoreInstall(contents);
         }
@@ -1253,6 +1248,16 @@ export class Browser {
       this.tabs.restoreHistoryOnLoad(nodeId as NodeId, nav);
       this.histories.restored(nodeId as NodeId, nav);
     }
+    options.antidetect.connect({
+      state: () => this.store.state,
+      dispatch: (command) => this.store.dispatch(command),
+      setProxy: (chordId, proxy) => this.setChordProxy(chordId, proxy),
+      window: () => {
+        const w = this.lastNormalWindow();
+        return w ? { id: w.id, show: () => w.window.focus() } : null;
+      },
+      profileSession: (profileId) => options.profileSession(profileId),
+    });
     options.permissions.connect({
       state: () => this.store.state,
       dispatch: (command) => this.store.dispatch(command),

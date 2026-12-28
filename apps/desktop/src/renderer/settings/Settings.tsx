@@ -23,7 +23,7 @@ import { ExtensionsSection } from './Extensions';
 import { PrivacySection } from './Privacy';
 import type { ProxyFocus } from './Proxy';
 import { EffectsSection } from './Effects';
-import { IdentitySection } from './Identity';
+import { IdentitySection } from '../antidetect/IdentitySection';
 import styles from './Settings.module.css';
 import { Links } from './Links';
 import { PasswordsSection } from './Passwords';
@@ -56,9 +56,10 @@ type SectionId = (typeof SECTIONS)[number]['id'];
 const isSection = (value: string): value is SectionId => SECTIONS.some((s) => s.id === value);
 /**
  * A section, `appearance/colors` (Appearance with the chord's colors open in the theme editor), `assistant/dictation` (Assistant at Dictation), or
- * `privacy/proxy/<chord id>` (Privacy at its Proxy group, with that chord's own open; none for just the group).
+ * `privacy/proxy/<chord id>` (Privacy at its Proxy group, with that chord's own open; none for just the group), or
+ * `identity/<view>` (the antidetect mode's own pages: antidetect/IdentitySection.tsx).
  */
-const parseSection = (value: string): { section: SectionId; colors: boolean; dictation: boolean; proxy: string | null } | null => {
+const parseSection = (value: string): { section: SectionId; colors: boolean; dictation: boolean; proxy: string | null; identity: string } | null => {
   const [id, sub, chordId] = value.split('/');
   if (!id || !isSection(id)) return null;
   return {
@@ -66,6 +67,7 @@ const parseSection = (value: string): { section: SectionId; colors: boolean; dic
     colors: id === 'appearance' && sub === 'colors',
     dictation: id === 'assistant' && sub === 'dictation',
     proxy: id === 'privacy' && sub === 'proxy' ? (chordId ?? '') : null,
+    identity: id === 'identity' ? (sub ?? '') : '',
   };
 };
 const initialHash = () => parseSection(decodeURIComponent(location.hash.slice(1)));
@@ -553,6 +555,7 @@ export function Settings({ info: infoSource, snapshot: snapshotSource, about }: 
   // Each "Edit colors…" from a chord's menu is a new request to open the editor; each "Its own…" proxy, to open the chord's.
   const [editColors, setEditColors] = useState(() => (initialHash()?.colors ? 1 : 0));
   const [dictationFocus, setDictationFocus] = useState(() => (initialHash()?.dictation ? 1 : 0));
+  const [identityView, setIdentityView] = useState(() => ({ n: 0, view: initialHash()?.identity ?? '' }));
   const [proxyFocus, setProxyFocus] = useState<ProxyFocus | null>(() => {
     const proxy = initialHash()?.proxy;
     return proxy === null || proxy === undefined ? null : { n: 1, chordId: proxy || null };
@@ -563,6 +566,7 @@ export function Settings({ info: infoSource, snapshot: snapshotSource, about }: 
         const parsed = parseSection(value);
         if (!parsed) return;
         setSection(parsed.section);
+        setIdentityView((last) => ({ n: last.n + 1, view: parsed.identity }));
         if (parsed.colors) setEditColors((n) => n + 1);
         setDictationFocus((n) => (parsed.dictation ? n + 1 : 0));
         if (parsed.proxy !== null) setProxyFocus((last) => ({ n: (last?.n ?? 0) + 1, chordId: parsed.proxy || null }));
@@ -601,6 +605,7 @@ export function Settings({ info: infoSource, snapshot: snapshotSource, about }: 
                   // Coming back to Privacy or Assistant by hand starts at its top.
                   setProxyFocus(null);
                   setDictationFocus(0);
+                  setIdentityView((last) => ({ n: last.n + 1, view: '' }));
                   history.replaceState(null, '', `#${s.id}`);
                 }}
               >
@@ -627,7 +632,7 @@ export function Settings({ info: infoSource, snapshot: snapshotSource, about }: 
               {section === 'motion' && <Motion snapshot={snapshot} />}
               {section === 'voice' && <VoiceSection snapshot={snapshot} />}
               {section === 'privacy' && <PrivacySection snapshot={snapshot} proxyFocus={proxyFocus} />}
-              {section === 'identity' && <IdentitySection snapshot={snapshot} />}
+              {section === 'identity' && <IdentitySection key={identityView.n} snapshot={snapshot} platform={info.platform} first={identityView.view} />}
               {section === 'passwords' && <PasswordsSection snapshot={snapshot} appearance={appearance} />}
               {section === 'effects' && <EffectsSection snapshot={snapshot} />}
               {section === 'sites' && <SitesSection snapshot={snapshot} />}

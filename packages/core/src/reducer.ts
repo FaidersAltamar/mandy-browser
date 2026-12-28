@@ -64,7 +64,7 @@ import {
   cleanDownloadRules,
   cleanChordActing,
 } from './model';
-import { antidetectProfileId, cleanIdentitySettings, identityForNew, isAntidetectProfile } from './identity';
+import { cleanIdentitySettings, createSpaces, isAntidetectProfile, type NewSpace } from './antidetect';
 import { routeFor, routeKey } from './links';
 import { emptyMergeUndo, type MergePart, type MergeUndo } from './merge';
 import { isTabUrl } from './records';
@@ -211,8 +211,9 @@ export type Command =
   | { t: 'agents.letIn'; count: number }
   | { t: 'chord.theme'; chordId: ChordId; theme: Partial<ChordThemeSpec> }
   /** A new chord after the others, switched to in this window. */
-  /** `antidetect`: with sign-ins and a device of its own, for good. The window goes to its mode with it. */
-  | { t: 'chord.create'; windowId: WindowId; name: string; icon: string; theme: ChordThemeSpec; antidetect?: boolean }
+  | { t: 'chord.create'; windowId: WindowId; name: string; icon: string; theme: ChordThemeSpec }
+  /** Main's: new antidetect spaces, after the others; the window (if one is named) goes to the first. */
+  | { t: 'antidetect.create'; spaces: readonly NewSpace[]; windowId: WindowId | null }
   /** The window goes to its last chord of the other mode, if there is one. */
   | { t: 'window.mode'; windowId: WindowId; antidetect: boolean }
   | { t: 'chord.activate'; windowId: WindowId; chordId: ChordId }
@@ -2461,8 +2462,7 @@ function run(draft: Draft<State>, cmd: Command, ctx: Context, effects: Effect[])
       if (!win || win.private) return;
       const last = lastChordRank(draft as State);
       const id = ctx.newId();
-      const profileId = cmd.antidetect ? antidetectProfileId(ctx.newId()) : draft.settings.separateSignIns ? ctx.newId() : DEFAULT_PROFILE;
-      if (cmd.antidetect) draft.settings.identity.chords[id] = identityForNew(draft.settings, profileId);
+      const profileId = draft.settings.separateSignIns ? ctx.newId() : DEFAULT_PROFILE;
       draft.chords[id] = {
         id,
         profileId,
@@ -2476,6 +2476,11 @@ function run(draft: Draft<State>, cmd: Command, ctx: Context, effects: Effect[])
       switchChord(draft, cmd.windowId, id, ctx, effects, true);
       return;
     }
+
+    case 'antidetect.create':
+      createSpaces(draft, cmd.spaces, ctx.now);
+      if (cmd.windowId && !draft.windows[cmd.windowId]?.private && cmd.spaces[0]) switchChord(draft, cmd.windowId, cmd.spaces[0].id, ctx, effects, true);
+      return;
 
     case 'window.mode': {
       const win = draft.windows[cmd.windowId];

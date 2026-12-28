@@ -1,5 +1,5 @@
 /** Read-only queries over State, shared by main and renderers. */
-import { isAntidetectProfile } from './identity';
+import { isAntidetectProfile } from './antidetect/profile';
 import { MAX_FAVORITES, type Chord, type ChordId, type Download, type Favorite, type NodeId, type Section, type SidebarNode, type State, type TabNode, type WindowId } from './model';
 import { childrenIndex, hasNode, nodeOf, nodesOfChord } from './nodes';
 import { placeKey } from './rank';

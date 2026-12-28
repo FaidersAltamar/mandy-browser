@@ -79,14 +79,15 @@ import {
   type SitePermissions,
   type ChordThemeSpec,
   type ProxySettings as CoreProxySettings,
-  type IdentitySettings as CoreIdentitySettings,
-  FINGERPRINT_VECTORS,
   type State,
   type LateWords,
 } from '@chord/core';
 import type { LoginSummary, SavedPrompt, PasswordImportChoices, PasswordImportResult, PasswordImportSummary, PasswordImportUndone } from '@chord/core';
 import type { AccessLine } from '@chord/core/extension-access';
 import { z } from 'zod';
+import { antidetectChannels, IdentitySettingsSchema, type AntidetectApi } from './antidetect';
+
+export * from './antidetect';
 
 export * from './passwords';
 
@@ -159,24 +160,6 @@ const ProxySettingsSchema = z.discriminatedUnion('mode', [
 const _proxyMatch = (p: z.infer<typeof ProxySettingsSchema>): CoreProxySettings => p;
 void _proxyMatch;
 
-/**
- * Antidetección: the fingerprint identity for every space and overrides by
- * space. Its shape only; core's cleanIdentitySettings normalizes the preset,
- * seed and vectors, and drops what it can't read.
- */
-const IdentitySchema = z.strictObject({
-  on: z.boolean(),
-  preset: z.string().max(60),
-  seed: z.string().max(32),
-  vectors: z.array(z.enum(FINGERPRINT_VECTORS)).max(FINGERPRINT_VECTORS.length),
-});
-const IdentitySettingsSchema = z.strictObject({
-  every: IdentitySchema,
-  chords: z.record(z.string().min(1).max(100), IdentitySchema),
-});
-const _identityMatch = (p: z.infer<typeof IdentitySettingsSchema>): CoreIdentitySettings => p;
-void _identityMatch;
-
 /** A theme in the library (Settings → Appearance). */
 const CustomThemeSchema = z.strictObject({
   id: z.string().min(1).max(64),
@@ -232,7 +215,7 @@ export const RendererCommand = z.discriminatedUnion('t', [
   z.object({ t: z.literal('tab.mute'), nodeId: id, muted: z.boolean() }),
   z.object({ t: z.literal('download.clear'), windowId: id }),
   z.object({ t: z.literal('window.sidebar'), windowId: id, sidebar: z.enum(['docked', 'collapsed']) }),
-  z.object({ t: z.literal('chord.create'), windowId: id, name: chordName, icon: chordIcon, theme: ChordTheme, antidetect: z.boolean().optional() }),
+  z.object({ t: z.literal('chord.create'), windowId: id, name: chordName, icon: chordIcon, theme: ChordTheme }),
   // The sidebar's Normal / Antidetect button.
   z.object({ t: z.literal('window.mode'), windowId: id, antidetect: z.boolean() }),
   z.object({ t: z.literal('chord.activate'), windowId: id, chordId: id }),
@@ -2202,6 +2185,7 @@ const deviceId = z.string().regex(/^[0-9a-f]{16}$/);
 
 /** Renderer → main requests (`ipcRenderer.invoke`). */
 export const invokeChannels = {
+  ...antidetectChannels,
   // Your data: sync. Settings only; a passphrase is passed on and kept nowhere, a folder is named by its id.
   // Settings → Passwords (S17 §9). A password reaches Settings only through *Show*, after the check in §7. Their
   // requests' problems are never described (main's handle()): what was sent may hold a password.
@@ -2649,7 +2633,7 @@ export const invokeChannels = {
   'action:run': { roles: ['shell', 'overlay'], request: z.object({ action: ActionId }), response: z.void() },
   // #325: a proxy toast's Settings, at the proxy it's about (a chord's own, or null: the one for every chord).
   // The footer's New menu: the current chord's colors, or Your data to import from another browser.
-  'settings:open': { roles: ['shell'], request: z.strictObject({ section: z.enum(['appearance/colors', 'data', 'assistant', 'identity']) }), response: z.void() },
+  'settings:open': { roles: ['shell'], request: z.strictObject({ section: z.enum(['appearance/colors', 'data', 'assistant', 'identity', 'identity/new']) }), response: z.void() },
   'proxy:settings': { roles: ['shell'], request: z.strictObject({ chordId: z.string().min(1).max(200).nullable() }), response: z.void() },
   // #331: the chords whose proxy isn't working, for the header's sign (then each change, as `proxy:failing` events).
   'proxy:failing': { roles: ['shell'], request: z.void(), response: z.custom<ProxyFailingChord[]>() },
@@ -3061,7 +3045,7 @@ export interface ShellApi {
   };
   /** First run's "Open links in Chord?" (DESIGN.md §8.1). */
   defaultBrowser: { status(): Promise<DefaultBrowserStatus>; make(): Promise<DefaultBrowserStatus> };
-  settings: { open(section: 'appearance/colors' | 'data' | 'assistant' | 'identity'): Promise<void> };
+  settings: { open(section: 'appearance/colors' | 'data' | 'assistant' | 'identity' | 'identity/new'): Promise<void> };
   /** The assistant's panel in this window (ARCHITECTURE.md §11). */
   assistant: { view(): Promise<AssistantView>; act(action: AssistantAction): Promise<void>; onState(listener: (view: AssistantView) => void): () => void };
   /** The message box's microphone. */
@@ -3152,6 +3136,7 @@ export interface SettingsApi {
     info(): Promise<SystemInfo>;
     onChange(listener: (info: SystemInfo) => void): () => void;
   };
+  antidetect: AntidetectApi;
   settings: {
     snapshot(): Promise<SettingsSnapshot>;
     onChange(listener: (snapshot: SettingsSnapshot) => void): () => void;

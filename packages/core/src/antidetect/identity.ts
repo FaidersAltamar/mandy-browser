@@ -1,0 +1,267 @@
+/**
+ * An antidetect space's identity (ARCHITECTURE.md §9, *Identidad*): the device it shows. Pure and testable: what's saved,
+ * and the values main applies, drawn from a seed so a space's device is the same every run (a changing one is itself a
+ * tell).
+ *
+ * It's a computer-local setting (records.ts `identity: 'computer'`): a device is made to agree with the computer it's
+ * shown on, so an identity never travels to another.
+ */
+import { chromeBrands, machinesFor, MACHINES, screenHolding, SYSTEM_AGENTS, SYSTEM_NAMES, SYSTEMS, type Brand, type Host, type Machine, type SystemId } from './devices';
+import { languagesFor, languageTag, validTimezone, type Place } from './place';
+import { isAntidetectProfile } from './profile';
+
+/** What a space can show of another device; each is on only when it's in `vectors`. */
+export const FINGERPRINT_VECTORS = ['ua', 'timezone', 'locale', 'hardware', 'screen', 'webgl', 'noise', 'fonts'] as const;
+export type FingerprintVector = (typeof FINGERPRINT_VECTORS)[number];
+
+/** What you set by hand. Anything left out is chosen for you: from the seed, the proxy's address or this computer. */
+export interface IdentityValues {
+  cores?: number;
+  memory?: number;
+  screen?: { width: number; height: number };
+  /** A machine's card, by name (devices.ts), of the system chosen. */
+  gpu?: string;
+  timezone?: string;
+  languages?: string[];
+  location?: { latitude: number; longitude: number };
+}
+
+export interface Identity {
+  on: boolean;
+  /** A system, or 'random': this computer's own, the one that agrees with everything else. */
+  preset: string;
+  /** Lowercase hex, 8–32 chars. */
+  seed: string;
+  vectors: FingerprintVector[];
+  values?: IdentityValues;
+}
+
+/** Identities live per computer: what new antidetect spaces start from, and each antidetect space's own. */
+export interface IdentitySettings {
+  every: Identity;
+  chords: Record<string, Identity>;
+}
+
+/** The default's seed: fixed, so the default is the same in every process and run. */
+const NO_SEED = '0000000000000000';
+
+export function newIdentity(seed: string = NO_SEED): Identity {
+  return { on: false, preset: 'random', seed, vectors: [...FINGERPRINT_VECTORS] };
+}
+
+export const DEFAULT_IDENTITY_SETTINGS: IdentitySettings = { every: newIdentity(), chords: {} };
+
+/** A random seed: 16 hex characters. */
+export function generateSeed(): string {
+  let s = '';
+  for (let i = 0; i < 16; i++) s += Math.floor(Math.random() * 16).toString(16);
+  return s;
+}
+
+/** FNV-1a, as an unsigned 32-bit number. */
+function hashSeed(seed: string): number {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < seed.length; i++) {
+    h ^= seed.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return h >>> 0;
+}
+
+const isSystem = (value: unknown): value is SystemId => SYSTEMS.includes(value as SystemId);
+
+export const systemOf = (identity: Identity, host: Pick<Host, 'system'>): SystemId => (isSystem(identity.preset) ? identity.preset : host.system);
+
+/** The values main applies; null in each where this computer's own is shown. */
+export interface ResolvedIdentity {
+  seedNum: number;
+  system: SystemId;
+  /** Another system than this computer's: what's the real one's own (voices, WebGPU) is taken away. */
+  foreign: boolean;
+  platform: string | null;
+  ua: string | null;
+  /** Languages alone, in order: Chromium adds the `q` values itself. */
+  acceptLanguage: string | null;
+  metadata: {
+    brands: Brand[];
+    fullVersion: string;
+    fullVersionList: Brand[];
+    platform: string;
+    platformVersion: string;
+    architecture: string;
+    bitness: string;
+    model: string;
+    mobile: boolean;
+    wow64: boolean;
+  } | null;
+  timezone: string | null;
+  location: { latitude: number; longitude: number } | null;
+  locale: string | null;
+  languages: string[] | null;
+  /** The keyboard says the plain US one: its layout names a country, whatever the languages say. */
+  keyboard: boolean;
+  hardwareConcurrency: number | null;
+  deviceMemory: number | null;
+  screen: { width: number; height: number; bar: number } | null;
+  webgl: { vendor: string; renderer: string } | null;
+  noise: boolean;
+  fonts: boolean;
+}
+
+/** What an identity is resolved against: the browser running, this computer, and (behind a proxy) where it goes out. */
+export interface IdentityContext {
+  chrome: string;
+  host: Host;
+  place: Place | null;
+}
+
+/** What the system's own bar takes of the screen (points), so the space left for windows says the same system. */
+const BARS: Record<SystemId, number> = { mac: 33, windows: 48, linux: 32 };
+
+/** The values to apply for an identity, or null when it's off. */
+export function resolveIdentity(identity: Identity, { chrome, host, place }: IdentityContext): ResolvedIdentity | null {
+  if (!identity.on) return null;
+  const has = (v: FingerprintVector) => identity.vectors.includes(v);
+  const values = identity.values ?? {};
+  // Its own draw for each thing chosen, so changing how one is chosen never moves another.
+  const pick = <T>(list: readonly T[], what: string): T => list[hashSeed(`${identity.seed}/${what}`) % list.length]!;
+
+  const system = systemOf(identity, host);
+  const foreign = system !== host.system;
+  const agent = SYSTEM_AGENTS[system];
+  const major = chrome.split('.')[0]!;
+
+  const size = values.screen ?? (foreign ? screenHolding(host.screen) : null);
+  // A Mac with an Intel chip draws nothing like one of Apple's: it stays itself.
+  const machine: Machine | null =
+    MACHINES[system].find((m) => m.name === values.gpu) ?? (system === 'mac' && !foreign && !host.appleSilicon ? null : pick(machinesFor(system, size ?? host.screen), 'machine'));
+  const languages = values.languages ?? (place ? languagesFor(place.country) : null);
+  const timezone = values.timezone ?? place?.timezone ?? null;
+  const location = values.location ?? (place ? { latitude: place.latitude, longitude: place.longitude } : null);
+
+  return {
+    seedNum: hashSeed(identity.seed),
+    system,
+    foreign,
+    platform: has('ua') ? agent.platform : null,
+    ua: has('ua') ? `Mozilla/5.0 (${agent.agent}) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${major}.0.0.0 Safari/537.36` : null,
+    // This computer's own too: left to itself, the header says fewer than the page's `navigator.languages` (measured).
+    acceptLanguage: has('locale') ? (languages ?? host.languages).join(',') || null : null,
+    metadata: has('ua')
+      ? {
+          brands: chromeBrands(chrome),
+          fullVersion: chrome,
+          fullVersionList: chromeBrands(chrome, true),
+          platform: agent.hint,
+          platformVersion: foreign ? agent.version : host.version,
+          architecture: system === 'mac' && !foreign && !host.appleSilicon ? 'x86' : agent.architecture,
+          bitness: '64',
+          model: '',
+          mobile: false,
+          wow64: false,
+        }
+      : null,
+    timezone: has('timezone') ? timezone : null,
+    location: has('timezone') ? location : null,
+    locale: has('locale') ? (languages?.[0] ?? null) : null,
+    languages: has('locale') ? languages : null,
+    keyboard: has('locale'),
+    hardwareConcurrency: has('hardware') ? (values.cores ?? (machine ? pick(machine.cores, 'cores') : null)) : null,
+    deviceMemory: has('hardware') ? (values.memory ?? (machine ? pick(machine.memory, 'memory') : null)) : null,
+    screen: has('screen') && size ? { ...size, bar: BARS[system] } : null,
+    webgl: has('webgl') && machine ? { vendor: machine.vendor, renderer: machine.renderer } : null,
+    noise: has('noise'),
+    fonts: has('fonts'),
+  };
+}
+
+/** A seed from an id, the same on every computer. */
+export function seedOf(id: string): string {
+  return [id, `${id}~`].map((s) => hashSeed(s).toString(16).padStart(8, '0')).join('');
+}
+
+/**
+ * The identity a space shows. A normal one always shows this computer. An antidetect one never does: one that came
+ * from another computer, with no identity saved here, gets its own from its sign-ins' id.
+ */
+export function identityOf(settings: { identity: IdentitySettings }, chord: { id: string; profileId: string } | null | undefined): Identity {
+  if (!chord || !isAntidetectProfile(chord.profileId)) return newIdentity();
+  return { ...(settings.identity.chords[chord.id] ?? newIdentity(seedOf(chord.profileId))), on: true };
+}
+
+/** A short label for a space's identity, for menus and Settings' rows. */
+export function identityLabel(identity: Identity): string {
+  if (!identity.on) return 'Identidad real';
+  return `${isSystem(identity.preset) ? SYSTEM_NAMES[identity.preset] : 'El sistema de esta computadora'} · Chrome`;
+}
+
+/* ---------- Cleaning (from anything saved or sent) ---------- */
+
+const HEX = /^[0-9a-f]{8,32}$/;
+export const isSeed = (value: string): boolean => HEX.test(value);
+
+export const MEMORY_SIZES = [4, 8, 16, 32] as const;
+
+const whole = (value: unknown, min: number, max: number): number | undefined => (typeof value === 'number' && Number.isInteger(value) && value >= min && value <= max ? value : undefined);
+const within = (value: unknown, limit: number): value is number => typeof value === 'number' && Math.abs(value) <= limit;
+
+/** What was set by hand, each kept only if a real device could say it; nothing at all when none can. */
+function cleanValues(value: unknown): IdentityValues | undefined {
+  if (!value || typeof value !== 'object') return undefined;
+  const v = value as Record<string, unknown>;
+  const out: IdentityValues = {};
+  const cores = whole(v['cores'], 2, 64);
+  if (cores) out.cores = cores;
+  const memory = MEMORY_SIZES.find((m) => m === v['memory']);
+  if (memory) out.memory = memory;
+  const screen = v['screen'] as Record<string, unknown> | null | undefined;
+  const width = whole(screen?.['width'], 800, 7680);
+  const height = whole(screen?.['height'], 600, 4320);
+  if (width && height) out.screen = { width, height };
+  if (typeof v['gpu'] === 'string' && Object.values(MACHINES).some((list) => list.some((m) => m.name === v['gpu']))) out.gpu = v['gpu'];
+  if (typeof v['timezone'] === 'string' && validTimezone(v['timezone'])) out.timezone = v['timezone'];
+  if (Array.isArray(v['languages'])) {
+    const tags = v['languages'].map((x) => (typeof x === 'string' ? languageTag(x) : null)).filter((x) => x !== null);
+    if (tags.length > 0) out.languages = [...new Set(tags)].slice(0, 8);
+  }
+  const location = v['location'] as Record<string, unknown> | null | undefined;
+  const latitude = location?.['latitude'];
+  const longitude = location?.['longitude'];
+  if (within(latitude, 90) && within(longitude, 180)) out.location = { latitude, longitude };
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+
+/** Devices were named one by one before systems were (0.9): each is its system now. Phones and Safari could never pass. */
+function cleanPreset(value: unknown): string {
+  if (isSystem(value)) return value;
+  if (typeof value !== 'string') return 'random';
+  return value.startsWith('win-') ? 'windows' : value === 'mac-chrome' ? 'mac' : value === 'linux-chrome' ? 'linux' : 'random';
+}
+
+/** An identity from anything saved or sent, with safe values; the default where a value can't be read. */
+export function cleanIdentity(value: unknown): Identity {
+  const base = newIdentity();
+  if (!value || typeof value !== 'object') return base;
+  const v = value as Record<string, unknown>;
+  const seed = typeof v['seed'] === 'string' && isSeed(v['seed']) ? v['seed'] : base.seed;
+  const vectors = Array.isArray(v['vectors']) ? FINGERPRINT_VECTORS.filter((x) => (v['vectors'] as unknown[]).includes(x)) : base.vectors;
+  const values = cleanValues(v['values']);
+  return { on: v['on'] === true, preset: cleanPreset(v['preset']), seed, vectors: [...vectors], ...(values ? { values } : {}) };
+}
+
+const MAX_IDENTITY_CHORDS = 2000;
+
+/** The whole identity setting from anything saved or sent. */
+export function cleanIdentitySettings(value: unknown): IdentitySettings {
+  if (!value || typeof value !== 'object') return { every: newIdentity(), chords: {} };
+  const v = value as Record<string, unknown>;
+  const every = cleanIdentity(v['every']);
+  const chords: Record<string, Identity> = {};
+  if (v['chords'] && typeof v['chords'] === 'object') {
+    for (const [id, raw] of Object.entries(v['chords'] as Record<string, unknown>)) {
+      if (Object.keys(chords).length >= MAX_IDENTITY_CHORDS) break;
+      if (id.length > 0 && id.length <= 100) chords[id] = cleanIdentity(raw);
+    }
+  }
+  return { every, chords };
+}

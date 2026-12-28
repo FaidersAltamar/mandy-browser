@@ -3,7 +3,7 @@
  * identity is on shows a coherent device that isn't this one: a device preset's
  * user agent, client hints, timezone, locale and languages, hardware, screen,
  * WebGL, and seed-stable noise on canvas, audio and text metrics. Pure values
- * and the page script come from core (identity.ts); this applies them per page.
+ * and the page script come from core (antidetect/); this applies them per page.
  *
  * How it's applied, and why:
  * - **The UA string, synchronously** (`setUserAgent`): the first request's
@@ -22,9 +22,9 @@
  *   It's never detached by us — the page's end takes Electron's attachment with
  *   it — so a held send is never let go (invariants.test.ts).
  *
- * The screen is spoofed in the page's world (Screen.prototype), not with
- * `setDeviceMetricsOverride`, which would shrink the viewport the way responsive
- * mode does: a space keeps its real window, and reports another device's screen.
+ * The screen, where it isn't this computer's, is said twice: in the page's world (Screen.prototype), and with
+ * `setDeviceMetricsOverride` for CSS (`device-width`), its width, height and scale at 0 so only the screen changes: the
+ * window and what's drawn stay as they are (measured, Electron 45.8.2).
  *
  * **Frames of another site, and workers**, are debugger targets of their own. A
  * second session on the page, this file's alone, attaches to each as it starts,
@@ -41,8 +41,8 @@
  * and a mini window's pages are covered as a tab's are. A normal space is never touched: its real device shows.
  */
 import type { Session, WebContents } from 'electron';
-import { type Identity, type ProfileId, fingerprintScript, resolveIdentity, type ResolvedIdentity } from '@chord/core';
-import { keepOwnAgent } from './google-sign-in-agent';
+import { type ProfileId, fingerprintScript, type ResolvedIdentity } from '@chord/core';
+import { keepOwnAgent } from '../google-sign-in-agent';
 
 interface Spoofed {
   /** This arming attached the debugger (no client had it): only then would it ever be ours to let go. */
@@ -72,23 +72,27 @@ export function markAntidetect(ses: Session, profileId: ProfileId): void {
 /** The antidetect space's profile a page is in, whatever shows it; null for any other page. */
 export const antidetectProfileOf = (contents: WebContents): ProfileId | null => antidetectSessions.get(contents.session) ?? null;
 
+/** What the session asks for with no page (a site's icon, a download) says the same device. */
+function sessionAgent(ses: Session, r: ResolvedIdentity): void {
+  if (r.ua) ses.setUserAgent(r.ua, r.acceptLanguage ?? undefined);
+}
+
 export class Fingerprint {
   private readonly pages = new Map<WebContents, Spoofed>();
 
   /**
-   * A page is made (browser.ts' onContentsCreated, your tabs only): if its space's identity is on, it's spoofed for its
-   * whole life. Off, or already spoofed: nothing.
+   * A page is made (service.ts, your tabs only): it's spoofed for its whole life. `device` is read again after `wait`,
+   * which is what its first load waits for too (page-gate.ts): where the space goes out by, if it isn't known yet. The
+   * load goes on only after what waited here first (service.ts asks before the gate does, or its promise wraps this one's).
    */
-  attach(contents: WebContents, identity: Identity): void {
+  attach(contents: WebContents, device: () => ResolvedIdentity, wait: () => Promise<void> | null): void {
     if (this.pages.has(contents)) return;
-    const resolved = resolveIdentity(identity, process.versions.chrome);
-    if (!resolved) return;
+    const resolved = device();
     // The UA string at once: the first request's header and navigator.userAgent, before the debugger is even attached.
     if (resolved.ua) {
       keepOwnAgent(contents, resolved.ua);
       contents.setUserAgent(resolved.ua);
-      // What the session asks for with no page (a site's icon, a download) says the same device.
-      contents.session.setUserAgent(resolved.ua, resolved.acceptLanguage ?? undefined);
+      sessionAgent(contents.session, resolved);
     }
     const spoofed: Spoofed = { mine: false, sessions: new Map() };
     this.pages.set(contents, spoofed);
@@ -96,7 +100,14 @@ export class Fingerprint {
       this.pages.delete(contents);
       this.putBack();
     });
-    this.arm(contents, resolved, spoofed);
+    const waiting = wait();
+    if (!waiting) return this.arm(contents, device(), spoofed);
+    void waiting.then(() => {
+      if (contents.isDestroyed()) return;
+      const known = device();
+      sessionAgent(contents.session, known);
+      this.arm(contents, known, spoofed);
+    });
   }
 
   /**
@@ -139,6 +150,7 @@ export class Fingerprint {
       return [
         ...(r.ua || r.acceptLanguage ? [send('Emulation.setUserAgentOverride', agent, sessionId)] : []),
         ...place(),
+        ...(r.location ? [send('Emulation.setGeolocationOverride', { ...r.location, accuracy: 100 }, sessionId)] : []),
         send('Page.enable', {}, sessionId),
         send('Page.addScriptToEvaluateOnNewDocument', { source, runImmediately: true }, sessionId),
       ];
@@ -171,6 +183,18 @@ export class Fingerprint {
       spoofed.sessions.clear();
     });
     void Promise.all(coverPage());
+    const { screen } = r;
+    if (screen) {
+      // Once more as the first load starts: sent before there's a renderer, it's in place from the second page only (measured).
+      const size = () => send('Emulation.setDeviceMetricsOverride', { width: 0, height: 0, deviceScaleFactor: 0, mobile: false, screenWidth: screen.width, screenHeight: screen.height });
+      void size();
+      contents.once('did-start-navigation', () => {
+        if (!debug.isAttached()) return;
+        // The same size said twice is nothing new to it, so it's taken off first.
+        void send('Emulation.clearDeviceMetricsOverride');
+        void size();
+      });
+    }
     void this.watchChildren(debug, own, send);
   }
 

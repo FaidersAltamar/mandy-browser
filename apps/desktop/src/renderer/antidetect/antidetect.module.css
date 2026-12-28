@@ -1,0 +1,231 @@
+/* Settings → Identidad: the antidetect spaces' wizard, bulk form and editor. Tokens only. */
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+}
+
+.fieldLabel {
+  color: var(--color-fg);
+  font: var(--text-label);
+}
+
+.fieldNote {
+  color: var(--color-fg-muted);
+  font: var(--text-small);
+}
+
+.problem {
+  color: var(--color-danger);
+  font: var(--text-small);
+}
+
+.warning {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--color-item-hover);
+  color: var(--color-fg);
+  font: var(--text-small);
+}
+
+.inline {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  min-inline-size: 0;
+}
+
+.input,
+.port,
+.value,
+.area {
+  box-sizing: border-box;
+  padding-inline: var(--space-2);
+  border: 0;
+  border-radius: var(--radius-sm);
+  outline: 0;
+  background: var(--color-item-hover);
+  color: var(--color-fg);
+  font: var(--text-small);
+}
+
+.input,
+.port,
+.value {
+  block-size: var(--size-icon-button);
+}
+
+.input {
+  flex: 1;
+  min-inline-size: 0;
+}
+
+.port {
+  inline-size: calc(var(--size-icon-button) * 2.5);
+}
+
+.value {
+  inline-size: calc(var(--size-slider-width) * 1.2);
+}
+
+.area {
+  resize: vertical;
+  padding-block: var(--space-2);
+  font-family: var(--font-mono);
+}
+
+.input:focus-visible,
+.port:focus-visible,
+.value:focus-visible,
+.area:focus-visible {
+  box-shadow: 0 0 0 var(--size-focus-ring) var(--color-accent);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+/* A form's foot: what there's to say on the left, its buttons on the right. */
+.footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+  justify-content: flex-end;
+  padding: var(--space-3) var(--space-4);
+}
+
+.footer > span {
+  flex: 1;
+}
+
+.button,
+.primary {
+  flex: none;
+  block-size: var(--size-icon-button);
+  padding-inline: var(--space-3);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: var(--color-item-hover);
+  color: var(--color-fg);
+  font: var(--text-label);
+}
+
+.primary {
+  background: var(--color-accent);
+  color: var(--color-accent-fg);
+}
+
+.button:disabled,
+.primary:disabled {
+  opacity: 0.4;
+}
+
+.button:focus-visible,
+.primary:focus-visible {
+  outline: 0;
+  box-shadow: 0 0 0 var(--size-focus-ring) var(--color-accent);
+}
+
+.button:hover:not(:disabled) {
+  background: var(--color-item-active-bg);
+}
+
+/* The wizard's steps. */
+.steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
+  margin: 0 0 var(--space-3);
+  padding: 0 var(--space-1);
+  color: var(--color-fg-subtle);
+  font: var(--text-label);
+  list-style: none;
+}
+
+.steps [data-done] {
+  color: var(--color-fg-muted);
+}
+
+.steps [aria-current] {
+  color: var(--color-accent);
+}
+
+/* The systems, side by side. */
+.cards {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.card {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-inline-size: calc(var(--size-slider-width) * 0.8);
+  padding: var(--space-3);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: var(--color-item-hover);
+  text-align: start;
+}
+
+.card[aria-checked='true'] {
+  box-shadow: inset 0 0 0 var(--size-focus-ring) var(--color-accent);
+}
+
+.colors {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.color {
+  inline-size: var(--size-icon-button);
+  block-size: var(--size-icon-button);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-full);
+}
+
+.color[aria-checked='true'] {
+  outline: var(--size-focus-ring) solid var(--color-accent);
+  outline-offset: var(--size-focus-ring);
+}
+
+.summary {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: var(--space-2) var(--space-4);
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  font: var(--text-small);
+}
+
+.summary dt {
+  color: var(--color-fg-muted);
+}
+
+.summary dd {
+  margin: 0;
+  color: var(--color-fg);
+  overflow-wrap: anywhere;
+}
+
+@media (forced-colors: active) {
+  .button,
+  .primary,
+  .card {
+    border: var(--size-hairline) solid ButtonText;
+  }
+
+  .card[aria-checked='true'] {
+    border-color: Highlight;
+  }
+}

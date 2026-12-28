@@ -38,7 +38,6 @@ import {
   VolumeX,
   WandSparkles,
   X,
-  Fingerprint,
 } from 'lucide-react';
 import { AssistantIcon } from '../shared/icons';
 import { AnimatePresence, motion, MotionConfig } from 'motion/react';
@@ -56,6 +55,7 @@ import { api } from './api';
 import { AgentBar, AgentSections } from './Agents';
 import styles from './App.module.css';
 import { ArchiveButton, ArchiveFlights } from './ArchiveArc';
+import { ModeButton, newAntidetectSpace } from '../antidetect/ShellParts';
 import { ChordHeader, ChordPane, ChordSwitcher, GhostPane, newChordLook, Tint } from './Chords';
 import { ShortcutsProvider, useKeys } from './keys';
 import { DockedPane } from './Devtools';
@@ -608,30 +608,12 @@ export function App({ info: infoSource, mirror, toasts }: { info: Live<SystemInf
     setNaming(null);
     setChordEdit({ chordId: created, field: 'name' });
   }, [naming, state.chords]);
-  /** The window's mode is its chord's: antidetect spaces are apart, with sign-ins and a device of their own. */
-  const antidetect = isAntidetect(chord);
-  const createChord = (anti = antidetect) => {
+  const createChord = () => {
     setNaming(new Set(Object.keys(mirror.get().chords)));
-    const look = newChordLook(sortedChords(state), anti);
-    api.state.dispatch({ t: 'chord.create', windowId, name: anti ? 'Espacio antidetect' : 'Nuevo espacio', ...look, ...(anti ? { antidetect: true } : {}) }).catch(() => setNaming(null));
+    api.state.dispatch({ t: 'chord.create', windowId, name: 'Nuevo espacio', ...newChordLook(sortedChords(state)) }).catch(() => setNaming(null));
   };
-  // The first time there's no antidetect space to go to: one is made.
-  const toggleMode = () => {
-    if (!antidetect && !sortedChords(state).some(isAntidetect)) createChord(true);
-    else void api.state.dispatch({ t: 'window.mode', windowId, antidetect: !antidetect });
-  };
-  const modeButton = (
-    <button
-      type="button"
-      className={styles.modeButton}
-      aria-pressed={antidetect}
-      aria-label="Modo antidetect"
-      title={antidetect ? 'Modo antidetect: volver al modo normal' : 'Modo normal: cambiar a antidetect'}
-      onClick={toggleMode}
-    >
-      <Fingerprint size={16} strokeWidth={1.75} aria-hidden />
-    </button>
-  );
+  const antidetect = isAntidetect(chord);
+  const modeButton = <ModeButton antidetect={antidetect} any={sortedChords(state).some(isAntidetect)} onSwitch={(to) => void api.state.dispatch({ t: 'window.mode', windowId, antidetect: to })} />;
 
   // The sidebar's width, live while its edge is dragged (main lays the page out to match).
   const [liveWidth, setLiveWidth] = useState<number | null>(null);
@@ -890,7 +872,7 @@ export function App({ info: infoSource, mirror, toasts }: { info: Live<SystemInf
                     <UpdateReady />
                   </>
                 }
-                onCreate={isPrivate ? null : () => void createChord()}
+                onCreate={isPrivate ? null : antidetect ? newAntidetectSpace : () => void createChord()}
               />
             </SidebarDnd>
             {!collapsed && <ResizeHandle width={sidebarWidth} windowId={windowId} right={sidebarRight} onLive={setLiveWidth} />}
