@@ -8,6 +8,7 @@ import {
   isTrashed,
   nodeList,
   noteLine,
+  petOf,
   proxyLabel,
   sortedChords,
   tagName,
@@ -455,7 +456,7 @@ function Card({
     >
       <button type="button" className={styles.cardOpen} aria-current={current || undefined} aria-pressed={picked ?? undefined} title={hover ? undefined : card} onClick={(e) => onOpen(e.metaKey || e.ctrlKey)}>
         <span title={started ? 'Iniciado' : 'En pausa'} data-dot={started ? 'started' : 'none'}>
-          <Avatar name={chord.name} theme={chord.theme} started={started} />
+          <Avatar pet={petOf(chord.id, identity.about)} theme={chord.theme} started={started} />
         </span>
         <span className={styles.cardText}>
           <span className={styles.cardName}>{chord.name}</span>
@@ -561,7 +562,7 @@ export function TrashPanel({ state, toasts }: { state: State; toasts: ReactNode 
         {shown.map((c) => (
           <div key={c.id} className={styles.card}>
             <div className={styles.cardOpen}>
-              <Avatar name={c.name} theme={c.theme} />
+              <Avatar pet={petOf(c.id, identityOf(state.settings, c).about)} theme={c.theme} />
               <span className={styles.cardText}>
                 <span className={styles.cardName}>{c.name}</span>
                 <span className={styles.cardNote}>{left(c) === 1 ? 'Queda 1 día' : `Quedan ${left(c)} días`}</span>

@@ -6,7 +6,7 @@ import { TAGS } from './labels';
 import { isAntidetectProfile } from './profile';
 
 /** Null takes it away; what's left out stays. */
-export type AboutChange = { [K in 'group' | 'tag' | 'state' | 'platform' | 'start' | 'pinned' | 'due' | 'remark']?: SpaceNotes[K] | null };
+export type AboutChange = { [K in 'group' | 'tag' | 'state' | 'platform' | 'start' | 'pinned' | 'due' | 'remark' | 'pet']?: SpaceNotes[K] | null };
 
 /** Another state starts from now, with no day to leave it nor anything said of it. */
 export function changedAbout(was: SpaceNotes | undefined, change: AboutChange, now: number): SpaceNotes {

@@ -57,9 +57,9 @@ export function AntidetectHome({ snapshot, appearance }: { snapshot: HomeSnapsho
           </ul>
         </section>
       )}
-      {chord && theme && (
-        <p className={styles.who} title={profile ? `${chord.name}\n${profile.device}\n${profile.proxy ?? 'Sin proxy propio: los sitios ven tu IP'}` : undefined}>
-          <Avatar name={chord.name} theme={theme} />
+      {chord && theme && profile && (
+        <p className={styles.who} title={`${chord.name}\n${profile.device}\n${profile.proxy ?? 'Sin proxy propio: los sitios ven tu IP'}`}>
+          <Avatar pet={profile.pet} theme={theme} />
           <span>{chord.name}</span>
         </p>
       )}

@@ -82,7 +82,7 @@ import {
   type State,
   type LateWords,
 } from '@chord/core';
-import type { PlatformSite } from '@chord/core';
+import type { PetId, PlatformSite } from '@chord/core';
 import type { LoginSummary, SavedPrompt, PasswordImportChoices, PasswordImportResult, PasswordImportSummary, PasswordImportUndone } from '@chord/core';
 import type { AccessLine } from '@chord/core/extension-access';
 import { z } from 'zod';
@@ -1528,7 +1528,7 @@ export interface HomeSnapshot {
   /** The page is in an antidetect space: its logo. */
   antidetect: boolean;
   /** An antidetect profile's: what it shows sites, and the proxy it goes out by. Null in the normal version. */
-  profile: { device: string; proxy: string | null; suggestions: readonly PlatformSite[] } | null;
+  profile: { device: string; proxy: string | null; suggestions: readonly PlatformSite[]; pet: PetId } | null;
   /** The assistant is on in this window: Inicio's box can ask it. */
   assistant: boolean;
   /** Nothing has been brought in from another browser yet: Inicio offers to. */

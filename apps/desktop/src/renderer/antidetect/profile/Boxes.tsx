@@ -1,9 +1,11 @@
 /** A profile's form: boxes with their name inside, lists that show the mark of what's chosen, and one button for the color. */
+import type { Oklch, PetId } from '@chord/core';
 import { cssOklch, presetStops, type PresetId } from '@chord/tokens';
 import { ChevronDown, X } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import styles from './boxes.module.css';
 import { ColorChoice } from '../parts';
+import { PetChoice } from '../Pets';
 import antidetect from '../antidetect.module.css';
 
 export const Form = ({ children }: { children: ReactNode }) => <div className={styles.form}>{children}</div>;
@@ -119,7 +121,8 @@ export function PickBox({
   );
 }
 
-export function ColorBox({ value, stops, onChange }: { value: PresetId | null; stops: Parameters<typeof cssOklch>[0][]; onChange(value: PresetId): void }) {
+/** Its color, and the pet on it. */
+export function LookBox({ color, stops, pet, onColor, onPet }: { color: PresetId | null; stops: Oklch[]; pet: PetId; onColor(value: PresetId): void; onPet(value: PetId): void }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -128,7 +131,8 @@ export function ColorBox({ value, stops, onChange }: { value: PresetId | null; s
     document.addEventListener('pointerdown', away);
     return () => document.removeEventListener('pointerdown', away);
   }, [open]);
-  const colors = (value ? presetStops(value) : stops).map(cssOklch);
+  const theme = { stops: color ? presetStops(color) : stops };
+  const colors = theme.stops.map(cssOklch);
   return (
     <div
       ref={ref}
@@ -139,18 +143,13 @@ export function ColorBox({ value, stops, onChange }: { value: PresetId | null; s
         setOpen(false);
       }}
     >
-      <button type="button" className={styles.swatch} aria-label="Color del perfil" aria-expanded={open} title="Color del perfil" onClick={() => setOpen(!open)}>
+      <button type="button" className={styles.swatch} aria-label="Color y mascota" aria-expanded={open} title="Color y mascota" onClick={() => setOpen(!open)}>
         <span style={{ background: colors.length > 1 ? `linear-gradient(135deg, ${colors.join(', ')})` : colors[0] }} />
       </button>
       {open && (
         <div className={styles.colors}>
-          <ColorChoice
-            value={value}
-            onChange={(next) => {
-              onChange(next);
-              setOpen(false);
-            }}
-          />
+          <PetChoice value={pet} theme={theme} onChange={onPet} />
+          <ColorChoice value={color} onChange={onColor} />
         </div>
       )}
     </div>

@@ -1,31 +1,28 @@
-/** A profile's round avatar: its initials on its own colors, as its space wears them. */
-import { tagName, type ChordThemeSpec, type StateColor } from '@chord/core';
+/** A profile's round avatar: its pet on its own colors, as its space wears them. */
+import { tagName, type ChordThemeSpec, type PetId, type StateColor } from '@chord/core';
 import { cssOklch } from '@chord/tokens';
 import { Ban, Flame, Hourglass, Megaphone, Tag, ThumbsUp, type LucideIcon } from 'lucide-react';
 import type { CSSProperties } from 'react';
 import styles from './look.module.css';
+import cookie from './pets/cookie.png';
+import lulu from './pets/lulu.png';
+import odin from './pets/odin.png';
+import thor from './pets/thor.png';
+import wiri from './pets/wiri.png';
+
+const PICTURES: Record<PetId, string> = { cookie, lulu, odin, thor, wiri };
+/** No lighter than this, so the white pet reads on it. */
+const LIGHTEST = 0.55;
 
 function avatarStyle({ stops }: Pick<ChordThemeSpec, 'stops'>): CSSProperties {
-  const colors = stops.map(cssOklch);
-  // Light or dark, whichever reads on them.
-  const light = stops.reduce((sum, s) => sum + s.l, 0) / Math.max(1, stops.length);
-  return {
-    background: colors.length > 1 ? `linear-gradient(135deg, ${colors.join(', ')})` : colors[0],
-    color: cssOklch({ l: light > 0.72 ? 0.2 : 0.98, c: 0, h: 0 }),
-  };
+  const colors = stops.map((s) => cssOklch({ ...s, l: Math.min(s.l, LIGHTEST) }));
+  return { background: colors.length > 1 ? `linear-gradient(135deg, ${colors.join(', ')})` : colors[0] };
 }
 
-/** "Tienda 12" is T1, "Ana López" AL, "Ventas" VE. */
-function initials(name: string): string {
-  const words = name.match(/[\p{L}\p{N}]+/gu) ?? [];
-  const [first = '?', second] = words;
-  return (second ? [...first][0]! + [...second][0]! : [...first].slice(0, 2).join('')).toUpperCase();
-}
-
-export function Avatar({ name, theme, started, large }: { name: string; theme: Pick<ChordThemeSpec, 'stops'>; started?: boolean; large?: boolean }) {
+export function Avatar({ pet, theme, started, large }: { pet: PetId; theme: Pick<ChordThemeSpec, 'stops'>; started?: boolean; large?: boolean }) {
   return (
     <span className={styles.avatar} data-large={large || undefined} style={avatarStyle(theme)}>
-      <span aria-hidden>{initials(name)}</span>
+      <img className={styles.picture} src={PICTURES[pet]} alt="" draggable={false} />
       {started && <span className={styles.dot} role="img" aria-label="Iniciado" />}
     </span>
   );

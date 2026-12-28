@@ -1,5 +1,5 @@
 /** Información de perfil: what's yours to say of it. No site is told any of this. Saved with its button. */
-import { marksUsed, MAX_GROUP, MAX_LABEL, platformOf, PLATFORMS, startPage, tagName, tagOf, TAGS } from '@chord/core';
+import { marksUsed, MAX_GROUP, MAX_LABEL, petOf, platformOf, PLATFORMS, startPage, tagName, tagOf, TAGS } from '@chord/core';
 import { presetStops, type PresetId } from '@chord/tokens';
 import { useState } from 'react';
 import { api } from '../../settings/api';
@@ -9,7 +9,7 @@ import styles from '../antidetect.module.css';
 import { Avatar, TagMark } from '../look';
 import pages from '../pages.module.css';
 import { COLORS } from '../colors';
-import { ColorBox, Form, Line, PickBox, TextBox } from './Boxes';
+import { Form, Line, LookBox, PickBox, TextBox } from './Boxes';
 import { TwoFactor } from './TwoFactor';
 import { markProfiles, useIdentity, type PageProps } from './shared';
 
@@ -27,7 +27,7 @@ export function InfoPage(props: PageProps) {
   const about = useIdentity(props).identity.about ?? {};
   const used = marksUsed(snapshot.settings);
   const color: PresetId | null = COLORS.find((c) => JSON.stringify(presetStops(c.id)) === JSON.stringify(chord.theme.stops))?.id ?? null;
-  const was = { name: chord.name, color, platform: about.platform ?? '', tag: about.tag ?? '', group: about.group ?? '', start: about.start ?? '' };
+  const was = { name: chord.name, color, platform: about.platform ?? '', tag: about.tag ?? '', group: about.group ?? '', start: about.start ?? '', pet: petOf(chord.id, about) };
   const key = JSON.stringify(was);
   const [draft, setDraft] = useState(was);
   // Changed from elsewhere (its menu, its card): shown here too.
@@ -55,7 +55,7 @@ export function InfoPage(props: PageProps) {
       const name = draft.name.trim();
       const look = { ...(name !== was.name ? { name } : {}), ...(draft.color && draft.color !== was.color ? { color: draft.color } : {}) };
       if (Object.keys(look).length > 0) void api.antidetect.look(chord.id, look);
-      markProfiles(snapshot, [chord], { platform: draft.platform, tag: tag ?? undefined, group: draft.group.trim(), start: start ?? undefined });
+      markProfiles(snapshot, [chord], { platform: draft.platform, tag: tag ?? undefined, group: draft.group.trim(), start: start ?? undefined, pet: draft.pet });
       setSaves(saves + 1);
     }
     if (!token.trim()) return;
@@ -79,7 +79,7 @@ export function InfoPage(props: PageProps) {
       >
         <Form>
           <Line>
-            <Avatar name={draft.name || chord.name} theme={theme} large />
+            <Avatar pet={draft.pet} theme={theme} large />
             <TextBox label="Nombre del perfil" value={draft.name} max={64} onChange={(name) => edit({ name })} />
           </Line>
           <PickBox
@@ -110,7 +110,7 @@ export function InfoPage(props: PageProps) {
               max={MAX_LABEL}
               onChange={(next) => edit({ tag: next })}
             />
-            <ColorBox value={draft.color} stops={chord.theme.stops} onChange={(next) => edit({ color: next })} />
+            <LookBox color={draft.color} stops={chord.theme.stops} pet={draft.pet} onColor={(next) => edit({ color: next })} onPet={(next) => edit({ pet: next })} />
           </Line>
           <PickBox
             key={`group ${saves}`}

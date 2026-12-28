@@ -6,7 +6,11 @@
   inline-size: var(--size-row);
   block-size: var(--size-row);
   border-radius: var(--radius-full);
-  font: var(--text-label);
+}
+
+.picture {
+  inline-size: 80%;
+  block-size: 80%;
 }
 
 .avatar[data-large] {
@@ -17,10 +21,10 @@
 /* Started: a page of it is open. */
 .dot {
   position: absolute;
-  inset-block-end: 0;
-  inset-inline-end: 0;
-  inline-size: calc(var(--size-icon) * 0.625);
-  block-size: calc(var(--size-icon) * 0.625);
+  inset-block-end: calc(var(--size-focus-ring) * -1);
+  inset-inline-end: calc(var(--size-focus-ring) * -1);
+  inline-size: var(--space-2);
+  block-size: var(--space-2);
   border: var(--size-focus-ring) solid var(--color-base);
   border-radius: var(--radius-full);
   background: var(--color-started);
@@ -43,4 +47,31 @@
 
 .state:not([style]) {
   border: var(--size-hairline) solid var(--color-fg-subtle);
+}
+
+/* ---------- Choosing one ---------- */
+
+.pets {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.pet {
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-full);
+  background: transparent;
+}
+
+.pet[aria-checked='true'] {
+  box-shadow:
+    0 0 0 var(--size-focus-ring) var(--color-surface-raised),
+    0 0 0 calc(var(--size-focus-ring) * 2) var(--color-fg);
+}
+
+@media (forced-colors: active) {
+  .pet[aria-checked='true'] {
+    outline: var(--size-focus-ring) solid Highlight;
+    outline-offset: var(--size-focus-ring);
+  }
 }

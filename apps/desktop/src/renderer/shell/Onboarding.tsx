@@ -10,7 +10,7 @@ import { PRESETS, SWATCHES, cssOklch, presetStops, type PresetId, type SwatchId 
 import { Check, Dices, ShieldCheck } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
-import { ApartStep, AntidetectPreview, FIRST_PROFILE, PlacesStep, ProfileStep, VersionChoice } from '../antidetect/FirstRun';
+import { ApartStep, AntidetectPreview, firstProfile, PlacesStep, ProfileStep, VersionChoice } from '../antidetect/FirstRun';
 import { ModeLogo } from '../antidetect/ModeLogo';
 import { useRoving } from '../shared/a11y';
 import { ChordIcon } from '../shared/ChordIcon';
@@ -450,7 +450,7 @@ export function Onboarding({
 }) {
   const [index, setIndex] = useState(0);
   const [antidetect, setAntidetect] = useState(false);
-  const [profile, setProfile] = useState(FIRST_PROFILE);
+  const [profile, setProfile] = useState(firstProfile);
   const [intro, setIntro] = useState(true);
   const [defaultStatus, setDefaultStatus] = useState<DefaultBrowserStatus | null>(null);
   const [safeBrowsing, setSafeBrowsing] = useState(false);
@@ -491,7 +491,7 @@ export function Onboarding({
   const finishAntidetect = async () => {
     if (making.current) return;
     making.current = true;
-    await api.antidetect.quick(false, undefined, { name: profile.name.trim(), color: profile.color }).catch(() => undefined);
+    await api.antidetect.quick(false, undefined, { name: profile.name.trim(), color: profile.color, pet: profile.pet }).catch(() => undefined);
     void api.state.dispatch({ t: 'settings.set', settings: { onboarded: true } });
   };
 

@@ -9,6 +9,7 @@
 import { chromeBrands, machinesFor, MACHINES, screenHolding, SYSTEM_AGENTS, SYSTEM_NAMES, SYSTEMS, type Brand, type Host, type Machine, type SystemId } from './devices';
 import { languagesFor, languageTag, validTimezone, type Place } from './place';
 import { cleanNotes, isDay, MAX_REMARK, platformOf, tagOf, type ProfileNote } from './labels';
+import { isPet, type PetId } from './pets';
 import { cleanOptions, DEFAULT_ANTIDETECT_OPTIONS, type AntidetectOptions } from './options';
 import { isAntidetectProfile } from './profile';
 
@@ -66,6 +67,8 @@ export interface SpaceNotes {
   remark?: string;
   /** One of PLATFORMS' ids. */
   platform?: string;
+  /** What it's drawn as (pets.ts). */
+  pet?: PetId;
   /** Listed before the others. */
   pinned?: boolean;
   /** When it went to *Eliminados*: it's in no list until it's put back, or gone for good TRASH_DAYS later. */
@@ -345,6 +348,7 @@ function cleanAbout(value: unknown): SpaceNotes | undefined {
   }
   const platform = typeof v['platform'] === 'string' ? platformOf(v['platform']) : null;
   if (platform) out.platform = platform.id;
+  if (isPet(v['pet'])) out.pet = v['pet'];
   if (v['pinned'] === true) out.pinned = true;
   if (typeof v['trashed'] === 'number' && Number.isFinite(v['trashed']) && v['trashed'] > 0) out.trashed = v['trashed'];
   return Object.keys(out).length > 0 ? out : undefined;

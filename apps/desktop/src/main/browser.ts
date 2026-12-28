@@ -55,6 +55,7 @@ import {
   ownRecords,
   antidetectOptions,
   marksUsed,
+  petOf,
   suggestedSites,
   tagName,
   type AboutChange,
@@ -1482,7 +1483,7 @@ export class Browser {
       if (change.patches.some((p) => p.path[0] === 'settings' || p.path[0] === 'chords' || p.path[0] === 'nodes')) this.syncReaders();
       if (change.patches.some((p) => p.path[0] === 'settings' && p.path[1] === 'sidebarSide'))
         for (const w of this.windows.values()) w.setSidebarSide(change.state.settings.sidebarSide);
-      if (change.patches.some((p) => p.path[0] === 'chords' || (p.path[0] === 'settings' && (p.path[1] === 'interface' || p.path[1] === 'prompts')))) {
+      if (change.patches.some((p) => p.path[0] === 'chords' || (p.path[0] === 'settings' && (p.path[1] === 'interface' || p.path[1] === 'prompts' || p.path[1] === 'identity')))) {
         for (const contents of this.archivePages()) send(contents, 'archive:snapshot', this.archiveSnapshot(contents));
         for (const contents of this.homePages()) send(contents, 'home:snapshot', this.homeSnapshot(contents));
       }
@@ -5438,7 +5439,7 @@ export class Browser {
       interface: state.settings.interface,
       chord: chord ? { id: chord.id, name: chord.name, icon: chord.icon } : null,
       antidetect: isAntidetect(chord),
-      profile: chord && isAntidetect(chord) ? { device: identityLabel(identityOf(state.settings, chord)), proxy: chord.proxy ? proxyLabel(chord.proxy) : null, suggestions: suggestedSites(identityOf(state.settings, chord).about?.platform) } : null,
+      profile: chord && isAntidetect(chord) ? { device: identityLabel(identityOf(state.settings, chord)), proxy: chord.proxy ? proxyLabel(chord.proxy) : null, suggestions: suggestedSites(identityOf(state.settings, chord).about?.platform), pet: petOf(chord.id, identityOf(state.settings, chord).about) } : null,
       assistant: Boolean(w && this.assistant?.offersSelection(w.id)),
       importHint: !isAntidetect(chord) && Object.keys(state.imports).length === 0 && tabs <= 3,
       agents: !isAntidetect(chord) && state.settings.agentsEnabled,

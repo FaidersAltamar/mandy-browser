@@ -1,5 +1,5 @@
 /** The version's settings, as a page of the window: their column at the left, narrow beside a profile's or the proxies. */
-import { isAntidetect, isTrashed } from '@chord/core';
+import { identityOf, isAntidetect, isTrashed, petOf } from '@chord/core';
 import type { AboutInfo, SettingsSnapshot } from '@chord/ipc';
 import { ArrowLeft, ChevronDown, CircleHelp, Info, Network, SlidersHorizontal, UserCog, type LucideIcon } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
@@ -56,7 +56,7 @@ export function SettingsPages({ snapshot, view, about, onClose }: { snapshot: Se
       </nav>
       {profile && (
         <nav className={styles.sub} aria-label="Ajustes de perfil">
-          <ProfileSwitch profiles={profiles} profile={profile} started={snapshot.started} onPick={(next) => go(`${next}/${page}`)} />
+          <ProfileSwitch settings={snapshot.settings} profiles={profiles} profile={profile} started={snapshot.started} onPick={(next) => go(`${next}/${page}`)} />
           <h2 className={styles.navTitle}>Ajustes de perfil</h2>
           {PROFILE_PAGES.map((p) => (
             <button key={p.id} type="button" className={styles.navItem} aria-current={p.id === page ? 'page' : undefined} onClick={() => go(`${profile.id}/${p.id}`)}>
@@ -79,7 +79,20 @@ export function SettingsPages({ snapshot, view, about, onClose }: { snapshot: Se
   );
 }
 
-function ProfileSwitch({ profiles, profile, started, onPick }: { profiles: ProfileChord[]; profile: ProfileChord; started: string[]; onPick(id: string): void }) {
+function ProfileSwitch({
+  settings,
+  profiles,
+  profile,
+  started,
+  onPick,
+}: {
+  settings: SettingsSnapshot['settings'];
+  profiles: ProfileChord[];
+  profile: ProfileChord;
+  started: string[];
+  onPick(id: string): void;
+}) {
+  const pet = (p: ProfileChord) => petOf(p.id, identityOf(settings, p).about);
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState('');
   const ref = useRef<HTMLDivElement>(null);
@@ -99,7 +112,7 @@ function ProfileSwitch({ profiles, profile, started, onPick }: { profiles: Profi
   return (
     <div ref={ref} className={styles.switch} onKeyDown={(e) => e.key === 'Escape' && setOpen(false)}>
       <button type="button" className={styles.switchButton} aria-expanded={open} title="Cambiar de perfil" onClick={() => setOpen(!open)}>
-        <Avatar name={profile.name} theme={profile.theme} started={started.includes(profile.id)} />
+        <Avatar pet={pet(profile)} theme={profile.theme} started={started.includes(profile.id)} />
         <span className={styles.name}>{profile.name}</span>
         <ChevronDown size={14} strokeWidth={2} aria-hidden />
       </button>
@@ -117,7 +130,7 @@ function ProfileSwitch({ profiles, profile, started, onPick }: { profiles: Profi
           />
           {shown.map((p) => (
             <button key={p.id} type="button" className={styles.switchItem} aria-current={p.id === profile.id || undefined} onClick={() => pick(p.id)}>
-              <Avatar name={p.name} theme={p.theme} started={started.includes(p.id)} />
+              <Avatar pet={pet(p)} theme={p.theme} started={started.includes(p.id)} />
               <span className={styles.name}>{p.name}</span>
             </button>
           ))}

@@ -2,7 +2,7 @@
  * The antidetect version in first run (shell/Onboarding.tsx): which of the two you start with, and that version's own
  * steps: your first profile, what makes each one apart, and where everything is. The profile is made at the end.
  */
-import type { Chord } from '@chord/core';
+import { randomPet, type Chord, type PetId } from '@chord/core';
 import type { SystemInfo } from '@chord/ipc';
 import { cssOklch, presetStops, type PresetId } from '@chord/tokens';
 import { Check, Cookie, EllipsisVertical, MonitorCog, Network, Plus, Search, type LucideIcon } from 'lucide-react';
@@ -15,14 +15,16 @@ import { COLORS } from './colors';
 import styles from './first-run.module.css';
 import { Avatar, TagMark } from './look';
 import { ModeLogo } from './ModeLogo';
+import { PetChoice } from './Pets';
 
 const RADIOS = { items: '[role="radio"]', current: '[aria-checked="true"]', activate: true } as const;
 
 export interface FirstProfile {
   name: string;
   color: PresetId;
+  pet: PetId;
 }
-export const FIRST_PROFILE: FirstProfile = { name: '', color: 'harbor' };
+export const firstProfile = (): FirstProfile => ({ name: '', color: 'harbor', pet: randomPet([]) });
 
 const VERSIONS = [
   { antidetect: false, name: 'Normal', about: 'Para tu día a día: pestañas, espacios y marcadores.' },
@@ -78,6 +80,7 @@ export function ProfileStep({ profile, onChange, onNext }: { profile: FirstProfi
           </button>
         ))}
       </div>
+      <PetChoice value={profile.pet} theme={{ stops: presetStops(profile.color) }} onChange={(pet) => onChange({ ...profile, pet })} />
       <div ref={colors.ref} className={card.presets} role="radiogroup" aria-label="Color del perfil" onKeyDown={colors.onKeyDown}>
         {COLORS.map(({ id, name }) => (
           <button
@@ -161,10 +164,10 @@ export const PlacesStep = ({ onNext }: { onNext(): void }) => (
 );
 
 /** The rest of the panel, so it reads as what it's for. */
-const OTHERS: { name: string; color: PresetId; tag: string; started: boolean }[] = [
-  { name: 'Tienda MX', color: 'ember', tag: 'ads', started: true },
-  { name: 'Cliente 2', color: 'meadow', tag: 'social', started: false },
-  { name: 'Cuenta nueva', color: 'dusk', tag: 'warming', started: false },
+const OTHERS: { name: string; color: PresetId; pet: PetId; tag: string; started: boolean }[] = [
+  { name: 'Tienda MX', color: 'ember', pet: 'wiri', tag: 'ads', started: true },
+  { name: 'Cliente 2', color: 'meadow', pet: 'lulu', tag: 'social', started: false },
+  { name: 'Cuenta nueva', color: 'dusk', pet: 'odin', tag: 'warming', started: false },
 ];
 
 /** Beside the cards, as OnboardingPreview.tsx is for the normal version: a small window of this one. Decoration only. */
@@ -189,10 +192,10 @@ export function AntidetectPreview({ chord, info, profile }: { chord: Chord; info
         <div className={styles.heading}>
           Perfiles <span>{OTHERS.length + 1}</span>
         </div>
-        {[{ name, color: profile.color, tag: 'social', started: true }, ...OTHERS].map((p, i) => (
+        {[{ name, color: profile.color, pet: profile.pet, tag: 'social', started: true }, ...OTHERS].map((p, i) => (
           <div key={i} className={`${card.previewRow} ${styles.row}`} data-current={i === 0 || undefined}>
             <span className={styles.avatar}>
-              <Avatar name={p.name} theme={theme(p.color)} started={p.started} />
+              <Avatar pet={p.pet} theme={theme(p.color)} started={p.started} />
             </span>
             <span className={styles.rowName}>{p.name}</span>
             <span className={styles.rowTag}>

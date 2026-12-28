@@ -24,10 +24,12 @@ import {
   MAX_STATES,
   PROFILE_ORDERS,
   STATE_COLORS,
+  PET_IDS,
   PROXY_LOGIN_MAX,
   type Host,
   type Identity,
   type IdentitySettings,
+  type PetId,
   type Place,
   type ProxyLogin,
   type ProxySettings,
@@ -73,6 +75,7 @@ const IdentitySchema = z.strictObject({
       due: z.string().max(10).optional(),
       remark: z.string().max(MAX_REMARK).optional(),
       platform: z.string().max(20).optional(),
+      pet: z.enum(PET_IDS).optional(),
       pinned: z.boolean().optional(),
       trashed: z.number().optional(),
     })
@@ -288,7 +291,7 @@ export const antidetectChannels = {
   'antidetect:pause': { roles: ['internal', 'shell'], request: z.strictObject({ chordIds: z.array(id).max(2000) }), response: z.void() },
   'antidetect:trash': { roles: ['internal', 'shell'], request: z.strictObject({ chordIds: z.array(id).max(2000), trashed: z.boolean() }), response: z.void() },
   /** A profile made at once, as every new one is, and the window goes to it; `settings`: and to its settings. `look`: first run's, where you name it (empty: numbered). */
-  'antidetect:quick': { roles: ['shell'], request: z.strictObject({ settings: z.boolean(), group: z.string().max(MAX_GROUP).optional(), look: z.strictObject({ name: z.string().max(64), color: z.string().max(20) }).optional() }), response: z.void() },
+  'antidetect:quick': { roles: ['shell'], request: z.strictObject({ settings: z.boolean(), group: z.string().max(MAX_GROUP).optional(), look: z.strictObject({ name: z.string().max(64), color: z.string().max(20), pet: z.enum(PET_IDS) }).optional() }), response: z.void() },
   'antidetect:rename': { roles: ['internal'], request: z.strictObject({ names: z.record(id, z.string().max(64)) }), response: z.void() },
   /** Shows one of the version's pages in the window that asks. */
   'antidetect:show': { roles: ['shell', 'internal'], request: z.strictObject({ view: View, ids: z.array(z.string().min(1).max(4000)).max(2000) }), response: z.void() },
@@ -377,7 +380,7 @@ export interface AntidetectApi {
 
 /** What the window's panel is given (preload/shell.ts). */
 export interface AntidetectShellApi {
-  quick(settings: boolean, group?: string, look?: { name: string; color: string }): Promise<void>;
+  quick(settings: boolean, group?: string, look?: { name: string; color: string; pet: PetId }): Promise<void>;
   show(view: string, ids?: string[]): Promise<void>;
   hide(): Promise<void>;
   go(forward: boolean): Promise<void>;

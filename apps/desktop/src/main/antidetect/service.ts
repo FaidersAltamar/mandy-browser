@@ -25,6 +25,8 @@ import {
   isAntidetect,
   isAntidetectProfile,
   nodesOfChord,
+  petOf,
+  randomPet,
   proxyConfig,
   proxyFor,
   proxyLoginProblem,
@@ -32,7 +34,9 @@ import {
   type Chord,
   type Command,
   type Host,
+  type Identity,
   type NewSpace,
+  type PetId,
   type Place,
   type ProfileId,
   type ProxyLogin,
@@ -319,7 +323,7 @@ export class Antidetect {
       const { every } = this.browser!.state().settings.identity;
       const spaces = this.spaces();
       const name = look?.name.trim() || numberedNames('Perfil', 1, spaces.map((c) => c.name))[0]!;
-      const { ids, problem } = await this.create([{ name, color: look?.color ?? PROFILE_COLORS[spaces.length % PROFILE_COLORS.length]!, identity: { ...every, on: true, seed: generateSeed(), about: { ...NEW_PROFILE, ...(group ? { group } : {}) } }, proxy: null, login: null, saved: null, cookies: null }]);
+      const { ids, problem } = await this.create([{ name, color: look?.color ?? PROFILE_COLORS[spaces.length % PROFILE_COLORS.length]!, identity: { ...every, on: true, seed: generateSeed(), about: { ...NEW_PROFILE, ...(group ? { group } : {}), ...(look ? { pet: look.pet } : {}) } }, proxy: null, login: null, saved: null, cookies: null }]);
       if (problem) this.browser!.toast(problem);
       else this.browser!.toast(`“${name}” está listo`, { t: 'antidetect.trash', chordIds: ids, trashed: true });
       if (settings && ids[0]) this.browser!.page(`${ids[0]}/info`);
@@ -417,7 +421,7 @@ export class Antidetect {
         icon: chord.icon,
         theme: chord.theme,
         // Another device: two profiles with the same one are told to be one person's.
-        identity: { ...identity, seed: generateSeed(), about: note },
+        identity: { ...identity, seed: generateSeed(), about: { ...note, pet: randomPet(this.pets()) } },
         proxy: chord.proxy ?? null,
       };
       const address = addressOf(chord.proxy);
@@ -496,6 +500,11 @@ export class Antidetect {
     return sortedChords(this.browser!.state()).filter(isAntidetect);
   }
 
+  private pets(): PetId[] {
+    const { settings } = this.browser!.state();
+    return this.spaces().map((c) => petOf(c.id, identityOf(settings, c).about));
+  }
+
   private usersOf(proxy: ProxySettings): Chord[] {
     const same = (p: ProxySettings | null | undefined) => p?.mode === 'server' && proxy.mode === 'server' && p.server.scheme === proxy.server.scheme && addressOf(p) === addressOf(proxy);
     return this.spaces().filter((c) => same(c.proxy));
@@ -532,7 +541,13 @@ export class Antidetect {
       if (problem) return none(problem);
     }
     const had = Object.values(browser.state().chords).filter(isAntidetect).length;
-    const spaces = asked.map(({ name, color, identity, proxy }, i): NewSpace => ({ id: randomUUID(), profileId: antidetectProfileId(randomUUID()), name, identity, proxy, ...antidetectLook(had + i, color) }));
+    const pets = this.pets();
+    const drawn = (identity: Identity): Identity => {
+      const pet = identity.about?.pet ?? randomPet(pets);
+      pets.push(pet);
+      return { ...identity, about: { ...identity.about, pet } };
+    };
+    const spaces = asked.map(({ name, color, identity, proxy }, i): NewSpace => ({ id: randomUUID(), profileId: antidetectProfileId(randomUUID()), name, identity: drawn(identity), proxy, ...antidetectLook(had + i, color) }));
     // Before the space is there: its first page may ask for it at once.
     spaces.forEach((space, i) => {
       const address = addressOf(space.proxy);

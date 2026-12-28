@@ -1,5 +1,5 @@
 /** A profile's card, beside the panel while the pointer is on it: how it's marked, its state, where it goes out by, and its notes. */
-import { antidetectOptions, dayKey, dueOf, identityOf, marksUsed, MAX_REMARK, proxyLabel, tagName } from '@chord/core';
+import { antidetectOptions, dayKey, dueOf, identityOf, marksUsed, MAX_REMARK, petOf, proxyLabel, tagName } from '@chord/core';
 import type { SettingsSnapshot } from '@chord/ipc';
 import { ChevronLeft, ChevronRight, Pin, PinOff, Plus } from 'lucide-react';
 import { useState } from 'react';
@@ -51,7 +51,7 @@ export function ProfileCard({ snapshot, chord }: { snapshot: SettingsSnapshot; c
       }}
     >
       <header className={pages.cardHead}>
-        <Avatar name={chord.name} theme={chord.theme} started={started} />
+        <Avatar pet={petOf(chord.id, about)} theme={chord.theme} started={started} />
         <span className={pages.cardText}>
           <span className={pages.name}>{chord.name}</span>
           <span className={pages.quiet}>{started ? 'Comenzado por ti' : 'En pausa'}</span>
