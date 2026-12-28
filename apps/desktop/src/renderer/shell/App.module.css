@@ -74,6 +74,13 @@
     visibility var(--duration-instant) linear var(--spring-smooth-duration);
 }
 
+/* First run: the tour owns the window, so the real sidebar stays hidden (App.tsx `onboarding`). */
+.window[data-onboarding] .sidebar {
+  visibility: hidden;
+  opacity: 0;
+  pointer-events: none;
+}
+
 /* While the edge is dragged the sidebar (and below, the frame) follow the pointer, not a spring. */
 .window[data-resizing] .sidebar {
   transition-duration: var(--duration-instant);
@@ -1883,6 +1890,11 @@ kbd {
 
 .window[data-resizing] .frame {
   transition-duration: var(--duration-instant);
+}
+
+/* First run: with the sidebar hidden, the tour's frame spans the whole window. */
+.window[data-onboarding] .frame {
+  inset-inline-start: var(--size-frame-inset);
 }
 
 /* While the sidebar peeks, the frame behind the page isn't drawn: the page shows through. */

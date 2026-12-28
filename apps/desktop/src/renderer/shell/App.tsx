@@ -453,6 +453,8 @@ export function App({ info: infoSource, mirror, toasts }: { info: Live<SystemInf
   const chord = win ? state.chords[win.activeChordId] : undefined;
   // A private window: its own chord only, no pinning, no archive, and nothing kept.
   const isPrivate = Boolean(win?.private);
+  // First run (DESIGN.md §8.1): the tour owns the whole window, so the real sidebar stays hidden until it's done.
+  const onboarding = !state.settings.onboarded && Boolean(chord) && !isPrivate;
   const { style, appearance } = chordStyle(chord, info, state.settings.interface);
   useRootColorScheme(appearance);
   const activeId = activeTabId(state, windowId);
@@ -697,6 +699,7 @@ export function App({ info: infoSource, mirror, toasts }: { info: Live<SystemInf
           ref={rootRef}
           className={styles.window}
           data-sidebar={collapsed ? 'collapsed' : 'docked'}
+          data-onboarding={onboarding || undefined}
           data-peek={peeking || undefined}
           data-overlay={overlayShown || undefined}
           data-lifted={lifted || undefined}
