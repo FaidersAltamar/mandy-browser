@@ -1,26 +1,33 @@
 /** What both versions' windows have of the antidetect one (ARCHITECTURE.md §9, *Identidad*): the button between them, and how a profile is made or started. */
 import { tabsInOrder, type State } from '@chord/core';
+import type { PagesBar } from '@chord/ipc';
+import { useEffect, useState } from 'react';
 import { api } from '../shell/api';
 import { ModeLogo } from './ModeLogo';
 import styles from './shell.module.css';
 
-/** A new antidetect space is made step by step, in Settings. */
-export const newAntidetectSpace = () => void api.settings.open('identity/new');
+/** The version's page in place of this window's tabs, if one is (views.ts names it). */
+export function usePages(): PagesBar | null {
+  const [bar, setBar] = useState<PagesBar | null>(null);
+  useEffect(() => api.antidetect.onPages(setBar), []);
+  return bar;
+}
 
-/** *Añadir nuevo*: at once, or one of the ways Settings has. */
+/** *Añadir nuevo*: at once, step by step, or many. */
 export async function addProfile(button: HTMLElement): Promise<void> {
   const chosen = await api.antidetect.menu(
     [
-      { id: 'quick', label: 'Perfil nuevo' },
+      { id: 'quick:settings', label: 'Nuevo perfil' },
+      { id: 'quick', label: 'Creación rápida' },
+      { id: 'new', label: 'Creación guiada' },
+      { id: 'bulk', label: 'Crear en masa' },
       {},
-      { id: 'new', label: 'Creación guiada…' },
-      { id: 'bulk', label: 'Crear varios…' },
-      { id: 'import', label: 'Importar de una hoja de cálculo…' },
+      { id: 'import', label: 'Importar en masa' },
     ],
     under(button),
   );
-  if (chosen === 'quick') await api.antidetect.quick();
-  else if (chosen) await api.settings.open(`identity/${chosen}`);
+  if (chosen?.startsWith('quick')) await api.antidetect.quick(chosen === 'quick:settings');
+  else if (chosen) await api.antidetect.show(chosen);
 }
 
 /** Where a button's menu goes, in the shell's units. */
@@ -38,7 +45,7 @@ export function ModeButton({ antidetect, any, onSwitch }: { antidetect: boolean;
       aria-pressed={antidetect}
       aria-label="Modo antidetect"
       title={antidetect ? 'Modo antidetect: volver al modo normal' : 'Modo normal: cambiar a antidetect'}
-      onClick={() => (!antidetect && !any ? newAntidetectSpace() : onSwitch(!antidetect))}
+      onClick={() => (!antidetect && !any ? void api.antidetect.quick(true) : onSwitch(!antidetect))}
     >
       <ModeLogo antidetect={antidetect} className={styles.modeLogo} />
     </button>

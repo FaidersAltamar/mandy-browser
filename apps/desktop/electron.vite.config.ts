@@ -200,6 +200,8 @@ export default defineConfig({
           reader: src('renderer/reader/index.html'),
           devtools: src('renderer/devtools/index.html'),
           dialog: src('renderer/dialog/index.html'),
+          // The antidetect version's pages, inside its window.
+          profiles: src('renderer/profiles/index.html'),
         },
       },
     },

@@ -1,5 +1,5 @@
 /**
- * The antidetect mode's part of the IPC contract (ARCHITECTURE.md §9, *Identidad*): Settings only. Their requests can
+ * The antidetect mode's part of the IPC contract (ARCHITECTURE.md §9, *Identidad*): its own pages only. Their requests can
  * carry a proxy's password or a session's cookies, so main never describes a bad one (ipc.ts, SECRET_CHANNELS).
  */
 import {
@@ -55,8 +55,6 @@ const IdentitySchema = z.strictObject({
     })
     .optional(),
 });
-/** One of the antidetect side's pages in Settings: `identity/bulk`, or a space's (`identity/<id>/<page>`). */
-export const AntidetectPage = z.templateLiteral(['identity/', z.string().regex(/^[\w-]{1,100}(\/[a-z]{1,20})?$/)]);
 export const IdentitySettingsSchema = z.strictObject({
   every: IdentitySchema,
   chords: z.record(z.string().min(1).max(100), IdentitySchema),
@@ -64,6 +62,7 @@ export const IdentitySettingsSchema = z.strictObject({
     .strictObject({
       favoritesBar: z.boolean(),
       notes: z.boolean(),
+      card: z.boolean(),
       locked: z.boolean(),
       media: z.enum(MEDIA_LIMITS),
       blocked: z.array(z.string().max(300)).max(MAX_BLOCKED),
@@ -181,6 +180,30 @@ export const antidetectCommands = [
   z.object({ t: z.literal('antidetect.rename'), names: z.record(z.string().min(1).max(64), z.string().max(64)) }),
 ] as const;
 
+/**
+ * What the antidetect version shows inside its window, over the page (main/antidetect/pages.ts): a page of its own
+ * (`page`), one that leaves the panel in use (`beside`), a box over the window (`dialog`), a drawer at the right
+ * (`drawer`), or a profile's card by the panel (`card`). `view` names it: `proxies`, `new`, a profile's `<id>/<page>`…
+ */
+export type PagesPlace = 'page' | 'beside' | 'dialog' | 'drawer' | 'card';
+export interface PageShown {
+  /** Another each time something is shown. */
+  n: number;
+  view: string;
+  place: PagesPlace;
+  /** The profiles it's about, when it's about some. */
+  ids: string[];
+  /** The page a box or a drawer is over, still seen: how far into the view it starts. */
+  under: { n: number; view: string; x: number; y: number } | null;
+}
+/** The page in place of the tabs, as the window's bars say it. Null: the tabs. */
+export interface PagesBar {
+  view: string;
+  place: 'page' | 'beside';
+  forward: boolean;
+}
+const View = z.string().regex(/^[\w-]{1,100}(\/[a-z]{1,20})?$/);
+
 /** Taken whole by the table in index.ts. */
 export const antidetectChannels = {
   'antidetect:create': {
@@ -198,7 +221,7 @@ export const antidetectChannels = {
   'antidetect:look': { roles: ['internal'], request: z.strictObject({ chordId: id, name: z.string().max(64).optional(), color: z.string().max(20).optional() }), response: z.void() },
   /** The window goes to the space. */
   'antidetect:open': { roles: ['internal'], request: z.strictObject({ chordId: id }), response: z.void() },
-  'antidetect:delete': { roles: ['internal'], request: z.strictObject({ chordId: id }), response: z.void() },
+  'antidetect:delete': { roles: ['internal', 'shell'], request: z.strictObject({ chordId: id }), response: z.void() },
   /** To a file you choose; how many, or null when you didn't choose one. */
   'antidetect:export': { roles: ['internal'], request: z.strictObject({ chordId: id }), response: z.number().nullable() },
   /** `all`: cookies and what sites keep; `cache`: what loads again by itself. */
@@ -216,8 +239,21 @@ export const antidetectChannels = {
   /** Their pages close, their tabs stay. */
   'antidetect:pause': { roles: ['internal', 'shell'], request: z.strictObject({ chordIds: z.array(id).max(2000) }), response: z.void() },
   'antidetect:trash': { roles: ['internal', 'shell'], request: z.strictObject({ chordIds: z.array(id).max(2000), trashed: z.boolean() }), response: z.void() },
-  /** A profile made at once, as every new one is, and the window goes to it. */
-  'antidetect:quick': { roles: ['shell'], request: z.void(), response: z.void() },
+  /** A profile made at once, as every new one is, and the window goes to it; `settings`: and to its settings. */
+  'antidetect:quick': { roles: ['shell'], request: z.strictObject({ settings: z.boolean() }), response: z.void() },
+  'antidetect:rename': { roles: ['internal'], request: z.strictObject({ names: z.record(id, z.string().max(64)) }), response: z.void() },
+  /** Shows one of the version's pages in the window that asks. */
+  'antidetect:show': { roles: ['shell', 'internal'], request: z.strictObject({ view: View, ids: z.array(id).max(2000) }), response: z.void() },
+  /** What's in front goes: a box, a drawer, or the page. */
+  'antidetect:hide': { roles: ['shell', 'internal'], request: z.void(), response: z.void() },
+  'antidetect:go': { roles: ['shell'], request: z.strictObject({ forward: z.boolean() }), response: z.void() },
+  /** The pointer is on a profile in the panel, this far down the window; null as it leaves. */
+  'antidetect:point': { roles: ['shell'], request: z.strictObject({ chordId: id, top: z.number() }).nullable(), response: z.void() },
+  'antidetect:shown': { roles: ['internal'], request: z.void(), response: z.custom<PageShown | null>() },
+  /** It has been drawn; `height`: the card's. */
+  'antidetect:ready': { roles: ['internal'], request: z.strictObject({ n: z.number(), height: z.number() }), response: z.void() },
+  /** The pointer is on the profile's card, or left it. */
+  'antidetect:over': { roles: ['internal'], request: z.strictObject({ over: z.boolean() }), response: z.void() },
   /** The profile in a window of its own. */
   'antidetect:window': { roles: ['shell'], request: z.strictObject({ chordId: id }), response: z.void() },
   /** Below this rect, or at this point; the id of what was chosen, or null. */
@@ -278,15 +314,28 @@ export interface AntidetectApi {
   /** Null only asks. */
   atLogin(open: boolean | null): Promise<{ open: boolean; available: boolean }>;
   recover(): Promise<void>;
+  rename(names: Record<string, string>): Promise<void>;
+  show(view: string, ids?: string[]): Promise<void>;
+  hide(): Promise<void>;
+  shown(): Promise<PageShown | null>;
+  onShown(listener: (shown: PageShown | null) => void): () => void;
+  ready(n: number, height: number): Promise<void>;
+  over(over: boolean): Promise<void>;
 }
 
 /** What the window's panel is given (preload/shell.ts). */
 export interface AntidetectShellApi {
-  quick(): Promise<void>;
+  quick(settings: boolean): Promise<void>;
+  show(view: string, ids?: string[]): Promise<void>;
+  hide(): Promise<void>;
+  go(forward: boolean): Promise<void>;
+  onPages(listener: (bar: PagesBar | null) => void): () => void;
+  point(at: { chordId: string; top: number } | null): Promise<void>;
+  remove(chordId: string): Promise<void>;
   openWindow(chordId: string): Promise<void>;
   menu(items: PanelMenuItem[], at: { x: number; y: number; width: number; height: number }): Promise<string | null>;
   pause(chordIds: string[]): Promise<void>;
-  trash(chordIds: string[]): Promise<void>;
+  trash(chordIds: string[], trashed: boolean): Promise<void>;
 }
 
 /** Compile-time: what the page builds with core's types is what the channels take. */

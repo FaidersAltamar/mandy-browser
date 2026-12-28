@@ -193,6 +193,7 @@ import { liveOf, Peeks } from './peek';
 import type { Going } from './agents/chords';
 import { noLongerShared, sharesEnded } from './agents/shares';
 import { AgentPages } from './agents/agent-pages';
+import { ProfilePages } from './antidetect/pages';
 import { buildAntidetectAppMenu, buildMoreMenu, buildPanelMenu, buildProfileMenu, buildTopTabMenu, type AntidetectMenuHost } from './antidetect/menu';
 import { buildAgentTabMenu, buildAppMenu, buildChordMenu, buildFavoriteMenu, buildFolderMenu, buildSplitMenu, buildTabMenu, OPTIONS_MENU_WIDTH, type AgentShareMenu, type FolderMoves } from './menu';
 import { AppLinks, type AppLinksDeps } from './app-links/broker';
@@ -255,6 +256,8 @@ const QUITS_WITHIN_MS = 10_000;
 /** Which of the home page's pages each app action shows (its hash). */
 const HOME_PAGES = { 'app.home': '', 'app.agentActivity': 'actividad', 'app.scheduledTasks': 'tareas', 'app.extensionStore': 'extensiones' } as const;
 /** What closes an open Peek, or shows another tab in its place. */
+/** What an antidetect window does with one of its own pages open, and leaves it there. */
+const KEEPS_PAGES = /^(window\.|view\.(zoom|fullscreen|toggleSidebar)|app\.settings)/;
 const ENDS_PEEK =
   /^(address\.edit|tabs\.all|tab\.(new|close|reopen|next|previous|recentNext|recentPrevious)|app\.history|effects\.(open|site|hide)|page\.viewSource|split\.(with|focusNext|focusPrevious)|chord\.(next|previous|goto\d))$/;
 
@@ -417,6 +420,8 @@ export class Browser {
   /** The browser window used most recently: menus, Settings and links from Settings act on it. */
   private lastWindowId: WindowId | null = null;
   private settingsWindow: SettingsWindow | null = null;
+  /** The antidetect version's own pages, by window: made the first time one shows any. */
+  private readonly profilePages = new Map<WindowId, ProfilePages>();
   private recent: { windowId: WindowId; order: NodeId[]; index: number } | null = null;
   readonly idle: IdleKeeper;
   /** The assistant (set once main has it): the panel's toggle and window bookkeeping. */
@@ -617,7 +622,7 @@ export class Browser {
         const w = this.windows.get(windowId);
         return w ? this.options.screenshots.pickerPage(w) : null;
       },
-      settingsChanged: () => this.settingsWindow?.update(this.settingsSnapshot()),
+      settingsChanged: () => this.settingsUpdated(),
     });
     // Before any window: Chord's own views open at the interface size (DESIGN.md §10).
     setUiScale(this.store.state.settings.uiScale);
@@ -1246,7 +1251,7 @@ export class Browser {
       openSettings: (section) => this.openSettings(section),
       saved: () => options.saved(),
       changed: () => {
-        this.settingsWindow?.update(this.settingsSnapshot());
+        this.settingsUpdated();
         for (const contents of this.homePages()) send(contents, 'store:changed', null);
       },
     });
@@ -1278,6 +1283,7 @@ export class Browser {
       modeShown: () => this.applyAppMenu(),
       toast: (message, undo) => void this.lastNormalWindow()?.toast({ id: `antidetect:${uuidv7()}`, message, ...(undo ? { action: { label: 'Deshacer', command: undo } } : {}) }),
       profileSession: (profileId) => options.profileSession(profileId),
+      page: (view) => (view ? this.showProfilePage(view) : void this.profilePages.get(this.lastWindow()?.id ?? '')?.clear()),
     });
     options.permissions.connect({
       state: () => this.store.state,
@@ -1455,6 +1461,7 @@ export class Browser {
       }
       if (change.patches.some((p) => p.path[0] === 'windows' || p.path[0] === 'chords' || (p.path[0] === 'settings' && p.path[1] === 'identity'))) {
         this.syncVersions();
+        for (const pages of this.profilePages.values()) pages.moved();
         // Its menus say whether the favorites show.
         if (change.patches.some((p) => p.path[1] === 'identity')) this.applyAppMenu();
       }
@@ -1465,10 +1472,10 @@ export class Browser {
         this.devtools.settingsChanged();
       }
       if (
-        this.settingsWindow &&
+        (this.settingsWindow || this.profilePages.size > 0) &&
         change.patches.some((p) => ['settings', 'chords', 'windows', 'extensions', 'sitePermissions', 'appLinksAlways', 'linkRoutes'].includes(String(p.path[0])) || (p.path[0] === 'live' && p.path.length === 2 && p.op !== 'replace'))
       ) {
-        this.settingsWindow.update(this.settingsSnapshot());
+        this.settingsUpdated();
       }
       if (change.patches.some((p) => p.path[0] === 'chords')) this.minis.refresh();
       // Reader views: their chord's colors (a tab can move chords), their controls, their keys.
@@ -1600,7 +1607,7 @@ export class Browser {
     const asker = this.dialogCards.pageOf(contents);
     if (asker) return this.windowFor(asker);
     for (const w of this.windows.values()) {
-      if ([w.shell.webContents, w.overlay.webContents, w.popover.webContents, w.preview.webContents, w.extensionDock.webContents, w.peekContents, w.menuPage, ...w.paneContents].includes(contents)) return w;
+      if ([w.shell.webContents, w.overlay.webContents, w.popover.webContents, w.preview.webContents, w.extensionDock.webContents, w.ownContents, w.peekContents, w.menuPage, ...w.paneContents].includes(contents)) return w;
     }
     const nodeId = this.tabs.nodeFor(contents);
     const windowId = nodeId ? this.windowShowing(nodeId) : undefined;
@@ -1750,6 +1757,7 @@ export class Browser {
       this.passwordAssist.windowClosed(windowId);
       this.effects.forgetWindow(windowId);
       this.windows.delete(windowId);
+      this.profilePages.delete(windowId);
       this.player.placementChanged();
       this.finders.delete(windowId);
       this.popoverSent.delete(windowId);
@@ -2538,10 +2546,11 @@ export class Browser {
     this.appLinks.refocused(this.peeks.nodeOf(w) ?? activeTabId(this.store.state, w.id));
     this.extensions.asks.moved(w.id);
     this.lastWindowId = w.id;
+    this.settingsOfOne();
     if (!w.isPrivate) this.agentWindowFocused?.(w.id);
     // An update that asks for more, which nobody was there to be told of.
     this.extensions.held.tell();
-    this.settingsWindow?.update(this.settingsSnapshot());
+    this.settingsUpdated();
     this.options.windowFocused?.();
   }
 
@@ -3313,6 +3322,14 @@ export class Browser {
     return [...this.windows.values()].find((w) => !w.isPrivate);
   }
 
+  /** Settings, and the antidetect version's pages: what they show changed. */
+  private settingsUpdated(): void {
+    if (!this.settingsWindow && this.profilePages.size === 0) return;
+    const snapshot = this.settingsSnapshot();
+    this.settingsWindow?.update(snapshot);
+    for (const id of this.profilePages.keys()) send(this.windows.get(id)?.ownContents, 'settings:changed', snapshot);
+  }
+
   settingsSnapshot(): SettingsSnapshot {
     const state = this.store.state;
     const last = this.lastNormalWindow();
@@ -3355,6 +3372,56 @@ export class Browser {
       w.setTopRows(antidetect ? antidetectTop(antidetectOptions(this.store.state.settings)) : null);
       w.setExtensionDock(!antidetect && extensionButtons === 'floating', extensionDock);
     }
+    this.settingsOfOne();
+  }
+
+  /** Settings is the normal version's: it isn't seen beside a window of the other. */
+  private settingsOfOne(): void {
+    if (!this.settingsWindow) return;
+    const front = this.lastWindow();
+    if (front && this.inAntidetect(front.id)) this.settingsWindow.window.close();
+  }
+
+  private pagesOf(w: AppWindow): ProfilePages {
+    let pages = this.profilePages.get(w.id);
+    if (!pages) {
+      pages = new ProfilePages(w, {
+        wire: (contents) => {
+          attachShortcuts(contents, this.keyboard);
+          attachContextMenu(contents, {
+            surface: 'ui',
+            inspect: !app.isPackaged,
+            searchEngine: () => this.store.state.settings.searchEngine,
+            cleanLinks: () => this.store.state.settings.cleanLinks,
+            openTab: (url) => this.openUrlInLastWindow(url),
+            placement: () => ({ window: w.window, ...w.ownAt }),
+          });
+        },
+        where: () => `${this.store.state.windows[w.id]?.activeChordId ?? ''} ${activeTabId(this.store.state, w.id) ?? ''}`,
+        showPanel: () => this.setSidebar(w, 'docked'),
+      });
+      this.profilePages.set(w.id, pages);
+      w.shell.webContents.on('did-start-loading', () => this.profilePages.get(w.id)?.clear());
+    }
+    return pages;
+  }
+
+  /** One of the antidetect version's pages, in its window: `contents`' own, or the last one used. */
+  showProfilePage(view: string, ids: string[] = [], contents?: WebContents): void {
+    const w = contents ? this.windowFor(contents) : this.lastWindow();
+    if (w && this.inAntidetect(w.id)) this.pagesOf(w).show(view, ids);
+  }
+
+  /** What `contents`' window shows of them, if it has shown any. */
+  profilePagesIn(contents: WebContents): ProfilePages | undefined {
+    const w = this.windowFor(contents);
+    return w && this.profilePages.get(w.id);
+  }
+
+  /** The pointer is on a profile in the panel: its card may come. */
+  pointProfile(contents: WebContents, at: { chordId: string; top: number } | null): void {
+    const w = this.windowFor(contents);
+    if (w && this.inAntidetect(w.id) && (at || this.profilePages.has(w.id))) this.pagesOf(w).point(at);
   }
 
   private antidetectMenus(w: AppWindow | undefined): AntidetectMenuHost {
@@ -3362,13 +3429,16 @@ export class Browser {
     const options = antidetectOptions(settings);
     return {
       run: (action, window) => this.runInFocusedWindow(action, window),
-      settings: (view) => this.openSettings(view ? `identity/${view}` : 'identity'),
-      profile: (page) => this.openSettings(`identity/${this.store.state.windows[w?.id ?? '']?.activeChordId ?? ''}/${page}`),
-      downloads: () => w?.openOverlay('downloads', '', null, 'shell'),
+      settings: (view) => this.showProfilePage(view, [], w?.shell.webContents),
+      profile: (page) => this.showProfilePage(`${this.store.state.windows[w?.id ?? '']?.activeChordId ?? ''}/${page}`, [], w?.shell.webContents),
+      downloads: () => {
+        this.profilePages.get(w?.id ?? '')?.clear();
+        w?.openOverlay('downloads', '', null, 'shell');
+      },
       favoritesBar: options.favoritesBar,
       toggleFavoritesBar: () => this.store.dispatch({ t: 'antidetect.options', options: { favoritesBar: !options.favoritesBar } }),
       pauseAll: () => this.yours({ t: 'antidetect.pause', chordIds: sortedChords(this.store.state).filter(isAntidetect).map((c) => c.id) }),
-      add: () => void this.options.antidetect.handlers.quick(),
+      add: (settings) => void this.options.antidetect.handlers.quick({ settings }),
       copyCode: w && this.options.antidetect.hasCode(this.store.state.windows[w.id]?.activeChordId ?? '') ? () => void this.options.antidetect.copyCode(this.store.state.windows[w.id]?.activeChordId ?? '') : null,
       favoriteAll: () => {
         for (const tab of tabsInOrder(this.store.state, this.store.state.windows[w?.id ?? '']?.activeChordId ?? '')) if (this.canFavorite(tab)) this.store.dispatch({ t: 'favorite.add', favoriteId: uuidv7(), nodeId: tab.id });
@@ -3381,6 +3451,7 @@ export class Browser {
     const { settings } = this.store.state;
     const identity = identityOf(settings, this.store.state.chords[chordId]);
     const { tags, groups } = marksUsed(settings);
+    const show = (view: string) => this.showProfilePage(view, [chordId], w.shell.webContents);
     const mark = (about: AboutChange) => this.store.dispatch({ t: 'antidetect.about', chordIds: [chordId], about });
     return buildProfileMenu({
       started: this.isStarted(chordId),
@@ -3388,19 +3459,20 @@ export class Browser {
       open: () => this.options.antidetect.start(w.id, chordId),
       openInWindow: () => this.openProfileWindow(w, chordId),
       pause: () => this.yours({ t: 'antidetect.pause', chordIds: [chordId] }, w),
-      settings: (page) => this.openSettings(`identity/${chordId}/${page}`),
+      settings: (page) => show(`${chordId}/${page}`),
+      note: () => show('note'),
       duplicate: () => void this.options.antidetect.handlers.duplicate({ chordId }),
       togglePinned: () => mark({ pinned: identity.about?.pinned ? null : true }),
       marks: [
-        { label: 'Etiqueta', none: 'Sin etiqueta', now: identity.about?.tag, choices: tags.map((tag) => ({ value: tag, label: tagName(tag) })), choose: (tag) => mark({ tag }), more: { label: 'Otra…', open: () => this.openSettings(`identity/${chordId}/info`) } },
-        { label: 'Estado', none: 'Sin estado', now: identity.about?.state, choices: antidetectOptions(settings).states.map((s) => ({ value: s.id, label: s.name })), choose: (state) => mark({ state }), more: { label: 'Configurar estados…', open: () => this.openSettings('identity/states') } },
-        { label: 'Mover a un grupo', none: 'Sin grupo', now: identity.about?.group, choices: groups.map((g) => ({ value: g, label: g })), choose: (group) => mark({ group }), more: { label: 'Grupo nuevo…', open: () => this.openSettings(`identity/${chordId}/info`) } },
+        { label: 'Etiqueta', none: 'Sin etiqueta', now: identity.about?.tag, choices: tags.map((tag) => ({ value: tag, label: tagName(tag) })), choose: (tag) => mark({ tag }), more: { label: 'Otra…', open: () => show('tag') } },
+        { label: 'Estado', none: 'Sin estado', now: identity.about?.state, choices: antidetectOptions(settings).states.map((s) => ({ value: s.id, label: s.name })), choose: (state) => mark({ state }), more: { label: 'Configurar estados…', open: () => show('states') } },
+        { label: 'Mover a un grupo', none: 'Sin grupo', now: identity.about?.group, choices: groups.map((g) => ({ value: g, label: g })), choose: (group) => mark({ group }), more: { label: 'Grupo nuevo…', open: () => show('group') } },
       ],
       copyCode: this.options.antidetect.hasCode(chordId) ? () => void this.options.antidetect.copyCode(chordId) : null,
       copyCookies: () => void this.options.antidetect.copyCookies(chordId),
       saveCookies: () => void this.options.antidetect.saveCookies(chordId),
       importCookies: () => void this.options.antidetect.bringCookies(chordId),
-      trash: () => this.options.antidetect.handlers.trash({ chordIds: [chordId], trashed: true }),
+      trash: () => show('trash'),
     });
   }
 
@@ -3453,7 +3525,9 @@ export class Browser {
 
   /** The Settings window, when `contents` is its page: what its dialogs belong to. */
   settingsWindowOf(contents: WebContents): BaseWindow | null {
-    return contents === this.settingsWindow?.view.webContents ? this.settingsWindow.window : null;
+    if (contents === this.settingsWindow?.view.webContents) return this.settingsWindow.window;
+    const w = this.windowFor(contents);
+    return w?.ownContents === contents ? w.window : null;
   }
 
   /** Settings is (or stops) recording a shortcut in this contents. Only the Settings view may ask. */
@@ -3468,6 +3542,8 @@ export class Browser {
   }
 
   openSettings(section?: string): void {
+    const front = this.lastWindow();
+    if (front && this.inAntidetect(front.id)) return this.pagesOf(front).show('general');
     if (this.settingsWindow) {
       this.settingsWindow.show(section);
       return;
@@ -4880,8 +4956,13 @@ export class Browser {
     if (profile) {
       if (NORMAL_ONLY.has(action)) return true;
       if (action === 'chord.delete') return (this.options.antidetect.handlers.trash({ chordIds: [profile], trashed: true }), true);
-      if (action === 'app.settings') return (this.openSettings('identity/general'), true);
-      if (action === 'chord.proxy') return (this.openSettings(`identity/${profile}/proxy`), true);
+      const pages = this.profilePages.get(w.id);
+      if (pages?.open && action === 'tab.close') return (pages.hide(), true);
+      if (pages?.open && (action === 'nav.back' || action === 'nav.forward')) return (pages.go(action === 'nav.forward'), true);
+      if (action === 'app.settings') return (this.pagesOf(w).show('general'), true);
+      if (action === 'chord.proxy') return (this.pagesOf(w).show(`${profile}/proxy`), true);
+      // Anything done to the page or the tabs is seen on them.
+      if (!KEEPS_PAGES.test(action)) pages?.clear();
       if (action === 'tab.new') return (this.closePeek(w, () => void this.openHome(w, '', true)), true);
       // The star: on, and off again.
       const url = action === 'tab.favorite' ? this.activeUrl(w.id) : '';

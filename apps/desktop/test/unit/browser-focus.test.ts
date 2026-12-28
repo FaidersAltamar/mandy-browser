@@ -24,6 +24,7 @@ describe('a window comes to the front', () => {
       store: { state: emptyState() },
       extensions: { asks: { moved }, held: { tell: vi.fn() } },
       options: {},
+      profilePages: new Map(),
     });
     (browser as unknown as { windowFocused(w: object): void }).windowFocused({ id: 'w1', isPrivate: false });
     expect([moved.mock.calls, refocused.mock.calls, (browser as unknown as { lastWindowId: string }).lastWindowId]).toEqual([[['w1']], [['peek']], 'w1']);

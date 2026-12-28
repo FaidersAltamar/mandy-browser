@@ -1,0 +1,91 @@
+/* A new tab's page in the antidetect version. Tokens only. */
+
+.home {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  box-sizing: border-box;
+  max-inline-size: 40rem;
+  margin-inline: auto;
+  padding: 8vh var(--space-8) var(--space-16);
+}
+
+.logo {
+  inline-size: 7rem;
+  block-size: 7rem;
+  margin-block-end: var(--space-8);
+}
+
+.suggestions {
+  inline-size: 100%;
+  margin-block-start: var(--space-8);
+}
+
+.title {
+  margin: 0 0 var(--space-4);
+  color: var(--color-fg-muted);
+  font: var(--text-label);
+  text-align: center;
+}
+
+.sites {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.site {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  align-items: center;
+  color: var(--color-fg);
+  font: var(--text-small);
+  text-decoration: none;
+}
+
+.siteIcon {
+  display: grid;
+  place-items: center;
+  inline-size: 3.5rem;
+  block-size: 3.5rem;
+  border-radius: var(--radius-full);
+  background: var(--color-item-hover);
+}
+
+.site:hover .siteIcon {
+  background: var(--color-item-active-bg);
+}
+
+.siteName {
+  max-inline-size: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The profile this is, at the corner. */
+.who {
+  position: fixed;
+  inset-block-end: var(--space-4);
+  inset-inline-end: var(--space-4);
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  max-inline-size: 16rem;
+  margin: 0;
+  padding: var(--space-1) var(--space-4) var(--space-1) var(--space-1);
+  border-radius: var(--radius-full);
+  background: var(--color-surface-raised);
+  box-shadow: var(--shadow-raised);
+  font: var(--text-label);
+}
+
+.who > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

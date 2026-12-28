@@ -199,10 +199,6 @@
   color: var(--color-fg-muted);
 }
 
-.profilesButton[aria-expanded="true"] > svg {
-  color: var(--color-accent);
-}
-
 .addressText {
   flex: 1;
   overflow: hidden;
@@ -211,8 +207,23 @@
   white-space: nowrap;
 }
 
+.addressText > svg {
+  margin-inline-end: var(--space-1);
+  color: var(--color-fg-muted);
+  vertical-align: middle;
+}
+
+/* A page of the version's own: its name, not a box to type in. */
+.address[data-static] {
+  background: transparent;
+}
+
 .addressText[data-empty] {
   color: var(--color-fg-muted);
+}
+
+.profilesButton[aria-expanded="true"] > svg {
+  color: var(--color-accent);
 }
 
 /* ---------- Its favorites ---------- */
@@ -339,15 +350,6 @@
   box-shadow: 0 0 0 var(--size-focus-ring) var(--color-focus-ring);
 }
 
-.check {
-  display: flex;
-  gap: var(--space-2);
-  align-items: center;
-  padding-inline: var(--space-2);
-  color: var(--color-fg-muted);
-  font: var(--text-small);
-}
-
 .list {
   flex: 1;
   min-block-size: 0;
@@ -464,7 +466,7 @@ button.group:hover {
   font: var(--text-small);
 }
 
-/* Its settings show with the pointer or the keyboard on its card. */
+/* These show with the pointer or the keyboard on its card. */
 .card:not(:hover) .cardTool[data-quiet]:not(:focus-visible) {
   inline-size: 0;
   opacity: 0;
@@ -501,36 +503,11 @@ button.group:hover {
   background: var(--color-item-active-bg);
 }
 
-.form {
+/* As wide as the button at the start: *Añadir nuevo* is in the middle. */
+.footEnd {
   display: flex;
-  flex: none;
-  flex-direction: column;
-  padding: var(--space-2);
-  border-radius: var(--radius-md);
-  background: var(--color-item-hover);
-}
-
-.form .check {
-  margin-block-end: var(--space-2);
-  padding-inline: 0;
-}
-
-.check .search {
-  margin-block-end: 0;
-}
-
-.example {
-  margin: 0 0 var(--space-2);
-  overflow: hidden;
-  color: var(--color-fg-muted);
-  font: var(--text-small);
-  text-overflow: ellipsis;
-}
-
-.formEnd {
-  display: flex;
-  gap: var(--space-2);
-  justify-content: flex-end;
+  justify-content: end;
+  min-inline-size: var(--size-icon-button);
 }
 
 .add {
@@ -546,6 +523,22 @@ button.group:hover {
   box-shadow: var(--shadow-raised);
   color: var(--color-fg);
   font: var(--text-label);
+}
+
+/* The trash, empty. */
+.bin {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  align-items: center;
+  padding: var(--space-8) var(--space-4);
+  color: var(--color-fg-muted);
+  font: var(--text-small);
+  text-align: center;
+}
+
+.bin > p {
+  margin: 0;
 }
 
 /* ---------- No tab on screen ---------- */

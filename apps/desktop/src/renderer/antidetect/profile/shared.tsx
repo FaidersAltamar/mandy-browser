@@ -28,6 +28,14 @@ export function withValues(identity: Identity, change: Change<IdentityValues>): 
   return Object.keys(values).length > 0 ? { ...rest, values } : rest;
 }
 
+/** The same change to what's yours to say of several. */
+export function markProfiles(snapshot: SettingsSnapshot, chosen: readonly ProfileChord[], change: Change<SpaceNotes>): void {
+  const { identity } = snapshot.settings;
+  const chords = { ...identity.chords };
+  for (const chord of chosen) chords[chord.id] = withAbout(identityOf(snapshot.settings, chord), change);
+  void api.settings.set({ identity: { ...identity, chords } });
+}
+
 export const withVector = (identity: Identity, vector: FingerprintVector, on: boolean): Identity => ({ ...identity, vectors: FINGERPRINT_VECTORS.filter((v) => (v === vector ? on : identity.vectors.includes(v))) });
 
 export function useIdentity({ snapshot, chord }: PageProps): { identity: Identity; save(next: Identity): void } {

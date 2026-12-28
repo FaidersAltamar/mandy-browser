@@ -5,7 +5,7 @@
 import { readFileSync } from 'node:fs';
 import { mkdir, rename, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
-import { antidetectOptions, identityOf, isAntidetect, isTrashed, proxyLabel, tagName, type Chord, type State } from '@chord/core';
+import { antidetectOptions, identityOf, isAntidetect, isTrashed, nodeOf, proxyLabel, tagName, type Chord, type State } from '@chord/core';
 import type { AntidetectEvent } from '@chord/ipc';
 
 const KEPT = 1000;
@@ -13,11 +13,29 @@ const WRITE_MS = 1000;
 
 type Done = Omit<AntidetectEvent, 'at'>;
 
+/** The profiles with a page open. */
+const running = (state: State): Set<string> =>
+  new Set(
+    Object.keys(state.live).flatMap((id) => {
+      const node = nodeOf(state, id);
+      return node && isAntidetect(state.chords[node.chordId]) ? node.chordId : [];
+    }),
+  );
+
+/** A page opened, or closed. */
+const opened = ({ live: a }: State, { live: b }: State): boolean => Object.keys(a).some((id) => !b[id]) || Object.keys(b).some((id) => !a[id]);
+
 /** What a change did to the profiles. */
 export function doneBetween(before: State, after: State): Done[] {
-  if (before.chords === after.chords && before.settings.identity === after.settings.identity) return [];
   const out: Done[] = [];
   const say = (chord: Chord, what: string) => out.push({ chordId: chord.id, name: chord.name, what });
+  // A page that loads or plays changes `live` too, and starts nothing.
+  if (before.live !== after.live && opened(before, after)) {
+    const [was, now] = [running(before), running(after)];
+    for (const id of now) if (!was.has(id)) say(after.chords[id]!, 'Iniciado');
+    for (const id of was) if (!now.has(id) && after.chords[id]) say(after.chords[id], 'En pausa');
+  }
+  if (before.chords === after.chords && before.settings.identity === after.settings.identity) return out;
   for (const chord of Object.values(after.chords)) {
     if (!isAntidetect(chord)) continue;
     const was = before.chords[chord.id];
@@ -30,7 +48,7 @@ export function doneBetween(before: State, after: State): Done[] {
     const [a, b] = [before, after].map((s) => s.settings.identity.chords[chord.id]);
     if (a === b) continue;
     const trashed = isTrashed(after.settings, chord);
-    if (trashed !== isTrashed(before.settings, chord)) say(chord, trashed ? 'Enviado a Eliminados' : 'Restaurado');
+    if (trashed !== isTrashed(before.settings, chord)) say(chord, trashed ? 'Enviado a la papelera' : 'Restaurado');
     const { about: noteWas = {}, ...deviceWas } = identityOf(before.settings, chord);
     const { about: note = {}, ...device } = identityOf(after.settings, chord);
     if (JSON.stringify(deviceWas) !== JSON.stringify(device)) say(chord, 'Dispositivo cambiado');

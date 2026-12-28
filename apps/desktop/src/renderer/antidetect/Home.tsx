@@ -1,27 +1,23 @@
-/** What a new tab opens on in an antidetect profile: which one it is and what it shows, its box, and its own sites. */
-import type { HomeSite, HomeSnapshot } from '@chord/ipc';
+/** What a new tab opens on in an antidetect profile: its box, its platform's sites, and which profile it is. */
+import type { HomeSnapshot } from '@chord/ipc';
 import type { Appearance } from '@chord/tokens';
-import { ArrowRight, Cable, MonitorCog, Search } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { ArrowRight, Search } from 'lucide-react';
+import { useState } from 'react';
 import { api } from '../home/api';
-import styles from '../home/Home.module.css';
-import { Sites } from '../home/Home';
+import home from '../home/Home.module.css';
 import { ChordMark } from '../shared/ChordMark';
 import { Favicon } from '../shared/Favicon';
+import styles from './home.module.css';
+import { Avatar } from './look';
 
 export function AntidetectHome({ snapshot, appearance }: { snapshot: HomeSnapshot; appearance: Appearance }) {
   const [text, setText] = useState('');
-  const [sites, setSites] = useState<HomeSite[] | null>(null);
-  useEffect(() => void api.home.sites().then(setSites), []);
+  const { profile, chord, theme } = snapshot;
   return (
-    <main className={styles.inicio}>
-      <div className={styles.hero}>
-        <ChordMark antidetect className={styles.logo} />
-        <h1 className={styles.greeting}>{snapshot.chord?.name}</h1>
-        <p className={styles.tagline}>Perfil antidetect</p>
-      </div>
+    <main className={styles.home}>
+      <ChordMark antidetect className={styles.logo} />
       <form
-        className={styles.box}
+        className={home.box}
         onSubmit={(e) => {
           e.preventDefault();
           if (text.trim()) void api.home.go(text.trim());
@@ -29,31 +25,17 @@ export function AntidetectHome({ snapshot, appearance }: { snapshot: HomeSnapsho
       >
         <Search size={18} strokeWidth={1.75} aria-hidden />
         <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Busca o escribe una dirección" aria-label="Buscar o escribir una dirección" spellCheck={false} autoFocus />
-        <button type="submit" className={styles.submit} aria-label="Ir" disabled={!text.trim()}>
+        <button type="submit" className={home.submit} aria-label="Ir" disabled={!text.trim()}>
           <ArrowRight size={16} strokeWidth={2} />
         </button>
       </form>
-      {snapshot.profile && (
-        <div className={styles.notes}>
-          <span className={styles.note}>
-            <MonitorCog size={14} strokeWidth={1.75} aria-hidden />
-            <span className={styles.noteName}>Dispositivo</span>
-            <span className={styles.noteText}>{snapshot.profile.device}</span>
-          </span>
-          <span className={styles.note}>
-            <Cable size={14} strokeWidth={1.75} aria-hidden />
-            <span className={styles.noteName}>Conexión</span>
-            <span className={styles.noteText}>{snapshot.profile.proxy ?? 'Sin proxy propio: los sitios ven tu IP'}</span>
-          </span>
-        </div>
-      )}
-      {snapshot.profile && (
-        <section aria-labelledby="suggestions-title" className={styles.sitesSection}>
-          <h2 id="suggestions-title" className={styles.sectionTitle}>
+      {profile && profile.suggestions.length > 0 && (
+        <section aria-labelledby="suggestions-title" className={styles.suggestions}>
+          <h2 id="suggestions-title" className={styles.title}>
             Sugerencias
           </h2>
           <ul className={styles.sites}>
-            {snapshot.profile.suggestions.map((site) => (
+            {profile.suggestions.map((site) => (
               <li key={site.url}>
                 <a
                   className={styles.site}
@@ -74,7 +56,12 @@ export function AntidetectHome({ snapshot, appearance }: { snapshot: HomeSnapsho
           </ul>
         </section>
       )}
-      <Sites sites={sites} appearance={appearance} />
+      {chord && theme && (
+        <p className={styles.who} title={profile ? `${profile.device}\n${profile.proxy ?? 'Sin proxy propio: los sitios ven tu IP'}` : undefined}>
+          <Avatar name={chord.name} theme={theme} />
+          <span>{chord.name}</span>
+        </p>
+      )}
     </main>
   );
 }

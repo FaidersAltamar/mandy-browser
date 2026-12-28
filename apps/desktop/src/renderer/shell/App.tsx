@@ -56,7 +56,7 @@ import { api } from './api';
 import { AgentBar, AgentSections } from './Agents';
 import styles from './App.module.css';
 import { ArchiveButton, ArchiveFlights } from './ArchiveArc';
-import { ModeButton } from '../antidetect/ShellParts';
+import { ModeButton, usePages } from '../antidetect/ShellParts';
 import { AntidetectWindow, PausedProfile } from '../antidetect/Window';
 import { ChordHeader, ChordPane, ChordSwitcher, GhostPane, newChordLook, Tint } from './Chords';
 import { ShortcutsProvider, useKeys } from './keys';
@@ -460,6 +460,7 @@ export function App({ info: infoSource, mirror, toasts }: { info: Live<SystemInf
   const isPrivate = Boolean(win?.private);
   // The antidetect version (antidetect/Window.tsx): its own bars and panel, in place of everything around the page.
   const antidetect = isAntidetect(chord);
+  const pagesBar = usePages();
   // First run (DESIGN.md §8.1): the tour owns the whole window, so the real sidebar stays hidden until it's done.
   const onboarding = !state.settings.onboarded && Boolean(chord) && !isPrivate;
   const { style, appearance } = chordStyle(chord, info, state.settings.interface);
@@ -707,7 +708,7 @@ export function App({ info: infoSource, mirror, toasts }: { info: Live<SystemInf
           ref={rootRef}
           className={styles.window}
           data-sidebar={collapsed ? 'collapsed' : 'docked'}
-          data-antidetect={antidetect ? (antidetectOptions(state.settings).favoritesBar ? 'favorites' : 'plain') : undefined}
+          data-antidetect={antidetect ? (antidetectOptions(state.settings).favoritesBar && !pagesBar ? 'favorites' : 'plain') : undefined}
           data-onboarding={onboarding || undefined}
           data-peek={peeking || undefined}
           data-overlay={overlayShown || undefined}
@@ -747,6 +748,7 @@ export function App({ info: infoSource, mirror, toasts }: { info: Live<SystemInf
               windowId={windowId}
               chord={chord}
               active={active}
+              bar={pagesBar}
               collapsed={collapsed}
               appearance={appearance}
               addressRef={anchorRef}

@@ -65,6 +65,8 @@ interface AntidetectBrowser {
   deleteSpace(chordId: string): void;
   /** The front window went to the other version: the menus are its own. */
   modeShown(): void;
+  /** One of the version's own pages, in the window used last; null: none of them. */
+  page(view: string | null): void;
   /** `undo`: what its Deshacer does. */
   toast(message: string, undo?: RendererCommand): void;
 }
@@ -230,7 +232,8 @@ export class Antidetect {
     open: ({ chordId }: InvokeRequest<'antidetect:open'>): void => {
       const window = this.browser!.window();
       if (!window || !this.spaceOf(chordId)) return;
-      this.browser!.dispatch({ t: 'chord.activate', windowId: window.id, chordId });
+      this.browser!.page(null);
+      this.start(window.id, chordId);
       window.show();
     },
     delete: ({ chordId }: InvokeRequest<'antidetect:delete'>): void => {
@@ -252,13 +255,17 @@ export class Antidetect {
       else await ses.clearData(extensions.length > 0 ? { excludeOrigins: extensions } : {});
       this.activity.add({ chordId, name: chord.name, what: what === 'cache' ? 'Caché borrada' : 'Cookies y datos borrados' });
     },
-    quick: async (): Promise<void> => {
+    rename: ({ names }: InvokeRequest<'antidetect:rename'>): void => {
+      this.browser!.dispatch({ t: 'antidetect.rename', names: Object.fromEntries(Object.entries(names).filter(([id]) => this.spaceOf(id))) });
+    },
+    quick: async ({ settings }: InvokeRequest<'antidetect:quick'>): Promise<void> => {
       const { every } = this.browser!.state().settings.identity;
       const spaces = this.spaces();
       const [name] = numberedNames('Perfil', 1, spaces.map((c) => c.name));
       const { ids, problem } = await this.create([{ name: name!, color: PROFILE_COLORS[spaces.length % PROFILE_COLORS.length]!, identity: { ...every, on: true, seed: generateSeed() }, proxy: null, login: null, saved: null, cookies: null }]);
       if (problem) this.browser!.toast(problem);
       else this.browser!.toast(`“${name}” está listo`, { t: 'antidetect.trash', chordIds: ids, trashed: true });
+      if (settings && ids[0]) this.browser!.page(`${ids[0]}/info`);
     },
     twoFactor: ({ chordId, key }: InvokeRequest<'antidetect:twoFactor'>): { problem: string | null } => {
       const chord = this.spaceOf(chordId);
@@ -284,6 +291,7 @@ export class Antidetect {
     visit: ({ chordId, url }: InvokeRequest<'antidetect:visit'>): void => {
       const window = this.browser!.window();
       if (!window || !this.spaceOf(chordId) || !/^https?:/i.test(url)) return;
+      this.browser!.page(null);
       this.browser!.dispatch({ t: 'chord.activate', windowId: window.id, chordId });
       this.browser!.dispatch({ t: 'tab.open', windowId: window.id, url });
       window.show();
@@ -371,7 +379,7 @@ export class Antidetect {
       if (!trashed) return this.browser!.dispatch({ t: 'antidetect.trash', chordIds: ids, trashed });
       this.browser!.onceMayDo({ t: 'antidetect.trash', chordIds: ids, trashed }, () => {
         this.browser!.dispatch({ t: 'antidetect.trash', chordIds: ids, trashed });
-        this.browser!.toast(ids.length === 1 ? `“${spaces[0]!.name}” está en Eliminados` : `${ids.length} perfiles están en Eliminados`, { t: 'antidetect.trash', chordIds: ids, trashed: false });
+        this.browser!.toast(ids.length === 1 ? `“${spaces[0]!.name}” está en la papelera` : `${ids.length} perfiles están en la papelera`, { t: 'antidetect.trash', chordIds: ids, trashed: false });
       });
     },
   };
@@ -433,7 +441,7 @@ export class Antidetect {
     return this.spaces().filter((c) => same(c.proxy));
   }
 
-  /** Those put in *Eliminados* long enough ago go for good. */
+  /** Those put in the trash long enough ago go for good. */
   private emptyTrash(): void {
     const { settings } = this.browser!.state();
     const old = Date.now() - TRASH_DAYS * 24 * 60 * 60 * 1000;
@@ -482,7 +490,11 @@ export class Antidetect {
       cookies = await importCookies(browser.profileSession(space.profileId), bytes);
       if (!cookies) unread++;
     }
-    if (spaces.length === 1) window?.show();
+    if (spaces.length === 1) {
+      window?.show();
+      // The guided creation is gone by now: the window is on the profile.
+      if (cookies || unread) browser.toast(cookies ? `Cookies importadas: ${cookies.added}` : 'Las cookies no se pudieron leer: no son JSON ni cookies.txt');
+    }
     return { ids, cookies, unread, problem: null };
   }
 

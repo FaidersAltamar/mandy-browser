@@ -39,6 +39,13 @@ const api: SettingsApi = {
     saveTemplate: (sheet) => invoke('antidetect:template', { sheet }),
     atLogin: (open) => invoke('antidetect:atLogin', { open }),
     recover: () => invoke('antidetect:recover'),
+    rename: (names) => invoke('antidetect:rename', { names }),
+    show: (view, ids = []) => invoke('antidetect:show', { view, ids }),
+    hide: () => invoke('antidetect:hide'),
+    shown: () => invoke('antidetect:shown'),
+    onShown: (listener) => subscribe('antidetect:page', listener),
+    ready: (n, height) => invoke('antidetect:ready', { n, height }),
+    over: (over) => invoke('antidetect:over', { over }),
   },
   settings: {
     snapshot: () => invoke('settings:snapshot'),

@@ -3,9 +3,9 @@ import { generateSeed, isAntidetect, MAX_NEW_SPACES, proxyLabel, tagName } from 
 import { MAX_COOKIE_BYTES, type NewSpaceRequest, type SettingsSnapshot } from '@chord/ipc';
 import { useRef, useState } from 'react';
 import { api } from '../settings/api';
-import { SectionHeader } from '../settings/controls';
 import settings from '../settings/Settings.module.css';
 import styles from './antidetect.module.css';
+import { Dialog } from './Dialog';
 import { colorAt, Field } from './parts';
 import { MAX_SHEET_BYTES, readSheet, SHEET_COLUMNS, sheetProfiles, sheetTemplate, type SheetProfile } from './sheet';
 
@@ -81,9 +81,23 @@ export function ImportPage({ snapshot, onClose }: { snapshot: SettingsSnapshot; 
   };
 
   return (
-    <>
-      <SectionHeader title="Importar en masa" description="Crea un perfil por cada fila de una hoja de cálculo, con su proxy y sus cookies." />
-      <div className={settings.group}>
+    <Dialog
+      wide
+      title="Importar en masa"
+      note={done === null ? said || 'Un perfil por cada fila de una hoja de cálculo.' : `Creando… ${done} de ${good.length}`}
+      onClose={onClose}
+      foot={
+        <>
+          <button type="button" className={styles.button} onClick={onClose}>
+            {said && !file ? 'Cerrar' : 'Cancelar'}
+          </button>
+          <button type="button" className={styles.primary} disabled={good.length === 0 || done !== null} onClick={() => void create()}>
+            {good.length === 1 ? 'Crear 1 perfil' : `Crear ${good.length || ''} perfiles`}
+          </button>
+        </>
+      }
+    >
+      <div>
         <Field label="1. Rellena la plantilla" note={`Columnas: ${SHEET_COLUMNS.join(', ')}. Solo el nombre es obligatorio. El proxy va como host:puerto:usuario:contraseña.`}>
           <div className={styles.inline}>
             <button
@@ -127,17 +141,6 @@ export function ImportPage({ snapshot, onClose }: { snapshot: SettingsSnapshot; 
             </button>
           </div>
         </Field>
-        <div className={styles.footer}>
-          <span className={styles.fieldNote} role="status">
-            {done === null ? said : `Creando… ${done} de ${good.length}`}
-          </span>
-          <button type="button" className={styles.button} onClick={onClose}>
-            {said && !file ? 'Ver perfiles' : 'Cancelar'}
-          </button>
-          <button type="button" className={styles.primary} disabled={good.length === 0 || done !== null} onClick={() => void create()}>
-            {good.length === 1 ? 'Crear 1 perfil' : `Crear ${good.length || ''} perfiles`}
-          </button>
-        </div>
       </div>
       {file && (
         <>
@@ -159,6 +162,6 @@ export function ImportPage({ snapshot, onClose }: { snapshot: SettingsSnapshot; 
           {file.rows.length > SHOWN && <p className={settings.groupNote}>Y {file.rows.length - SHOWN} más.</p>}
         </>
       )}
-    </>
+    </Dialog>
   );
 }

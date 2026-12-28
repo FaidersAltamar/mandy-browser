@@ -17,6 +17,8 @@ export interface AntidetectOptions {
   favoritesBar: boolean;
   /** Each profile's note under its name in the panel. */
   notes: boolean;
+  /** Pointing at a profile in the panel shows its card, beside it. */
+  card: boolean;
   /** The panel's order can't be changed by dragging. */
   locked: boolean;
   media: MediaLimit;
@@ -29,7 +31,7 @@ export interface AntidetectOptions {
   folded: string[];
 }
 
-export const DEFAULT_ANTIDETECT_OPTIONS: AntidetectOptions = { favoritesBar: true, notes: false, locked: false, media: 'none', blocked: [], order: 'mine', states: [], folded: [] };
+export const DEFAULT_ANTIDETECT_OPTIONS: AntidetectOptions = { favoritesBar: true, notes: false, card: true, locked: false, media: 'none', blocked: [], order: 'mine', states: [], folded: [] };
 export const MAX_BLOCKED = 500;
 
 const HOST = /^(?=.{1,253}$)([a-z\d]([a-z\d-]*[a-z\d])?\.)+[a-z\d-]{2,}$/;
@@ -48,11 +50,12 @@ export function blockedHost(text: string): string | null {
 export function cleanOptions(value: unknown): AntidetectOptions {
   const v = (value && typeof value === 'object' ? value : {}) as Record<string, unknown>;
   const base = DEFAULT_ANTIDETECT_OPTIONS;
-  const flag = (key: 'favoritesBar' | 'notes' | 'locked') => (typeof v[key] === 'boolean' ? v[key] : base[key]);
+  const flag = (key: 'favoritesBar' | 'notes' | 'card' | 'locked') => (typeof v[key] === 'boolean' ? v[key] : base[key]);
   const blocked = Array.isArray(v['blocked']) ? v['blocked'].map((h) => (typeof h === 'string' ? blockedHost(h) : null)).filter((h) => h !== null) : [];
   return {
     favoritesBar: flag('favoritesBar'),
     notes: flag('notes'),
+    card: flag('card'),
     locked: flag('locked'),
     media: MEDIA_LIMITS.find((m) => m === v['media']) ?? base.media,
     blocked: [...new Set(blocked)].slice(0, MAX_BLOCKED),

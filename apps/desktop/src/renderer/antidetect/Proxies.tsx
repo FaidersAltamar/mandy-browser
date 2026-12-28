@@ -1,11 +1,14 @@
 /** Gestionar proxies: the ones you keep by name, which profiles go out by each, and giving one to a profile. */
-import { proxyHost, proxyLabel, readProxyLines } from '@chord/core';
+import { isAntidetect, isTrashed, proxyHost, proxyLabel, readProxyLines } from '@chord/core';
 import type { KeptProxyRequest, ProxyTest, SavedProxy, SettingsSnapshot } from '@chord/ipc';
+import { FileDown } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../settings/api';
 import { SectionHeader } from '../settings/controls';
 import settings from '../settings/Settings.module.css';
 import styles from './antidetect.module.css';
+import { Dialog } from './Dialog';
+import pages from './pages.module.css';
 import { Field, NO_PROXY, placeText, ProxyFields, ProxyTester, readDraft, type ProxyDraft } from './parts';
 import { Select } from './profile/shared';
 
@@ -39,15 +42,24 @@ function Editor({ saved, onDone }: { saved: SavedProxy | null; onDone(): void })
     else onDone();
   };
   return (
-    <form
-      className={settings.group}
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (problem === null) void save();
-      }}
+    <Dialog
+      title={saved ? 'Editar proxy' : 'Agregar proxy'}
+      problem={failed}
+      onClose={onDone}
+      onSubmit={() => problem === null && void save()}
+      foot={
+        <>
+          <button type="button" className={styles.button} onClick={onDone}>
+            Cancelar
+          </button>
+          <button type="submit" className={styles.primary} disabled={problem !== null}>
+            Guardar
+          </button>
+        </>
+      }
     >
       <Field label="Nombre" note={saved && saved.usedBy.length > 0 ? 'Los perfiles que lo usan cambian con él, y sus pestañas se recargan.' : undefined}>
-        <input className={styles.input} value={name} maxLength={80} placeholder="Como quieras llamarlo" aria-label="Nombre del proxy" onChange={(e) => setName(e.target.value)} />
+        <input className={styles.input} data-first value={name} maxLength={80} placeholder="Como quieras llamarlo" aria-label="Nombre del proxy" onChange={(e) => setName(e.target.value)} />
       </Field>
       <ProxyFields draft={draft} onChange={setDraft} savedPassword={keeps} />
       {!keeps && (
@@ -55,20 +67,7 @@ function Editor({ saved, onDone }: { saved: SavedProxy | null; onDone(): void })
           <ProxyTester draft={draft} />
         </div>
       )}
-      <div className={styles.footer}>
-        {failed && (
-          <span className={styles.problem} role="alert">
-            {failed}
-          </span>
-        )}
-        <button type="button" className={styles.button} onClick={onDone}>
-          Cancelar
-        </button>
-        <button type="submit" className={styles.primary} disabled={problem !== null}>
-          Guardar
-        </button>
-      </div>
-    </form>
+    </Dialog>
   );
 }
 
@@ -88,40 +87,108 @@ function Importer({ onDone }: { onDone(): void }) {
     else onDone();
   };
   return (
-    <form
-      className={settings.group}
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (proxies.length > 0 && !problem) void save();
-      }}
+    <Dialog
+      title="Importar proxies"
+      onClose={onDone}
+      onSubmit={() => proxies.length > 0 && !problem && void save()}
+      foot={
+        <>
+          <button type="button" className={styles.button} onClick={onDone}>
+            Cancelar
+          </button>
+          <button type="submit" className={styles.primary} disabled={proxies.length === 0 || problem !== null}>
+            {proxies.length > 0 ? `Importar ${proxies.length}` : 'Importar'}
+          </button>
+        </>
+      }
     >
-      <Field label="Importar proxies" problem={problem ?? failed} note="Uno por línea, como host:puerto:usuario:contraseña. También con http://, https:// o socks5:// delante.">
+      <Field label="Proxies" problem={problem ?? failed} note="Uno por línea, como host:puerto:usuario:contraseña. También con http://, https:// o socks5:// delante.">
         <textarea
           className={styles.area}
+          data-first
           rows={8}
           value={text}
           placeholder={'proxy.example:8080:usuario:contraseña'}
           aria-label="Proxies, uno por línea"
           spellCheck={false}
-          autoFocus
           onChange={(e) => setText(e.target.value)}
         />
       </Field>
-      <div className={styles.footer}>
-        <button type="button" className={styles.button} onClick={onDone}>
-          Cancelar
-        </button>
-        <button type="submit" className={styles.primary} disabled={proxies.length === 0 || problem !== null}>
-          {proxies.length > 0 ? `Importar ${proxies.length}` : 'Importar'}
-        </button>
-      </div>
-    </form>
+    </Dialog>
   );
 }
 
-function SavedRow({ saved, names, onEdit, onGone }: { saved: SavedProxy; names: string[]; onEdit(): void; onGone(): void }) {
+/** Gives one to a profile, which goes out by it from now on. */
+function Linker({ saved, snapshot, onDone }: { saved: SavedProxy; snapshot: SettingsSnapshot; onDone(): void }) {
+  const profiles = snapshot.chords.filter((c) => isAntidetect(c) && !isTrashed(snapshot.settings, c) && !saved.usedBy.includes(c.id));
+  const [id, setId] = useState('');
+  const [failed, setFailed] = useState<string | null>(null);
+  const link = async () => {
+    if (!id) return;
+    const result = await api.antidetect.useProxy(id, saved.id).then(
+      () => null,
+      () => 'No se pudo vincular el proxy.',
+    );
+    if (result) setFailed(result);
+    else onDone();
+  };
+  return (
+    <Dialog
+      title="Vincular a un perfil"
+      problem={failed}
+      note={saved.usedBy.length > 0 ? 'Otro perfil ya lo usa: con la misma IP pueden relacionarse.' : ''}
+      onClose={onDone}
+      onSubmit={() => void link()}
+      foot={
+        <>
+          <button type="button" className={styles.button} onClick={onDone}>
+            Cancelar
+          </button>
+          <button type="submit" className={styles.primary} disabled={!id}>
+            Vincular
+          </button>
+        </>
+      }
+    >
+      <p className={pages.lead}>El perfil saldrá por “{saved.name}”, y sus pestañas abiertas se recargarán.</p>
+      <Field label="Perfil">
+        <div className={styles.inline}>
+          <Select
+            label="Perfil"
+            value={id}
+            options={[{ value: '', label: profiles.length > 0 ? 'Elegir…' : 'Todos los perfiles lo usan' }, ...profiles.map((c) => ({ value: c.id, label: c.name }))]}
+            onChange={setId}
+          />
+        </div>
+      </Field>
+    </Dialog>
+  );
+}
+
+function Forget({ saved, onDone }: { saved: SavedProxy; onDone(): void }) {
+  return (
+    <Dialog
+      title="Eliminar proxy"
+      onClose={onDone}
+      onSubmit={() => void api.antidetect.forgetProxies([saved.id]).then(onDone, onDone)}
+      foot={
+        <>
+          <button type="button" className={styles.button} onClick={onDone}>
+            Cancelar
+          </button>
+          <button type="submit" className={styles.dangerPrimary}>
+            Eliminar
+          </button>
+        </>
+      }
+    >
+      <p className={pages.lead}>¿Eliminar “{saved.name}” de la lista? Los perfiles que ya lo usan siguen saliendo por él.</p>
+    </Dialog>
+  );
+}
+
+function SavedRow({ saved, names, onOpen }: { saved: SavedProxy; names: string[]; onOpen(kind: 'edit' | 'link' | 'forget'): void }) {
   const [test, setTest] = useState<ProxyTest | 'running' | null>(null);
-  const [sure, setSure] = useState(false);
   const run = () => {
     setTest('running');
     void api.antidetect.testSaved(saved.id).then(setTest, () => setTest({ ok: false, message: 'No se pudo probar el proxy.' }));
@@ -147,19 +214,24 @@ function SavedRow({ saved, names, onEdit, onGone }: { saved: SavedProxy; names: 
       <button type="button" className={styles.button} disabled={test === 'running'} onClick={run}>
         Probar
       </button>
-      <button type="button" className={styles.button} onClick={onEdit}>
+      <button type="button" className={styles.button} onClick={() => onOpen('link')}>
+        Vincular
+      </button>
+      <button type="button" className={styles.button} onClick={() => onOpen('edit')}>
         Editar
       </button>
-      <button type="button" className={styles.danger} onBlur={() => setSure(false)} onClick={() => (sure ? void api.antidetect.forgetProxies([saved.id]).then(onGone) : setSure(true))}>
-        {sure ? 'Confirmar' : 'Quitar'}
+      <button type="button" className={styles.danger} onClick={() => onOpen('forget')}>
+        Eliminar
       </button>
     </div>
   );
 }
 
+type Open = { kind: 'add' | 'import' } | { kind: 'edit' | 'link' | 'forget'; saved: SavedProxy };
+
 export function ProxiesPage({ snapshot }: { snapshot: SettingsSnapshot }) {
   const { proxies, read } = useProxies();
-  const [open, setOpen] = useState<{ edit: SavedProxy | null } | 'import' | null>(null);
+  const [open, setOpen] = useState<Open | null>(null);
   const [search, setSearch] = useState('');
   const names = (p: SavedProxy) => p.usedBy.flatMap((id) => snapshot.chords.find((c) => c.id === id)?.name ?? []);
   const wanted = search.trim().toLowerCase();
@@ -170,42 +242,48 @@ export function ProxiesPage({ snapshot }: { snapshot: SettingsSnapshot }) {
   };
   return (
     <>
-      <SectionHeader title="Gestionar proxies" description="Guárdalos una vez y dáselos a cualquier perfil. Se guardan cifrados en esta computadora." />
-      <div className={styles.toolbar}>
-        <input
-          className={styles.input}
-          type="search"
-          value={search}
-          placeholder="Buscar por nombre, dirección, puerto o perfil"
-          aria-label="Buscar proxy"
-          onChange={(e) => setSearch(e.target.value)}
-        />
-        <button type="button" className={styles.button} onClick={() => setOpen('import')}>
-          Importar
+      <div className={pages.top}>
+        <SectionHeader title="Gestionar proxies" description="Guárdalos una vez y dáselos a cualquier perfil. Se guardan cifrados en esta computadora." />
+        <button type="button" className={styles.button} aria-label="Importar proxies" title="Importar proxies" onClick={() => setOpen({ kind: 'import' })}>
+          <FileDown size={15} strokeWidth={1.75} aria-hidden />
         </button>
-        <button type="button" className={styles.primary} onClick={() => setOpen({ edit: null })}>
+        <button type="button" className={styles.primary} onClick={() => setOpen({ kind: 'add' })}>
           Agregar proxy
         </button>
       </div>
-      <div className={styles.after}>
-        {open === 'import' && <Importer onDone={done} />}
-        {open && open !== 'import' && <Editor key={open.edit?.id ?? 'new'} saved={open.edit} onDone={done} />}
-      </div>
-      {proxies?.length === 0 && !open && (
+      {open?.kind === 'import' && <Importer onDone={done} />}
+      {open?.kind === 'add' && <Editor saved={null} onDone={done} />}
+      {open?.kind === 'edit' && <Editor saved={open.saved} onDone={done} />}
+      {open?.kind === 'link' && <Linker saved={open.saved} snapshot={snapshot} onDone={done} />}
+      {open?.kind === 'forget' && <Forget saved={open.saved} onDone={done} />}
+      <h2 className={settings.groupTitle}>Lista de proxies</h2>
+      <p className={settings.groupNote}>Los que tienes y qué perfiles salen por cada uno.</p>
+      {proxies?.length === 0 && (
         <div className={styles.empty}>
           <p className={styles.fieldLabel}>No hay proxies guardados</p>
           <p className={styles.fieldNote}>Agrega uno, o importa la lista de tu proveedor.</p>
         </div>
       )}
+      {proxies && proxies.length > 0 && (
+        <div className={`${styles.toolbar} ${pages.find}`}>
+          <input
+            className={styles.input}
+            type="search"
+            value={search}
+            placeholder="Buscar por nombre, dirección, puerto o perfil"
+            aria-label="Buscar proxy"
+            onChange={(e) => setSearch(e.target.value)}
+          />
+        </div>
+      )}
       {shown.length > 0 && (
         <div className={`${settings.group} ${styles.list}`}>
           {shown.map((p) => (
-            <SavedRow key={p.id} saved={p} names={names(p)} onEdit={() => setOpen({ edit: p })} onGone={read} />
+            <SavedRow key={p.id} saved={p} names={names(p)} onOpen={(kind) => setOpen({ kind, saved: p })} />
           ))}
         </div>
       )}
       {proxies && proxies.length > 0 && shown.length === 0 && <p className={settings.groupNote}>Ningún proxy coincide con la búsqueda.</p>}
-      <p className={settings.groupNote}>Quitar uno de aquí no lo quita de los perfiles que ya lo usan.</p>
     </>
   );
 }

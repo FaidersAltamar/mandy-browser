@@ -13,7 +13,7 @@ const LINE: Item = { type: 'separator' };
 
 export interface AntidetectMenuHost {
   run(action: ActionId, window?: BaseWindow): void;
-  /** A page of the antidetect settings: `''`, the profiles. */
+  /** One of the version's own pages, in the window. */
   settings(view: string): void;
   /** The open profile's own, `info`, `proxy`…; */
   profile(page: string): void;
@@ -21,7 +21,8 @@ export interface AntidetectMenuHost {
   favoritesBar: boolean;
   toggleFavoritesBar(): void;
   pauseAll(): void;
-  add(): void;
+  /** A profile made at once; `settings`: and its settings open. */
+  add(settings: boolean): void;
   /** Null: the open profile has no key. */
   copyCode: (() => void) | null;
   favoriteAll(): void;
@@ -54,14 +55,14 @@ function items(host: AntidetectMenuHost) {
         .map((accelerator): Item => ({ label: s.id, accelerator, visible: false, click: (_item, window) => host.run(s.id, window) })),
     );
   const profiles: Item[] = [
-    { label: 'Perfil nuevo', click: () => host.add() },
-    { label: 'Creación guiada…', click: () => host.settings('new') },
-    { label: 'Crear varios…', click: () => host.settings('bulk') },
-    { label: 'Importar de una hoja de cálculo…', click: () => host.settings('import') },
+    { label: 'Nuevo perfil', click: () => host.add(true) },
+    { label: 'Creación rápida', click: () => host.add(false) },
+    { label: 'Creación guiada', click: () => host.settings('new') },
+    { label: 'Crear en masa', click: () => host.settings('bulk') },
+    { label: 'Importar en masa', click: () => host.settings('import') },
     LINE,
     item('Perfil siguiente', 'chord.next'),
     item('Perfil anterior', 'chord.previous'),
-    { label: 'Todos los perfiles', click: () => host.settings('') },
     LINE,
     { label: 'Configurar perfil', click: () => host.profile('info') },
     { label: 'Conexión y proxy', click: () => host.profile('proxy') },
@@ -74,7 +75,7 @@ function items(host: AntidetectMenuHost) {
     { label: 'Gestionar proxies', click: () => host.settings('proxies') },
     { label: 'Historial de actividad', click: () => host.settings('activity') },
     { label: 'Estados de perfil', click: () => host.settings('states') },
-    { label: 'Eliminados', click: () => host.settings('deleted') },
+    { label: 'Recientemente eliminado', click: () => host.settings('deleted') },
   ];
   const favorites: Item = { label: 'Barra de favoritos', type: 'checkbox', checked: host.favoritesBar, click: () => host.toggleFavoritesBar() };
   const zoom = [item('Acercar', 'view.zoomIn'), item('Alejar', 'view.zoomOut'), item('Tamaño real', 'view.zoomReset')];
@@ -84,28 +85,32 @@ function items(host: AntidetectMenuHost) {
 
 /** ⋮, beside the address. */
 export function buildMoreMenu(host: AntidetectMenuHost): Menu {
-  const { item, profiles, favorites, zoom, normal } = items(host);
+  const { item, zoom, normal } = items(host);
   return Menu.buildFromTemplate([
     item('Nueva pestaña', 'tab.new'),
-    item('Reabrir pestaña cerrada', 'tab.reopen'),
+    LINE,
     { label: 'Descargas', click: () => host.downloads() },
     item('Historial', 'app.history'),
-    favorites,
+    { label: host.favoritesBar ? 'Ocultar barra de favoritos' : 'Mostrar barra de favoritos', click: () => host.toggleFavoritesBar() },
     LINE,
     { label: 'Zoom', submenu: zoom },
-    item('Imprimir…', 'page.print'),
-    item('Buscar texto…', 'view.find'),
+    LINE,
+    item('Imprimir', 'page.print'),
+    item('Buscar texto', 'view.find'),
     item('Traducir esta página', 'page.translate'),
     item('Inspeccionar página', 'app.devtools'),
+    LINE,
     { label: 'Editar', submenu: EDIT },
     LINE,
-    { label: 'Perfiles', submenu: profiles },
     { label: 'Gestionar proxies', click: () => host.settings('proxies') },
     { label: 'Historial de actividad', click: () => host.settings('activity') },
+    LINE,
     { label: 'Configurar perfil', click: () => host.profile('info') },
     { label: 'Copiar código 2FA', enabled: host.copyCode !== null, click: () => host.copyCode?.() },
     LINE,
     { label: 'Configuración general', click: () => host.settings('general') },
+    { label: 'Acerca de Mandy', click: () => host.settings('about') },
+    LINE,
     normal,
   ]);
 }
@@ -199,6 +204,7 @@ export interface ProfileMenuHost {
   openInWindow(): void;
   pause(): void;
   settings(page: string): void;
+  note(): void;
   duplicate(): void;
   togglePinned(): void;
   /** What it can be marked with, and what it is. */
@@ -230,7 +236,7 @@ export const buildProfileMenu = (host: ProfileMenuHost): Menu =>
     { label: 'Cookies', submenu: [{ label: 'Copiar cookies', click: () => host.copyCookies() }, { label: 'Guardar cookies…', click: () => host.saveCookies() }, { label: 'Importar cookies…', click: () => host.importCookies() }, LINE, { label: 'Gestionar cookies', click: () => host.settings('cookies') }] },
     { label: 'Historial de navegación', click: () => host.settings('history') },
     { label: 'Copiar código 2FA', enabled: host.copyCode !== null, click: () => host.copyCode?.() },
-    { label: 'Agregar nota rápida', click: () => host.settings('notes') },
+    { label: 'Agregar nota rápida', click: () => host.note() },
     LINE,
     ...host.marks.map(marksOf),
     LINE,

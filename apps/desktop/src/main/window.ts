@@ -140,7 +140,7 @@ export interface PaneLayout {
   sizes: number[];
 }
 
-export type UiSurface = 'shell' | 'overlay' | 'popover' | 'preview' | 'settings' | 'archive' | 'home' | 'mini' | 'reader' | 'devtools' | 'dialog' | 'dock';
+export type UiSurface = 'shell' | 'overlay' | 'popover' | 'preview' | 'settings' | 'archive' | 'home' | 'mini' | 'reader' | 'devtools' | 'dialog' | 'dock' | 'profiles';
 
 /** A pane's developer tools, docked beside its page (DESIGN.md §7.16): their view, and the tab they inspect. */
 export interface DockedDevtools {
@@ -165,6 +165,7 @@ const SURFACES: Record<UiSurface, { preload: string; role: Role }> = {
   popover: { preload: 'popover', role: 'popover' },
   preview: { preload: 'preview', role: 'preview' },
   settings: { preload: 'internal', role: 'internal' },
+  profiles: { preload: 'internal', role: 'internal' },
   archive: { preload: 'archive', role: 'archive' },
   home: { preload: 'home', role: 'home' },
   mini: { preload: 'mini', role: 'mini' },
@@ -253,9 +254,9 @@ export function createUiView(uiSession: Session, surface: UiSurface, hash?: stri
       spellcheck: false,
       zoomFactor: uiScale(),
       // A view that loads out of sight never takes the keyboard with it (#848): Chord gives it where it's wanted.
-      focusOnNavigation: surface !== 'popover' && surface !== 'preview' && surface !== 'overlay' && surface !== 'dock',
+      focusOnNavigation: surface !== 'profiles' && surface !== 'popover' && surface !== 'preview' && surface !== 'overlay' && surface !== 'dock',
       // Hidden Chord chrome views wait to render and report their size before becoming visible: never throttle them.
-      backgroundThrottling: surface !== 'popover' && surface !== 'preview' && surface !== 'overlay' && surface !== 'dock',
+      backgroundThrottling: surface !== 'profiles' && surface !== 'popover' && surface !== 'preview' && surface !== 'overlay' && surface !== 'dock',
     },
   });
   view.setBackgroundColor('#00000000');
@@ -339,6 +340,10 @@ export class AppWindow extends WindowKeyboard {
   private menuSize = { width: 0, height: 0 };
   private menuAnchor: PopoverAnchor | null = null;
   private readonly uiSession: Session;
+  /** The antidetect version's page, box, drawer or card, over everything (antidetect/pages.ts). Made the first time it's needed. */
+  protected ownView: WebContentsView | null = null;
+  private ownRect: ((size: { width: number; height: number }, panel: number) => Rect) | null = null;
+  protected ownCovers = false;
   /** The menu's view was made: main hears its presses (before-mouse-event) from then on. */
   onMenuView: ((contents: WebContents) => void) | null = null;
   private anchor: Rect | null = null;
@@ -595,7 +600,7 @@ export class AppWindow extends WindowKeyboard {
     const onTheme = () => {
       if (platform !== 'darwin') this.window.setTitleBarOverlay?.(titleBarOverlay(forced));
       applyMaterial(this.window, forced);
-      for (const view of [this.shell, this.popover, this.preview, this.overlay, this.extensionDock]) send(view.webContents, 'system:changed', systemInfo());
+      for (const view of [this.shell, this.popover, this.preview, this.overlay, this.extensionDock, this.ownView]) send(pageOf(view), 'system:changed', systemInfo());
     };
     nativeTheme.on('updated', onTheme);
     // A new interface size: the caption controls follow the strip, and everything is placed again.
@@ -619,7 +624,7 @@ export class AppWindow extends WindowKeyboard {
       clearTimeout(boundsTimer);
       this.snapshots.dispose();
       clearInterval(this.previewAnimation);
-      for (const view of [this.shell, this.popover, this.preview, this.overlay, this.extensionDock, this.menuView]) pageOf(view)?.close();
+      for (const view of [this.shell, this.popover, this.preview, this.overlay, this.extensionDock, this.menuView, this.ownView]) pageOf(view)?.close();
     });
 
     markLaunch('windowCreated');
@@ -1613,6 +1618,62 @@ export class AppWindow extends WindowKeyboard {
     });
   }
 
+  /** The page of the view for the antidetect version's own, made now if it isn't yet; `wire` once, as it is. */
+  ownPage(wire: (contents: WebContents) => void): WebContents {
+    if (!this.ownView) {
+      this.ownView = createUiView(this.uiSession, 'profiles');
+      this.ownView.setVisible(false);
+      const { webContents: contents } = this.ownView;
+      const yours = () => this.ownView?.getVisible() && this.choose(contents);
+      contents.on('focus', () => void (!this.settling && this.changing === 0 && this.ownCovers && yours()));
+      contents.on('before-mouse-event', (_event, mouse) => void (mouse.type === 'mouseDown' && this.ownCovers && yours()));
+      wire(contents);
+    }
+    return this.ownView.webContents;
+  }
+
+  /** Its corner, in window pixels. */
+  get ownAt(): { x: number; y: number } {
+    const { x, y } = this.ownView?.getBounds() ?? { x: 0, y: 0 };
+    return { x, y };
+  }
+
+  get ownContents(): WebContents | null {
+    return pageOf(this.ownView) ?? null;
+  }
+
+  /**
+   * Shown at `rect` (in UI units, from the window's size and the panel's width), or put away with null. `keys`: where the
+   * keyboard goes; without them nothing moves it, and what's under is still used (a card).
+   */
+  showOwn(rect: ((size: { width: number; height: number }, panel: number) => Rect) | null, keys: 'own' | 'shell' | null = null): void {
+    if (!this.ownView || this.window.isDestroyed()) return;
+    this.change(() => {
+      this.ownRect = rect;
+      this.ownCovers = rect !== null && keys !== null;
+      this.placeOwn();
+      if (rect && keys) {
+        this.closeFloating();
+        this.hidePreview();
+        this.sendKeys(pageOf(keys === 'own' ? this.ownView : this.shell));
+      }
+      this.ownView!.setVisible(rect !== null);
+      if (!rect) this.forget((c) => c === pageOf(this.ownView));
+      this.placeCards();
+      this.placementChanged();
+    });
+  }
+
+  /** The profiles' panel, in UI units; none while it's put away. */
+  get panelWidth(): number {
+    return this.sidebarMode === 'docked' ? this.sidebarWidth : 0;
+  }
+
+  private placeOwn(): void {
+    if (!this.ownView || !this.ownRect) return;
+    place(this.ownView, toWindowRect(this.ownRect(this.contentSize(), this.panelWidth)));
+  }
+
   /** The antidetect version's rows over the page, by their height (core's antidetectTop); null in the normal one. */
   setTopRows(rows: number | null): void {
     if (rows === this.topRows) return;
@@ -1915,6 +1976,7 @@ export class AppWindow extends WindowKeyboard {
     const whole = { x: 0, y: 0, width: windowWidth, height };
     place(this.shell, whole);
     place(this.overlay, whole);
+    this.placeOwn();
     // Worked out in UI units (the shell's CSS pixels), then placed in window pixels.
     const frame = this.frameRect();
     // The shell draws each pane's frame with the same math (DESIGN.md §7.9: 8 px gaps).
@@ -2053,6 +2115,7 @@ export class AppWindow extends WindowKeyboard {
       cards,
       boxOver: this.popoverOver,
       askOver: this.askOver,
+      own: there(this.ownView?.getVisible() ? this.ownView : null),
     });
     applyOrder<View>(
       root,
@@ -2201,6 +2264,7 @@ export class AppWindow extends WindowKeyboard {
    */
   private get pagesCovered(): boolean {
     return (
+      Boolean(this.ownView?.getVisible()) ||
       this.overlayVisible ||
       this.popover.getVisible() ||
       Boolean(this.menuView?.getVisible()) ||

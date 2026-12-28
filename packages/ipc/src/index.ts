@@ -86,7 +86,7 @@ import type { PlatformSite } from '@chord/core';
 import type { LoginSummary, SavedPrompt, PasswordImportChoices, PasswordImportResult, PasswordImportSummary, PasswordImportUndone } from '@chord/core';
 import type { AccessLine } from '@chord/core/extension-access';
 import { z } from 'zod';
-import { antidetectCommands, AntidetectPage, antidetectChannels, IdentitySettingsSchema, type AntidetectApi, type AntidetectShellApi } from './antidetect';
+import { antidetectCommands, antidetectChannels, IdentitySettingsSchema, type AntidetectApi, type AntidetectShellApi, type PageShown, type PagesBar } from './antidetect';
 
 export * from './antidetect';
 
@@ -2647,7 +2647,7 @@ export const invokeChannels = {
   'action:run': { roles: ['shell', 'overlay'], request: z.object({ action: ActionId }), response: z.void() },
   // #325: a proxy toast's Settings, at the proxy it's about (a chord's own, or null: the one for every chord).
   // The footer's New menu: the current chord's colors, or Your data to import from another browser.
-  'settings:open': { roles: ['shell'], request: z.strictObject({ section: z.union([z.enum(['appearance/colors', 'data', 'assistant', 'identity', 'identity/new']), AntidetectPage]) }), response: z.void() },
+  'settings:open': { roles: ['shell'], request: z.strictObject({ section: z.enum(['appearance/colors', 'data', 'assistant']) }), response: z.void() },
   'proxy:settings': { roles: ['shell'], request: z.strictObject({ chordId: z.string().min(1).max(200).nullable() }), response: z.void() },
   // #331: the chords whose proxy isn't working, for the header's sign (then each change, as `proxy:failing` events).
   'proxy:failing': { roles: ['shell'], request: z.void(), response: z.custom<ProxyFailingChord[]>() },
@@ -2887,6 +2887,9 @@ interface EventPayloads {
   'sidebar:archived': { nodeIds: string[] };
   /** Jump to a Settings section (`shortcuts` from ⌘⌥/). */
   'settings:section': string;
+  /** The antidetect version's page in this window: to its own view, and to the shell's bars. */
+  'antidetect:page': PageShown | null;
+  'antidetect:bar': PagesBar | null;
   'extensions:state': ExtensionsBarState;
   'dock:edge': DockEdge;
   /** The chords whose proxy isn't working now (#331), whenever that changes. */
@@ -3060,7 +3063,7 @@ export interface ShellApi {
   };
   /** First run's "Open links in Chord?" (DESIGN.md §8.1). */
   defaultBrowser: { status(): Promise<DefaultBrowserStatus>; make(): Promise<DefaultBrowserStatus> };
-  settings: { open(section: 'appearance/colors' | 'data' | 'assistant' | 'identity' | 'identity/new' | `identity/${string}`): Promise<void> };
+  settings: { open(section: 'appearance/colors' | 'data' | 'assistant'): Promise<void> };
   /** The assistant's panel in this window (ARCHITECTURE.md §11). */
   assistant: { view(): Promise<AssistantView>; act(action: AssistantAction): Promise<void>; onState(listener: (view: AssistantView) => void): () => void };
   /** The message box's microphone. */

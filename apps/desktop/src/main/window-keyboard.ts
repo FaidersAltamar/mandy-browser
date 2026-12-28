@@ -34,6 +34,9 @@ export abstract class WindowKeyboard {
   protected abstract devtools: (DockedDevtools | null)[];
   protected abstract cardsOn: WebContentsView[];
   protected abstract overlayVisible: boolean;
+  protected abstract ownView: WebContentsView | null;
+  /** The antidetect version's page is over the web page: nothing under it is typed in. */
+  protected abstract get ownCovers(): boolean;
   protected abstract popoverOver: boolean;
   protected abstract pageFullScreen: boolean;
   protected abstract peekView: WebContentsView | null;
@@ -348,7 +351,7 @@ export abstract class WindowKeyboard {
       case 'popup':
         return pageOf(this.floating?.view) ?? null;
       case 'overlay':
-        return pageOf(this.overlay) ?? null;
+        return pageOf(this.ownCovers ? this.ownView : this.overlay) ?? null;
       case 'shell':
         return pageOf(this.shell) ?? null;
       case 'menu':
@@ -377,6 +380,7 @@ export abstract class WindowKeyboard {
     if (contents === pageOf(this.menuView)) return 'menu';
     if (contents === pageOf(this.floating?.view)) return 'popup';
     if (contents === pageOf(this.overlay)) return 'overlay';
+    if (contents === pageOf(this.ownView)) return this.ownCovers ? 'overlay' : this.ownView!.getVisible() ? 'other' : null;
     if (contents === pageOf(this.shell)) return 'shell';
     if (contents === this.pageOnScreen()) return 'page';
     if (contents === pageOf(this.cardOnPage())) return 'card';
@@ -411,7 +415,7 @@ export abstract class WindowKeyboard {
     const asking = Boolean(page && this.cardOnPage());
     const mac = platform === 'darwin';
     return {
-      page: Boolean(page && (this.peekOnScreen ? this.peekIn === this.peekView : this.tabView?.getVisible())),
+      page: !this.ownCovers && Boolean(page && (this.peekOnScreen ? this.peekIn === this.peekView : this.tabView?.getVisible())),
       asking,
       cardCovered: asking && this.cardWaits(page!),
       popover: this.popover.getVisible(),
@@ -419,9 +423,9 @@ export abstract class WindowKeyboard {
       box: this.popoverOver,
       boxYours: this.cardsOwner !== null,
       popoverCovered: this.popoverCover() === 'yours',
-      barOrFull: (this.overlayVisible && !this.peekOnScreen) || this.pageFullScreen,
+      barOrFull: this.ownCovers || (this.overlayVisible && !this.peekOnScreen) || this.pageFullScreen,
       full: this.pageFullScreen && !this.peekOnScreen,
-      overlay: this.overlayVisible,
+      overlay: this.overlayVisible || this.ownCovers,
       shell: !this.slidIn,
       menu: mac ? this.chosen.some((c) => c === pageOf(this.menuView)) : Boolean(this.menuView?.getVisible()),
       // One still loading waits off the window (popup.ts): nothing you could be typing in.

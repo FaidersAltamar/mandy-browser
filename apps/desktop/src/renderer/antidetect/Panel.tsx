@@ -5,22 +5,17 @@ import {
   identityOf,
   isAntidetect,
   isTrashed,
-  marksUsed,
-  MAX_GROUP,
-  MAX_LABEL,
-  namesFrom,
   nodeList,
   proxyLabel,
   sortedChords,
   tagName,
-  tagOf,
+  TRASH_DAYS,
   type AboutChange,
   type Chord,
   type ProfileState,
   type State,
 } from '@chord/core';
-import type { PanelMenuItem } from '@chord/ipc';
-import { ChevronDown, ChevronRight, Ellipsis, FolderInput, Menu, Search, Settings2, StickyNote, Tag, Trash2, X } from 'lucide-react';
+import { ChevronDown, ChevronRight, Ellipsis, EllipsisVertical, FolderInput, Lock, LockOpen, Menu, RotateCcw, Search, Tag, Trash2, X } from 'lucide-react';
 import { useEffect, useRef, useState, type DragEvent, type MouseEvent, type ReactNode } from 'react';
 import { api } from '../shell/api';
 import { Avatar, StateDot, TagMark } from './look';
@@ -30,28 +25,31 @@ import styles from './window.module.css';
 
 const ICON = { size: 15, strokeWidth: 1.75, 'aria-hidden': true } as const;
 const DRAG = 'application/x-mandy-profile';
-type Form = { kind: 'group' | 'tag'; value: string } | { kind: 'rename' };
 
 export function ProfilePanel({
   state,
   windowId,
   chordId,
+  selecting,
   toasts,
   children,
 }: {
   state: State;
   windowId: string;
   chordId: string;
+  /** The window is in *Modo de selección*. */
+  selecting: boolean;
   toasts: ReactNode;
-  /** Its footer, but while you select. */ children: ReactNode;
+  /** Its footer, but while you select. */
+  children: ReactNode;
 }) {
   const options = antidetectOptions(state.settings);
   const [searching, setSearching] = useState(false);
   const [search, setSearch] = useState('');
   const [startedOnly, setStartedOnly] = useState(false);
+  const [picks, setPicked] = useState<ReadonlySet<string>>(new Set());
   /** Null: not selecting. */
-  const [picked, setPicked] = useState<ReadonlySet<string> | null>(null);
-  const [form, setForm] = useState<Form | null>(null);
+  const picked = selecting ? picks : null;
   const all = sortedChords(state).filter((c) => isAntidetect(c) && !isTrashed(state.settings, c));
   const started = new Set(
     nodeList(state)
@@ -67,11 +65,14 @@ export function ProfilePanel({
   const set = (change: { notes?: boolean; locked?: boolean; order?: Order; folded?: string[] }) => void api.state.dispatch({ t: 'antidetect.options', options: change });
   const mark = (about: Pick<AboutChange, 'group' | 'tag' | 'state' | 'pinned'>, chordIds = chosen) => void api.state.dispatch({ t: 'antidetect.about', chordIds, about });
 
-  const select = (ids: Iterable<string> | null) => {
-    setForm(null);
-    setPicked(ids && new Set(ids));
+  const select = (ids: Iterable<string>) => {
+    setPicked(new Set(ids));
+    if (!selecting) void api.antidetect.show('select');
   };
-  const toggle = (id: string) => setPicked((now) => new Set(now?.has(id) ? [...now].filter((other) => other !== id) : [...(now ?? []), id]));
+  const leave = () => void api.antidetect.hide();
+  const toggle = (id: string) => select(picked?.has(id) ? [...picked].filter((other) => other !== id) : [...(picked ?? []), id]);
+  /** A box for those selected. */
+  const ask = (view: 'group' | 'tag' | 'rename' | 'trash', ids = chosen) => void api.antidetect.show(view, ids);
   const toggleSearch = () => {
     // A search put away isn't left filtering the list unseen.
     setSearch('');
@@ -79,6 +80,7 @@ export function ProfilePanel({
   };
 
   const listMenu = async (button: HTMLElement) => {
+    const some = chosen.length > 0;
     const id = await api.antidetect.menu(
       [
         { id: 'select', label: 'Seleccionar varios', enabled: all.length > 0 },
@@ -86,11 +88,20 @@ export function ProfilePanel({
         {},
         { label: 'Organizar lista', submenu: ORDERS.map((o) => ({ id: `order:${o.value}`, label: o.label, checked: o.value === order })) },
         { id: 'started', label: 'Mostrar solo iniciados', checked: startedOnly },
-        { id: 'notes', label: 'Mostrar notas', checked: options.notes },
         { id: 'locked', label: 'Proteger organización', checked: options.locked },
         {},
-        { id: 'page:states', label: options.states.length > 0 ? 'Estados de perfil…' : 'Crear estados de perfil…' },
-        { id: 'page:deleted', label: 'Recientemente eliminados' },
+        { id: 'states', label: options.states.length > 0 ? 'Estados de perfil' : 'Crear estados de perfil' },
+        {
+          label: 'Acciones masivas',
+          submenu: [
+            { id: 'ask:group', label: 'Mover a un grupo', enabled: some },
+            { id: 'ask:trash', label: 'Eliminar seleccionados', enabled: some },
+            { id: 'ask:tag', label: 'Cambiar etiqueta', enabled: some },
+            { id: 'ask:rename', label: 'Renombrar', enabled: some },
+          ],
+        },
+        {},
+        { id: 'deleted', label: 'Recientemente eliminado' },
       ],
       under(button),
     );
@@ -99,58 +110,47 @@ export function ProfilePanel({
     else if (id === 'select') select([]);
     else if (id === 'all') select(visible.map((c) => c.id));
     else if (id === 'started') setStartedOnly(!startedOnly);
-    else if (id === 'notes') set({ notes: !options.notes });
     else if (id === 'locked') set({ locked: !options.locked });
-    else if (id?.startsWith('page:')) void api.settings.open(`identity/${id.slice(5)}`);
-  };
-
-  /** A choice for all those selected: one there is, none, or a new one typed here. */
-  const choose = async (kind: 'group' | 'tag', button: HTMLElement) => {
-    const used = marksUsed(state.settings);
-    const items: PanelMenuItem[] = kind === 'group' ? used.groups.map((g) => ({ id: `=${g}`, label: g })) : used.tags.map((t) => ({ id: `=${t}`, label: tagName(t) }));
-    const id = await api.antidetect.menu(
-      [...items, ...(items.length > 0 ? [{}] : []), { id: 'new', label: kind === 'group' ? 'Grupo nuevo…' : 'Otra etiqueta…' }, { id: 'none', label: kind === 'group' ? 'Sin grupo' : 'Sin etiqueta' }],
-      under(button),
-    );
-    if (id === 'new') setForm({ kind, value: '' });
-    else if (id) mark({ [kind]: id === 'none' ? null : id.slice(1) });
+    else if (id === 'states' || id === 'deleted') void api.antidetect.show(id);
+    else if (id?.startsWith('ask:')) ask(id.slice(4) as 'group');
   };
 
   const moreMenu = async (button: HTMLElement) => {
     const running = chosen.filter((id) => started.has(id));
     const id = await api.antidetect.menu(
       [
+        { id: 'ask:group', label: 'Mover a un grupo' },
+        { id: 'ask:trash', label: 'Eliminar seleccionados' },
+        { id: 'ask:tag', label: 'Cambiar etiqueta' },
+        { id: 'ask:rename', label: 'Renombrar' },
+        {},
         { label: 'Cambiar estado', enabled: options.states.length > 0, submenu: [...options.states.map((s) => ({ id: `state:${s.id}`, label: s.name })), {}, { id: 'state:', label: 'Sin estado' }] },
-        { id: 'rename', label: 'Renombrar…' },
         { id: 'pin', label: 'Fijar' },
         { id: 'unpin', label: 'Desfijar' },
-        {},
         { id: 'pause', label: 'Pausar', enabled: running.length > 0 },
-        { id: 'all', label: 'Seleccionar todo' },
       ],
       under(button),
     );
     if (id?.startsWith('state:')) mark({ state: id.slice(6) || null });
-    else if (id === 'rename') setForm({ kind: 'rename' });
     else if (id === 'pin' || id === 'unpin') mark({ pinned: id === 'pin' ? true : null });
     else if (id === 'pause') void api.antidetect.pause(running);
-    else if (id === 'all') select(visible.map((c) => c.id));
+    else if (id?.startsWith('ask:')) ask(id.slice(4) as 'group');
   };
 
-  const groupMenu = async (e: MouseEvent, group: string, profiles: readonly Chord[]) => {
+  const groupMenu = async (e: MouseEvent, profiles: readonly Chord[]) => {
     e.preventDefault();
     const ids = profiles.map((c) => c.id);
     const id = await api.antidetect.menu(
       [
         { id: 'select', label: 'Seleccionar sus perfiles' },
-        { id: 'rename', label: 'Cambiar nombre del grupo…' },
+        { id: 'group', label: 'Mover a otro grupo' },
         { id: 'undo', label: 'Deshacer grupo' },
       ],
       { x: e.clientX, y: e.clientY, width: 0, height: 0 },
     );
     if (id === 'undo') mark({ group: null }, ids);
+    else if (id === 'group') ask('group', ids);
     else if (id) select(ids);
-    if (id === 'rename') setForm({ kind: 'group', value: group });
   };
 
   const stateMenu = async (button: HTMLElement, id: string, now: string | undefined) => {
@@ -158,27 +158,22 @@ export function ProfilePanel({
       [...options.states.map((s) => ({ id: `=${s.id}`, label: s.name, checked: s.id === now })), {}, { id: 'none', label: 'Sin estado' }, { id: 'page', label: 'Configurar estados…' }],
       under(button),
     );
-    if (chosenState === 'page') void api.settings.open('identity/states');
+    if (chosenState === 'page') void api.antidetect.show('states');
     else if (chosenState) mark({ state: chosenState === 'none' ? null : chosenState.slice(1) }, [id]);
   };
 
-  const remove = () => {
-    void api.antidetect.trash(chosen);
-    select(null);
-  };
-
   return (
-    <div className={styles.panelBody} onKeyDown={(e) => e.key === 'Escape' && picked && (form ? setForm(null) : select(null))}>
+    <div className={styles.panelBody} onKeyDown={(e) => e.key === 'Escape' && picked && leave()}>
       {picked ? (
         <header className={styles.panelHead}>
           <h2 className={styles.panelTitle} role="status">
-            {chosen.length === 1 ? '1 seleccionado' : `${chosen.length} seleccionados`}
+            Seleccionado {chosen.length}
           </h2>
           <span className={styles.push} />
           <button type="button" className={styles.link} onClick={() => select(chosen.length === visible.length ? [] : visible.map((c) => c.id))}>
             {chosen.length === visible.length ? 'Ninguno' : 'Todos'}
           </button>
-          <button type="button" className={styles.icon} aria-label="Cancelar selección" title="Cancelar selección" onClick={() => select(null)}>
+          <button type="button" className={styles.icon} aria-label="Cancelar selección" title="Cancelar selección" onClick={leave}>
             <X {...ICON} />
           </button>
         </header>
@@ -186,6 +181,16 @@ export function ProfilePanel({
         <header className={styles.panelHead}>
           <h2 className={styles.panelTitle}>Perfiles</h2>
           <span className={styles.count}>{all.length}</span>
+          <button
+            type="button"
+            className={styles.icon}
+            aria-label="Proteger organización"
+            aria-pressed={options.locked}
+            title={options.locked ? 'Organización protegida: los perfiles no se arrastran' : 'Proteger organización'}
+            onClick={() => set({ locked: !options.locked })}
+          >
+            {options.locked ? <Lock {...ICON} /> : <LockOpen {...ICON} />}
+          </button>
           <button type="button" className={styles.icon} aria-label="Buscar perfil" aria-pressed={searching} title="Buscar perfil" onClick={toggleSearch}>
             <Search {...ICON} />
           </button>
@@ -227,7 +232,7 @@ export function ProfilePanel({
                   className={styles.group}
                   aria-expanded={!folded}
                   onClick={() => set({ folded: folded ? options.folded.filter((g) => g !== group) : [...options.folded, group] })}
-                  onContextMenu={(e) => void groupMenu(e, group, profiles)}
+                  onContextMenu={(e) => void groupMenu(e, profiles)}
                 >
                   {folded ? <ChevronRight size={12} aria-hidden /> : <ChevronDown size={12} aria-hidden />}
                   <span className={styles.groupName}>{group}</span>
@@ -243,6 +248,7 @@ export function ProfilePanel({
                     current={c.id === chordId}
                     started={started.has(c.id)}
                     notes={options.notes}
+                    hover={options.card && !picked}
                     states={options.states}
                     movable={movable}
                     all={all}
@@ -265,30 +271,19 @@ export function ProfilePanel({
         </p>
       </div>
       {toasts}
-      {picked && form && <MarkForm key={form.kind} form={form} chosen={chosen} onMark={mark} onDone={() => setForm(null)} />}
       {picked ? (
         <footer className={styles.foot} role="toolbar" aria-label="Con los seleccionados">
-          <button type="button" className={styles.tool} disabled={chosen.length === 0} aria-haspopup="menu" onClick={(e) => void choose('group', e.currentTarget)}>
+          <button type="button" className={styles.tool} disabled={chosen.length === 0} onClick={() => ask('group')}>
             <FolderInput {...ICON} />
             Grupo
           </button>
-          <button type="button" className={styles.tool} disabled={chosen.length === 0} aria-haspopup="menu" onClick={(e) => void choose('tag', e.currentTarget)}>
-            <Tag {...ICON} />
-            Etiqueta
-          </button>
-          <button type="button" className={styles.icon} disabled={chosen.length === 0} aria-label="Eliminar los seleccionados" title="Eliminar: se guardan en Eliminados" onClick={remove}>
+          <button type="button" className={styles.tool} disabled={chosen.length === 0} onClick={() => ask('trash')}>
             <Trash2 {...ICON} />
+            Eliminar
           </button>
-          <button
-            type="button"
-            className={styles.icon}
-            disabled={chosen.length === 0}
-            aria-label="Más acciones"
-            title="Más acciones"
-            aria-haspopup="menu"
-            onClick={(e) => void moreMenu(e.currentTarget)}
-          >
+          <button type="button" className={styles.tool} disabled={chosen.length === 0} aria-haspopup="menu" onClick={(e) => void moreMenu(e.currentTarget)}>
             <Ellipsis {...ICON} />
+            Más
           </button>
         </footer>
       ) : (
@@ -298,61 +293,13 @@ export function ProfilePanel({
   );
 }
 
-/** A new group or tag for those selected, or new names for them. */
-function MarkForm({ form, chosen, onMark, onDone }: { form: Form; chosen: string[]; onMark(about: { group?: string; tag?: string }): void; onDone(): void }) {
-  const [text, setText] = useState(form.kind === 'rename' ? '' : form.value);
-  const [first, setFirst] = useState('1');
-  const from = /^\d{1,6}$/.test(first) ? Number(first) : null;
-  const usable = chosen.length > 0 && Boolean(text.trim()) && (form.kind !== 'rename' || from !== null);
-  const label = { group: 'Nombre del grupo', tag: 'Nombre de la etiqueta', rename: 'Nombre' }[form.kind];
-  return (
-    <form
-      className={styles.form}
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (!usable) return;
-        if (form.kind === 'rename') void api.state.dispatch({ t: 'antidetect.rename', names: namesFrom(text, from!, chosen) });
-        else if (form.kind === 'group') onMark({ group: text.trim() });
-        else onMark({ tag: tagOf(text)! });
-        onDone();
-      }}
-    >
-      <input
-        className={styles.search}
-        value={text}
-        placeholder={label}
-        aria-label={label}
-        maxLength={form.kind === 'group' ? MAX_GROUP : form.kind === 'tag' ? MAX_LABEL : 56}
-        autoFocus
-        onChange={(e) => setText(e.target.value)}
-      />
-      {form.kind === 'rename' && (
-        <>
-          <label className={styles.check}>
-            Comienza en
-            <input className={styles.search} value={first} inputMode="numeric" size={6} onChange={(e) => setFirst(e.target.value)} />
-          </label>
-          <p className={styles.example}>{usable ? `Ejemplo: ${Object.values(namesFrom(text, from!, chosen.slice(0, 2))).join(', ')}` : 'Se numeran en el orden de la lista.'}</p>
-        </>
-      )}
-      <div className={styles.formEnd}>
-        <button type="button" className={styles.link} onClick={onDone}>
-          Cancelar
-        </button>
-        <button type="submit" className={styles.tool} disabled={!usable}>
-          Aplicar a {chosen.length}
-        </button>
-      </div>
-    </form>
-  );
-}
-
 function Card({
   state,
   chord,
   current,
   started,
   notes,
+  hover,
   states,
   movable,
   all,
@@ -365,6 +312,8 @@ function Card({
   current: boolean;
   started: boolean;
   notes: boolean;
+  /** Pointing at it shows its card (ProfileCard.tsx). */
+  hover: boolean;
   states: readonly ProfileState[];
   movable: boolean;
   all: readonly Chord[];
@@ -426,8 +375,11 @@ function Card({
         e.preventDefault();
         void api.menu.chord(chord.id, { x: e.clientX, y: e.clientY });
       }}
+      onPointerEnter={(e) => hover && void api.antidetect.point({ chordId: chord.id, top: e.currentTarget.getBoundingClientRect().top })}
+      onPointerLeave={() => hover && void api.antidetect.point(null)}
+      onPointerDown={() => hover && void api.antidetect.point(null)}
     >
-      <button type="button" className={styles.cardOpen} aria-current={current || undefined} aria-pressed={picked ?? undefined} title={card} onClick={(e) => onOpen(e.metaKey || e.ctrlKey)}>
+      <button type="button" className={styles.cardOpen} aria-current={current || undefined} aria-pressed={picked ?? undefined} title={hover ? undefined : card} onClick={(e) => onOpen(e.metaKey || e.ctrlKey)}>
         <Avatar name={chord.name} theme={chord.theme} started={started} />
         <span className={styles.cardText}>
           <span className={styles.cardName}>{chord.name}</span>
@@ -450,23 +402,102 @@ function Card({
               <StateDot color={own?.color ?? null} />
             </button>
           )}
-          {!notes && note && (
-            <button type="button" className={styles.cardTool} aria-label={`Nota de ${chord.name}`} title={note.slice(0, 200)} onClick={() => void api.settings.open(`identity/${chord.id}/notes`)}>
-              <StickyNote {...ICON} />
+          {!tag && (
+            <button type="button" className={styles.cardTool} data-quiet aria-label={`Etiqueta de ${chord.name}`} title="Cambiar etiqueta" onClick={() => void api.antidetect.show('tag', [chord.id])}>
+              <Tag {...ICON} />
             </button>
           )}
           <button
             type="button"
             className={styles.cardTool}
             data-quiet
-            aria-label={`Ajustes de ${chord.name}`}
-            title="Ajustes de perfil"
-            onClick={() => void api.settings.open(`identity/${chord.id}/info`)}
+            aria-label={`Opciones de ${chord.name}`}
+            aria-haspopup="menu"
+            title="Opciones del perfil"
+            onClick={(e) => {
+              const { x, y, height } = under(e.currentTarget);
+              void api.menu.chord(chord.id, { x, y: y + height });
+            }}
           >
-            <Settings2 {...ICON} />
+            <EllipsisVertical {...ICON} />
           </button>
         </>
       )}
+    </div>
+  );
+}
+
+const DAY = 24 * 60 * 60 * 1000;
+
+/** *Papelera*, in the panel's place: the profiles deleted lately, to put back or delete for good. */
+export function TrashPanel({ state, toasts }: { state: State; toasts: ReactNode }) {
+  const [search, setSearch] = useState<string | null>(null);
+  const [now] = useState(() => Date.now());
+  const at = (c: Chord) => identityOf(state.settings, c).about?.trashed ?? 0;
+  const all = sortedChords(state)
+    .filter((c) => isAntidetect(c) && isTrashed(state.settings, c))
+    .sort((a, b) => at(b) - at(a));
+  const wanted = (search ?? '').trim().toLowerCase();
+  const shown = all.filter((c) => c.name.toLowerCase().includes(wanted));
+  const left = (c: Chord) => Math.max(0, Math.ceil(TRASH_DAYS - (now - at(c)) / DAY));
+  const restore = (chords: readonly Chord[]) => void api.antidetect.trash(chords.map((c) => c.id), false);
+  const erase = (chords: readonly Chord[]) => void api.antidetect.show('erase', chords.map((c) => c.id));
+  const leave = () => void api.antidetect.hide();
+  const more = async (button: HTMLElement) => {
+    const id = await api.antidetect.menu(
+      [
+        { id: 'restore', label: 'Restaurar todos', enabled: all.length > 0 },
+        { id: 'erase', label: 'Vaciar papelera', enabled: all.length > 0 },
+      ],
+      under(button),
+    );
+    if (id === 'restore') restore(all);
+    else if (id === 'erase') erase(all);
+  };
+  return (
+    <div className={styles.panelBody} onKeyDown={(e) => e.key === 'Escape' && leave()}>
+      <header className={styles.panelHead}>
+        <h2 className={styles.panelTitle}>Papelera</h2>
+        <span className={styles.count}>{all.length}</span>
+        <button type="button" className={styles.icon} aria-label="Buscar en la papelera" aria-pressed={search !== null} title="Buscar" onClick={() => setSearch(search === null ? '' : null)}>
+          <Search {...ICON} />
+        </button>
+        <button type="button" className={styles.icon} aria-label="Opciones de la papelera" aria-haspopup="menu" title="Opciones" onClick={(e) => void more(e.currentTarget)}>
+          <Ellipsis {...ICON} />
+        </button>
+        <button type="button" className={styles.icon} aria-label="Cerrar la papelera" title="Cerrar" onClick={leave}>
+          <X {...ICON} />
+        </button>
+      </header>
+      {search !== null && <input className={styles.search} type="search" value={search} placeholder="Buscar perfil eliminado" aria-label="Buscar perfil eliminado" autoFocus onChange={(e) => setSearch(e.target.value)} />}
+      <div className={styles.list}>
+        {shown.map((c) => (
+          <div key={c.id} className={styles.card}>
+            <div className={styles.cardOpen}>
+              <Avatar name={c.name} theme={c.theme} />
+              <span className={styles.cardText}>
+                <span className={styles.cardName}>{c.name}</span>
+                <span className={styles.cardNote}>{left(c) === 1 ? 'Queda 1 día' : `Quedan ${left(c)} días`}</span>
+              </span>
+            </div>
+            <button type="button" className={styles.cardTool} aria-label={`Restaurar ${c.name}`} title="Restaurar" onClick={() => restore([c])}>
+              <RotateCcw {...ICON} />
+            </button>
+            <button type="button" className={styles.cardTool} aria-label={`Eliminar para siempre ${c.name}`} title="Eliminar para siempre" onClick={() => erase([c])}>
+              <Trash2 {...ICON} />
+            </button>
+          </div>
+        ))}
+        {all.length === 0 && (
+          <div className={styles.bin}>
+            <Trash2 size={22} strokeWidth={1.5} aria-hidden />
+            <p className={styles.panelTitle}>Papelera vacía</p>
+            <p className={styles.cardText}>Los perfiles eliminados quedan aquí {TRASH_DAYS} días.</p>
+          </div>
+        )}
+        {all.length > 0 && shown.length === 0 && <p className={styles.total}>Ningún perfil coincide</p>}
+      </div>
+      {toasts}
     </div>
   );
 }

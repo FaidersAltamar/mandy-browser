@@ -4,9 +4,8 @@
  * everywhere: the window behind this one re-themes as you pick.
  */
 import { DEFAULT_PROFILE, DEFAULT_SETTINGS, isAntidetect, isAntidetectProfile, chordIconText, keycapFor, SEARCH_ENGINES, searchEngine, type ArchiveAfter, type MotionSettings, type NewTabPage } from '@chord/core';
-import type { AboutInfo, DefaultBrowserStatus, SettingsSnapshot, SystemInfo, UpdateStatus } from '@chord/ipc';
+import type { AboutInfo, DefaultBrowserStatus, SettingsSnapshot, SystemInfo } from '@chord/ipc';
 import { ArrowDownUp, AudioLines, Asterisk, Blend, Check, EyeOff, Info, Keyboard, KeyRound, Palette, Puzzle, ShieldCheck, SlidersHorizontal, Sparkles, X } from 'lucide-react';
-import { ChordMark } from '../shared/ChordMark';
 import { AssistantIcon } from '../shared/icons';
 import { AnimatePresence, motion, MotionConfig } from 'motion/react';
 import { useEffect, useMemo, useState } from 'react';
@@ -14,6 +13,7 @@ import { useLive, type Live } from '../shared/live';
 import { applyMotion, reducedMotionMode, springsFor } from '../shared/motion';
 import { chordStyle, useRootColorScheme } from '../shared/theme';
 import { api } from './api';
+import { About } from './About';
 import { AgentsSettings } from './AgentsSettings';
 import { AssistantSettings } from './AssistantSettings';
 import { AppearanceSection } from './Appearance';
@@ -23,8 +23,6 @@ import { ExtensionsSection } from './Extensions';
 import { PrivacySection } from './Privacy';
 import type { ProxyFocus } from './Proxy';
 import { EffectsSection } from './Effects';
-import { AntidetectSettings } from '../antidetect/AntidetectSettings';
-import { AntidetectNav, VersionSign } from '../antidetect/Nav';
 import styles from './Settings.module.css';
 import { Links } from './Links';
 import { PasswordsSection } from './Passwords';
@@ -51,16 +49,14 @@ const SECTIONS = [
   { id: 'shortcuts', label: 'Atajos de teclado', icon: Keyboard },
   { id: 'about', label: 'Acerca de', icon: Info },
 ] as const;
-/** `identity`: the antidetect side, whose pages are its own (antidetect/Nav.tsx). Every other section is the normal side's. */
-type SectionId = (typeof SECTIONS)[number]['id'] | 'identity';
+type SectionId = (typeof SECTIONS)[number]['id'];
 
-const isSection = (value: string): value is SectionId => value === 'identity' || SECTIONS.some((s) => s.id === value);
+const isSection = (value: string): value is SectionId => SECTIONS.some((s) => s.id === value);
 /**
  * A section, `appearance/colors` (Appearance with the chord's colors open in the theme editor), `assistant/dictation` (Assistant at Dictation), or
- * `privacy/proxy/<chord id>` (Privacy at its Proxy group, with that chord's own open; none for just the group), or
- * `identity/<view>` (the antidetect side's own pages: antidetect/AntidetectSettings.tsx).
+ * `privacy/proxy/<chord id>` (Privacy at its Proxy group, with that chord's own open; none for just the group).
  */
-const parseSection = (value: string): { section: SectionId; colors: boolean; dictation: boolean; proxy: string | null; identity: string } | null => {
+const parseSection = (value: string): { section: SectionId; colors: boolean; dictation: boolean; proxy: string | null } | null => {
   const [id, sub, chordId] = value.split('/');
   if (!id || !isSection(id)) return null;
   return {
@@ -68,14 +64,11 @@ const parseSection = (value: string): { section: SectionId; colors: boolean; dic
     colors: id === 'appearance' && sub === 'colors',
     dictation: id === 'assistant' && sub === 'dictation',
     proxy: id === 'privacy' && sub === 'proxy' ? (chordId ?? '') : null,
-    identity: id === 'identity' ? value.slice('identity/'.length) : '',
   };
 };
 const initialHash = () => parseSection(decodeURIComponent(location.hash.slice(1)));
 
 const ICON = { size: 16, strokeWidth: 1.75 } as const;
-const REPO_URL = 'https://github.com/FaidersAltamar/mandy-browser';
-const AUTHOR_URL = 'https://www.instagram.com/faidersaltamar';
 
 /* ---------- Sections ---------- */
 
@@ -395,164 +388,17 @@ function Motion({ snapshot }: { snapshot: SettingsSnapshot }) {
   );
 }
 
-const relativeTime = new Intl.RelativeTimeFormat('es', { numeric: 'auto' });
-
-function checkedAgo(at: number): string {
-  const minutes = Math.round((Date.now() - at) / 60_000);
-  if (minutes < 1) return 'Comprobado hace un momento.';
-  if (minutes < 60) return `Comprobado ${relativeTime.format(-minutes, 'minute')}.`;
-  return `Comprobado ${relativeTime.format(-Math.round(minutes / 60), 'hour')}.`;
-}
-
-/** Settings → About: the update check's answer (and the download, where Chord installs updates itself), and its switch. */
-function Updates({ enabled }: { enabled: boolean }) {
-  const [status, setStatus] = useState<UpdateStatus | null>(null);
-  useEffect(() => void api.settings.updateStatus().then(setStatus), []);
-  // A download in progress: follow it until it's ready.
-  const downloading = status?.state === 'downloading';
-  useEffect(() => {
-    if (!downloading) return;
-    const timer = setInterval(() => void api.settings.updateStatus().then(setStatus), 1000);
-    return () => clearInterval(timer);
-  }, [downloading]);
-  if (!status) return null;
-  const checkNow = async () => {
-    setStatus({ state: 'checking' });
-    setStatus(await api.settings.checkForUpdates());
-  };
-  const checkButton = (
-    <button type="button" className={styles.linkButton} disabled={status.state === 'checking'} onClick={() => void checkNow()}>
-      Comprobar ahora
-    </button>
-  );
-  const row = (() => {
-    switch (status.state) {
-      case 'unavailable':
-        return <Row label="Actualizaciones" description="Las copias instaladas de Mandy buscan versiones nuevas. Esta es una versión de desarrollo." control={null} />;
-      case 'managed':
-        return <Row label="Actualizaciones" description="Tu centro de software actualiza Mandy junto con tus otras apps Flatpak." control={null} />;
-      case 'idle':
-        return <Row label="Buscar actualizaciones" description="Aún no se ha comprobado." control={checkButton} />;
-      case 'checking':
-        return <Row label="Buscando actualizaciones…" control={checkButton} />;
-      case 'current':
-        return <Row label="Mandy está actualizado" description={checkedAgo(status.checkedAt)} control={checkButton} />;
-      case 'failed':
-        return <Row label="No se pudieron buscar actualizaciones" description="Mandy lo intentará de nuevo más tarde." control={checkButton} />;
-      case 'downloading':
-        return <Row label={`Descargando Mandy ${status.version}…`} description={`${status.percent}%. Puedes seguir navegando.`} control={null} />;
-      case 'ready':
-        return (
-          <Row
-            label={`Mandy ${status.version} está listo`}
-            description="Reinicia para instalarlo. Tus pestañas y ventanas vuelven tal como están."
-            control={
-              <button type="button" className={styles.linkButton} onClick={() => void api.settings.restartToUpdate()}>
-                Reiniciar para actualizar
-              </button>
-            }
-          />
-        );
-      case 'available':
-        return (
-          <Row
-            label={`Ya salió Mandy ${status.version}`}
-            description="Descárgalo desde la página de la versión; se instala sobre esta, conservando tus pestañas y ajustes."
-            control={
-              <button type="button" className={styles.linkButton} onClick={() => void api.settings.openUrl(status.url)}>
-                Ver novedades
-              </button>
-            }
-          />
-        );
-    }
-  })();
-  return (
-    <div className={`${styles.group} ${styles.groupBelow}`}>
-      {row}
-      {status.state !== 'managed' && (
-        <Row
-          label="Buscar actualizaciones automáticamente"
-          description="Una vez al día, Mandy pregunta a GitHub si hay una versión más reciente, sin enviar nada sobre ti. En Windows y en la AppImage, la versión nueva se descarga en segundo plano y se instala cuando Mandy se reinicia."
-          changed={enabled !== DEFAULT_SETTINGS.checkForUpdates}
-          onReset={() => void api.settings.set({ checkForUpdates: DEFAULT_SETTINGS.checkForUpdates })}
-          control={<Switch label="Buscar actualizaciones automáticamente" checked={enabled} onChange={(checkForUpdates) => void api.settings.set({ checkForUpdates })} />}
-        />
-      )}
-    </div>
-  );
-}
-
-function About({ about, snapshot }: { about: AboutInfo; snapshot: SettingsSnapshot }) {
-  return (
-    <>
-      <div className={styles.aboutHero}>
-        <ChordMark antidetect={snapshot.antidetect} className={styles.aboutMark} cutClassName={styles.aboutMarkCut!} />
-        <h1 className={styles.aboutName}>Mandy</h1>
-        <p className={styles.sectionDescription}>Versión {about.version}</p>
-      </div>
-      <Updates enabled={snapshot.settings.checkForUpdates} />
-      <div className={styles.group}>
-        <Row label="Basado en Chord" description="Mandy está basado en Chord, un navegador libre y de código abierto." control={<span className={styles.value}>Chord</span>} />
-        <Row label="Motor" control={<span className={styles.value}>Chromium {about.chromium}</span>} />
-        <Row label="Electron" control={<span className={styles.value}>{about.electron}</span>} />
-        <Row label="Plataforma" control={<span className={styles.value}>{`${about.platform} · ${about.arch}`}</span>} />
-        <Row label="Licencia" description="Libre y de código abierto. Sin cuentas ni telemetría." control={<span className={styles.value}>MIT</span>} />
-        <Row
-          label="Esta compilación"
-          description="Incluye electron-chrome-extensions, con licencia GPL-3.0, así que las versiones publicadas de Mandy se distribuyen bajo GPL-3.0. El código fuente propio sigue bajo MIT."
-          control={<span className={styles.value}>GPL-3.0</span>}
-        />
-        <Row
-          label="Navegación segura"
-          description="Las advertencias sobre sospechas de phishing y malware vienen de Safe Browsing de Google, para uso no comercial según los términos de Google."
-          control={<span className={styles.value}>Google</span>}
-        />
-        <Row
-          label="Bloqueo de anuncios y rastreadores"
-          description="EasyList y EasyPrivacy, de los autores de EasyList, con el motor de bloqueo de anuncios de Ghostery (MPL-2.0)."
-          control={<span className={styles.value}>EasyList</span>}
-        />
-        {snapshot.dictation && (
-          <Row
-            label="Dictado"
-            description="Nemotron Speech Streaming 0.6b: con licencia de NVIDIA Corporation bajo la NVIDIA Open Model License. Parakeet TDT 0.6b v3 de NVIDIA, CC BY 4.0. Mandy usa copias convertidas."
-            control={<span className={styles.value}>NVIDIA</span>}
-          />
-        )}
-      </div>
-      <div className={styles.links}>
-        <button type="button" className={styles.linkButton} onClick={() => void api.settings.openUrl(AUTHOR_URL)}>
-          Creado por Faider Altamar · @faidersaltamar en Instagram
-        </button>
-        <button type="button" className={styles.linkButton} onClick={() => void api.settings.openUrl(REPO_URL)}>
-          Código de Mandy en GitHub
-        </button>
-        <button type="button" className={styles.linkButton} onClick={() => void api.settings.openUrl(`${REPO_URL}/blob/main/LICENSES/THIRD-PARTY-NOTICES.md`)}>
-          Avisos de terceros
-        </button>
-        <button type="button" className={styles.linkButton} onClick={() => void api.settings.openUrl(`${REPO_URL}/issues/new`)}>
-          Informar de un problema
-        </button>
-      </div>
-    </>
-  );
-}
-
 /* ---------- Window ---------- */
 
 export function Settings({ info: infoSource, snapshot: snapshotSource, about }: { info: Live<SystemInfo>; snapshot: Live<SettingsSnapshot>; about: AboutInfo }) {
   const info = useLive(infoSource);
   const all = useLive(snapshotSource);
-  // The normal side knows of no antidetect profile, nor of what's installed in one.
+  // The normal version knows of no antidetect profile, nor of what's installed in one.
   const snapshot = useMemo(() => {
     const chords = all.chords.filter((c) => !isAntidetect(c));
     return { ...all, chords, extensions: all.extensions.filter((e) => !isAntidetectProfile(e.profileId)) };
   }, [all]);
-  const [asked, setSection] = useState<SectionId>(() => initialHash()?.section ?? 'general');
-  const [identityView, setIdentityView] = useState(() => initialHash()?.identity ?? '');
-  // The window's version's side only, and it follows the window: the other's sections aren't reachable, but for making the first profile.
-  const section = (asked === 'identity') === all.antidetect || (asked === 'identity' && identityView === 'new') ? asked : all.antidetect ? 'identity' : 'general';
+  const [section, setSection] = useState<SectionId>(() => initialHash()?.section ?? 'general');
   /** A Chord file from a newer Chord: check for updates, and show where the answer is (About). */
   const checkForUpdates = () => {
     void api.settings.checkForUpdates();
@@ -562,14 +408,12 @@ export function Settings({ info: infoSource, snapshot: snapshotSource, about }: 
   // Each "Edit colors…" from a chord's menu is a new request to open the editor; each "Its own…" proxy, to open the chord's.
   const [editColors, setEditColors] = useState(() => (initialHash()?.colors ? 1 : 0));
   const [dictationFocus, setDictationFocus] = useState(() => (initialHash()?.dictation ? 1 : 0));
-  const antidetect = section === 'identity';
-  const go = (next: SectionId, view = '') => {
+  const go = (next: SectionId) => {
     setSection(next);
     // Coming back to Privacy or Assistant by hand starts at its top.
     setProxyFocus(null);
     setDictationFocus(0);
-    setIdentityView(view);
-    history.replaceState(null, '', `#${next}${view && `/${view}`}`);
+    history.replaceState(null, '', `#${next}`);
   };
   const [proxyFocus, setProxyFocus] = useState<ProxyFocus | null>(() => {
     const proxy = initialHash()?.proxy;
@@ -581,7 +425,6 @@ export function Settings({ info: infoSource, snapshot: snapshotSource, about }: 
         const parsed = parseSection(value);
         if (!parsed) return;
         setSection(parsed.section);
-        setIdentityView(parsed.identity);
         if (parsed.colors) setEditColors((n) => n + 1);
         setDictationFocus((n) => (parsed.dictation ? n + 1 : 0));
         if (parsed.proxy !== null) setProxyFocus((last) => ({ n: (last?.n ?? 0) + 1, chordId: parsed.proxy || null }));
@@ -606,9 +449,7 @@ export function Settings({ info: infoSource, snapshot: snapshotSource, about }: 
 
         <nav className={styles.nav} aria-label="Secciones de ajustes">
           <p className={styles.navTitle}>Ajustes</p>
-          <VersionSign antidetect={antidetect} />
-          {antidetect && <AntidetectNav snapshot={all} view={identityView} onView={(view) => go('identity', view)} />}
-          {!antidetect && SECTIONS.map((s) => {
+          {SECTIONS.map((s) => {
             const Icon = s.icon;
             const current = s.id === section;
             return (
@@ -630,7 +471,7 @@ export function Settings({ info: infoSource, snapshot: snapshotSource, about }: 
         <main className={styles.frame}>
           <AnimatePresence mode="wait" initial={false}>
             <motion.div
-              key={antidetect ? `identity/${identityView}` : section}
+              key={section}
               className={styles.content}
               initial={{ opacity: 0, y: 4 }}
               animate={{ opacity: 1, y: 0 }}
@@ -642,7 +483,6 @@ export function Settings({ info: infoSource, snapshot: snapshotSource, about }: 
               {section === 'motion' && <Motion snapshot={snapshot} />}
               {section === 'voice' && <VoiceSection snapshot={snapshot} />}
               {section === 'privacy' && <PrivacySection snapshot={snapshot} proxyFocus={proxyFocus} />}
-              {antidetect && <AntidetectSettings snapshot={all} platform={info.platform} view={identityView} about={<About about={about} snapshot={all} />} onView={(view) => go('identity', view)} />}
               {section === 'passwords' && <PasswordsSection snapshot={snapshot} appearance={appearance} />}
               {section === 'effects' && <EffectsSection snapshot={snapshot} />}
               {section === 'sites' && <SitesSection snapshot={snapshot} />}

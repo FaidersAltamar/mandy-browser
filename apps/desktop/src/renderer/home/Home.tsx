@@ -63,7 +63,8 @@ export function HomePage({ info: infoSource, snapshot: snapshotSource }: { info:
 
   return (
     <div className={styles.page} style={{ ...(style as CSSProperties), ...BRAND }}>
-      <div className={styles.navBar}>
+      {/* A new tab of the antidetect version is only its box and its sites. */}
+      {!(snapshot.antidetect && shown === 'inicio') && <div className={styles.navBar}>
         <nav className={styles.nav} aria-label="Secciones">
           {ROUTES.filter((r) => !snapshot.antidetect || !NORMAL_ONLY.has(r.id)).map(({ id, label, icon: Icon }) => (
             <button key={id} type="button" className={styles.navItem} aria-current={shown === id ? 'page' : undefined} onClick={() => go(id)}>
@@ -72,7 +73,7 @@ export function HomePage({ info: infoSource, snapshot: snapshotSource }: { info:
             </button>
           ))}
         </nav>
-      </div>
+      </div>}
       {shown === 'inicio' && snapshot.antidetect && <AntidetectHome snapshot={snapshot} appearance={appearance} />}
       {shown === 'inicio' && !snapshot.antidetect && <Inicio snapshot={snapshot} appearance={appearance} go={go} />}
       {shown === 'actividad' && <ActivityView agentsOn={snapshot.agents} />}
@@ -233,7 +234,7 @@ function Inicio({ snapshot, appearance, go }: { snapshot: HomeSnapshot; appearan
   );
 }
 
-export function Sites({ sites, appearance }: { sites: HomeSite[] | null; appearance: ReturnType<typeof chordStyle>['appearance'] }) {
+function Sites({ sites, appearance }: { sites: HomeSite[] | null; appearance: ReturnType<typeof chordStyle>['appearance'] }) {
   if (!sites || sites.length === 0) return null;
   return (
     <section aria-labelledby="sites-title" className={styles.sitesSection}>

@@ -803,6 +803,14 @@ function registerIpc(): void {
   handle('antidetect:trash', antidetect.handlers.trash);
   handle('antidetect:clearCaches', antidetect.handlers.clearCaches);
   handle('antidetect:quick', antidetect.handlers.quick);
+  handle('antidetect:rename', antidetect.handlers.rename);
+  handle('antidetect:show', ({ view, ids }, sender) => browser!.showProfilePage(view, ids, sender));
+  handle('antidetect:hide', (_request, sender) => browser!.profilePagesIn(sender)?.hide());
+  handle('antidetect:go', ({ forward }, sender) => browser!.profilePagesIn(sender)?.go(forward));
+  handle('antidetect:point', (at, sender) => browser!.pointProfile(sender, at));
+  handle('antidetect:shown', (_request, sender) => browser!.profilePagesIn(sender)?.shown() ?? null);
+  handle('antidetect:ready', (drawn, sender) => browser!.profilePagesIn(sender)?.ready(drawn));
+  handle('antidetect:over', ({ over }, sender) => browser!.profilePagesIn(sender)?.over(over));
   handle('antidetect:window', ({ chordId }, sender) => browser!.profileWindow(sender, chordId));
   handle('antidetect:menu', ({ items, at }, sender) => browser!.panelMenu(sender, items, at));
   handle('antidetect:twoFactor', antidetect.handlers.twoFactor);

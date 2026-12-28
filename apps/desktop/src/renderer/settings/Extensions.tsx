@@ -107,7 +107,7 @@ function HeldRow({ extension, held }: { extension: ExtensionInfo; held: NonNulla
   );
 }
 
-function ExtensionRow({ extension }: { extension: ExtensionInfo }) {
+export function ExtensionRow({ extension }: { extension: ExtensionInfo }) {
   const [confirming, setConfirming] = useState(false);
   // "Remove" asks once more in place; the question goes away if it isn't answered.
   useEffect(() => {

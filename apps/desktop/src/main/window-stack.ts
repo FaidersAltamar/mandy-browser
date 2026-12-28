@@ -33,6 +33,8 @@ export interface Shown<V> {
   boxOver: boolean;
   /** The popover holds an extension's card that asks for more (#732): it goes over that extension's popup too, and what's over the popup. */
   askOver?: boolean;
+  /** The antidetect version's page, box or card (antidetect/pages.ts), while one shows: over everything. */
+  own?: V | null;
 }
 
 /**
@@ -76,6 +78,7 @@ export function stackOrder<V>(s: Shown<V>): V[] {
       out.splice(last, 0, s.popover);
     }
   }
+  if (s.own) out.push(s.own);
   return out;
 }
 

@@ -3,14 +3,16 @@
  * under them, its favorites, and the panel of profiles at the left. Nothing of the normal version's sidebar is in it.
  */
 import { antidetectOptions, favoritesFor, isInternalUrl, sortedFavorites, tabsInOrder, type Chord, type LiveTab, type State, type TabNode } from '@chord/core';
+import type { PagesBar } from '@chord/ipc';
 import type { Appearance } from '@chord/tokens';
-import { AppWindow, EllipsisVertical, House, Lock, Globe, PanelLeft, PanelLeftClose, Plus, Settings, Star, StarOff, Volume2, VolumeX, X } from 'lucide-react';
+import { AppWindow, ArrowLeft, ArrowRight, EllipsisVertical, House, Lock, Globe, PanelLeft, PanelLeftClose, Plus, Star, StarOff, Volume2, VolumeX, X } from 'lucide-react';
 import { useEffect, useRef, useState, type DragEvent, type ReactNode } from 'react';
 import { Favicon } from '../shared/Favicon';
 import { displayHost, pageTitle } from '../shared/site';
 import { api } from '../shell/api';
-import { ProfilePanel } from './Panel';
+import { ProfilePanel, TrashPanel } from './Panel';
 import { ModeButton, addProfile, startProfile } from './ShellParts';
+import { viewNamed } from './views';
 import styles from './window.module.css';
 
 const ICON = { size: 16, strokeWidth: 1.75, 'aria-hidden': true } as const;
@@ -180,6 +182,8 @@ export interface AntidetectWindowProps {
   windowId: string;
   chord: Chord;
   active: TabNode | undefined;
+  /** One of the version's own pages, in place of its tabs. */
+  bar: PagesBar | null;
   collapsed: boolean;
   appearance: Appearance;
   /** Where ⌘L grows from. */
@@ -196,101 +200,143 @@ export interface AntidetectWindowProps {
   resize: ReactNode;
 }
 
-export function AntidetectWindow({ state, windowId, chord, active, collapsed, appearance, addressRef, onAddress, onOptions, ...part }: AntidetectWindowProps) {
+export function AntidetectWindow({ state, windowId, chord, active, bar, collapsed, appearance, addressRef, onAddress, onOptions, ...part }: AntidetectWindowProps) {
   const own = active ? isInternalUrl(active.url) : false;
   const host = active && !own ? displayHost(active.url) : '';
   const starred = active ? sortedFavorites(state).some((f) => f.chordId === chord.id && f.url === active.url) : false;
+  const options = (
+    <button type="button" className={styles.icon} aria-label="Opciones" aria-haspopup="menu" title="Opciones" onClick={(e) => onOptions(e.currentTarget)}>
+      <EllipsisVertical {...ICON} />
+    </button>
+  );
   return (
     <>
-      <div className={styles.rows} data-region="bar">
-        <div className={styles.tabRow}>
-          <button
-            type="button"
-            className={styles.profilesButton}
-            aria-expanded={!collapsed}
-            title={collapsed ? 'Mostrar perfiles' : 'Ocultar perfiles'}
-            onClick={() => void api.action.run('view.toggleSidebar')}
-          >
-            {collapsed ? <PanelLeft {...ICON} /> : <PanelLeftClose {...ICON} />}
-            <span>Perfiles</span>
-          </button>
-          <TabStrip state={state} windowId={windowId} chord={chord} activeId={active?.id ?? null} appearance={appearance} />
-          <button type="button" className={styles.icon} aria-label="Nueva pestaña" title="Nueva pestaña" onClick={() => void api.action.run('tab.new')}>
-            <Plus {...ICON} />
-          </button>
-        </div>
-        <div className={styles.addressRow}>
-          {part.nav}
-          <button
-            ref={addressRef}
-            type="button"
-            className={styles.address}
-            data-address
-            title={own ? '' : (active?.url ?? '')}
-            aria-label={host ? `Dirección: ${host}` : 'Busca o escribe una dirección'}
-            onClick={(e) => onAddress(e.currentTarget)}
-          >
-            {host && active?.url.startsWith('https:') ? <Lock {...SMALL} /> : <Globe {...SMALL} />}
-            <span className={styles.addressText} data-empty={!host || undefined}>
-              {host || 'Busca o escribe una dirección'}
-            </span>
-          </button>
-          {part.pageButtons}
-          <button
-            type="button"
-            className={styles.icon}
-            aria-label="Favorito"
-            aria-pressed={starred}
-            disabled={!host}
-            title={starred ? 'Quitar de favoritos' : 'Añadir a favoritos'}
-            onClick={() => void api.action.run('tab.favorite')}
-          >
-            <Star {...ICON} fill={starred ? 'currentColor' : 'none'} />
-          </button>
-          <button type="button" className={styles.icon} aria-label="Inicio" title="Inicio" onClick={() => void api.action.run('app.home')}>
-            <House {...ICON} />
-          </button>
-          {part.extensions}
-          {part.downloads}
-          {collapsed && part.toasts}
-          <button type="button" className={styles.icon} aria-label="Abrir este perfil en otra ventana" title="Abrir este perfil en otra ventana" onClick={() => void api.antidetect.openWindow(chord.id)}>
-            <AppWindow {...ICON} />
-          </button>
-          <button type="button" className={styles.icon} aria-label="Opciones" aria-haspopup="menu" title="Opciones" onClick={(e) => onOptions(e.currentTarget)}>
-            <EllipsisVertical {...ICON} />
-          </button>
-        </div>
-        {antidetectOptions(state.settings).favoritesBar && <FavoritesBar state={state} windowId={windowId} chord={chord} appearance={appearance} />}
-      </div>
-      {!collapsed && (
-        <nav className={styles.panel} data-region="sidebar" aria-label="Perfiles">
-          <ProfilePanel state={state} windowId={windowId} chordId={chord.id} toasts={part.toasts}>
-            <footer className={styles.foot}>
-            <ModeButton
-              antidetect
-              any
-              onSwitch={() =>
-                void api.state.dispatch({
-                  t: 'window.mode',
-                  windowId,
-                  antidetect: false,
-                })
-              }
-            />
-            <button type="button" className={styles.add} aria-haspopup="menu" onClick={(e) => void addProfile(e.currentTarget)}>
+      {bar ? (
+        <PageBars bar={bar}>
+          {(collapsed || bar.place === 'page') && part.toasts}
+          {options}
+        </PageBars>
+      ) : (
+        <div className={styles.rows} data-region="bar">
+          <div className={styles.tabRow}>
+            <button
+              type="button"
+              className={styles.profilesButton}
+              aria-expanded={!collapsed}
+              title={collapsed ? 'Mostrar perfiles' : 'Ocultar perfiles'}
+              onClick={() => void api.action.run('view.toggleSidebar')}
+            >
+              {collapsed ? <PanelLeft {...ICON} /> : <PanelLeftClose {...ICON} />}
+              <span>Perfiles</span>
+            </button>
+            <TabStrip state={state} windowId={windowId} chord={chord} activeId={active?.id ?? null} appearance={appearance} />
+            <button type="button" className={styles.icon} aria-label="Nueva pestaña" title="Nueva pestaña" onClick={() => void api.action.run('tab.new')}>
               <Plus {...ICON} />
-              Añadir nuevo
             </button>
-            {part.update}
-            <button type="button" className={styles.icon} aria-label="Configuración general" title="Configuración general" onClick={() => void api.settings.open('identity/general')}>
-              <Settings {...ICON} />
+          </div>
+          <div className={styles.addressRow}>
+            {part.nav}
+            <button
+              ref={addressRef}
+              type="button"
+              className={styles.address}
+              data-address
+              title={own ? '' : (active?.url ?? '')}
+              aria-label={host ? `Dirección: ${host}` : 'Busca o escribe una dirección'}
+              onClick={(e) => onAddress(e.currentTarget)}
+            >
+              {host && active?.url.startsWith('https:') ? <Lock {...SMALL} /> : <Globe {...SMALL} />}
+              <span className={styles.addressText} data-empty={!host || undefined}>
+                {host || 'Busca o escribe una dirección'}
+              </span>
             </button>
-            </footer>
-          </ProfilePanel>
+            {part.pageButtons}
+            <button
+              type="button"
+              className={styles.icon}
+              aria-label="Favorito"
+              aria-pressed={starred}
+              disabled={!host}
+              title={starred ? 'Quitar de favoritos' : 'Añadir a favoritos'}
+              onClick={() => void api.action.run('tab.favorite')}
+            >
+              <Star {...ICON} fill={starred ? 'currentColor' : 'none'} />
+            </button>
+            <button type="button" className={styles.icon} aria-label="Inicio" title="Inicio" onClick={() => void api.action.run('app.home')}>
+              <House {...ICON} />
+            </button>
+            {part.extensions}
+            {part.downloads}
+            {collapsed && part.toasts}
+            <button type="button" className={styles.icon} aria-label="Abrir este perfil en otra ventana" title="Abrir este perfil en otra ventana" onClick={() => void api.antidetect.openWindow(chord.id)}>
+              <AppWindow {...ICON} />
+            </button>
+            {options}
+          </div>
+          {antidetectOptions(state.settings).favoritesBar && <FavoritesBar state={state} windowId={windowId} chord={chord} appearance={appearance} />}
+        </div>
+      )}
+      {!collapsed && (
+        <nav className={styles.panel} data-region="sidebar" aria-label="Perfiles" inert={bar?.place === 'page'}>
+          {bar?.view === 'deleted' ? (
+            <TrashPanel state={state} toasts={part.toasts} />
+          ) : (
+            <ProfilePanel state={state} windowId={windowId} chordId={chord.id} selecting={bar?.view === 'select'} toasts={bar?.place !== 'page' && part.toasts}>
+              <footer className={styles.foot}>
+                <ModeButton antidetect any onSwitch={() => void api.state.dispatch({ t: 'window.mode', windowId, antidetect: false })} />
+                <button type="button" className={styles.add} aria-haspopup="menu" onClick={(e) => void addProfile(e.currentTarget)}>
+                  <Plus {...ICON} />
+                  Añadir nuevo
+                </button>
+                <span className={styles.footEnd}>{part.update}</span>
+              </footer>
+            </ProfilePanel>
+          )}
           {part.resize}
         </nav>
       )}
     </>
+  );
+}
+
+/** The rows while one of the version's own pages is open: its tab alone, its name for an address, and the way back. */
+function PageBars({ bar, children }: { bar: PagesBar; children: ReactNode }) {
+  const { tab, address, icon: Icon } = viewNamed(bar.view);
+  const close = () => void api.antidetect.hide();
+  return (
+    <div className={styles.rows} data-region="bar">
+      <div className={styles.tabRow}>
+        <button type="button" className={styles.profilesButton} title="Volver a la navegación" onClick={close}>
+          <ArrowLeft {...ICON} />
+          <span>Cerrar</span>
+        </button>
+        <div className={styles.tabs}>
+          <div className={styles.tab} data-active>
+            <span className={styles.tabOpen}>
+              <Icon {...ICON} />
+              <span className={styles.tabTitle}>{tab}</span>
+            </span>
+            <button type="button" className={styles.tabTool} aria-label={`Cerrar ${tab}`} title="Cerrar" onClick={close}>
+              <X {...SMALL} />
+            </button>
+          </div>
+        </div>
+      </div>
+      <div className={styles.addressRow}>
+        <button type="button" className={styles.icon} aria-label="Atrás" title="Atrás" onClick={() => void api.antidetect.go(false)}>
+          <ArrowLeft {...ICON} />
+        </button>
+        <button type="button" className={styles.icon} aria-label="Adelante" title="Adelante" disabled={!bar.forward} onClick={() => void api.antidetect.go(true)}>
+          <ArrowRight {...ICON} />
+        </button>
+        <div className={styles.address} data-static>
+          <span className={styles.addressText}>
+            <Icon {...SMALL} /> {address}
+          </span>
+        </div>
+        {children}
+      </div>
+    </div>
   );
 }
 
