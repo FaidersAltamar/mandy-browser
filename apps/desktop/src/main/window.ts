@@ -86,7 +86,9 @@ interface FrameOrigin {
  * Where the content frame starts: right of the sidebar, or just inset when it's collapsed (DESIGN.md §3.3). Docked on
  * the right, the frame starts at the inset and stops at the sidebar, under a strip for the window's own buttons.
  */
-function frameOrigin(sidebar: SidebarMode, sidebarWidth: number, side: SidebarSide = 'left'): FrameOrigin {
+function frameOrigin(sidebar: SidebarMode, sidebarWidth: number, side: SidebarSide = 'left', rows: number | null = null): FrameOrigin {
+  // The antidetect version's rows go over the panel and the page, which is always at the left.
+  if (rows !== null) return { left: sidebar === 'collapsed' ? size.frameInset : sidebarWidth, top: rows, right: size.frameInset };
   if (sidebar === 'collapsed') return { left: size.frameInset, top: size.strip, right: size.frameInset };
   if (side === 'right') return { left: size.frameInset, top: size.strip, right: sidebarWidth };
   return { left: sidebarWidth, top: platform === 'darwin' ? size.frameInset : size.strip, right: size.frameInset };
@@ -414,6 +416,7 @@ export class AppWindow extends WindowKeyboard {
   private peekTimer: ReturnType<typeof setTimeout> | undefined;
   /** Peek asked for before the overlay listens (a click just after launch): it opens once it does. */
   private pendingPeek: { view: WebContentsView; info: PeekInfo; delayMs: number } | null = null;
+  private topRows: number | null = null;
   /** The assistant's panel on the right (0 when closed): the page's frame ends before it, with a gap. */
   private assistantWidth = 0;
   /** The assistant's openings and closings waiting for their frame change, oldest first. */
@@ -1593,7 +1596,7 @@ export class AppWindow extends WindowKeyboard {
       if (sidebar === 'docked') this.setPeek(false, true);
       this.sidebarWidth = width;
       this.sidebarMode = sidebar;
-      this.origin = frameOrigin(sidebar, width, this.sidebarSide);
+      this.origin = frameOrigin(sidebar, width, this.sidebarSide, this.topRows);
       this.layout();
     });
   }
@@ -1605,7 +1608,21 @@ export class AppWindow extends WindowKeyboard {
       this.closeFloating();
       this.hidePreview();
       this.sidebarSide = side;
-      this.origin = frameOrigin(this.sidebarMode, this.sidebarWidth, side);
+      this.origin = frameOrigin(this.sidebarMode, this.sidebarWidth, side, this.topRows);
+      this.layout();
+    });
+  }
+
+  /** The antidetect version's rows over the page, by their height (core's antidetectTop); null in the normal one. */
+  setTopRows(rows: number | null): void {
+    if (rows === this.topRows) return;
+    this.change(() => {
+      this.closeFloating();
+      this.hidePreview();
+      if (!this.snapshots.inChange) this.snapshots.finish();
+      this.setPeek(false, true);
+      this.topRows = rows;
+      this.origin = frameOrigin(this.sidebarMode, this.sidebarWidth, this.sidebarSide, rows);
       this.layout();
     });
   }

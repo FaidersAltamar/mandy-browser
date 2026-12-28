@@ -21,7 +21,9 @@ import {
   restoreState,
   uuidv7,
   nodeList,
+  isAntidetectProfile,
   nodeOf,
+  ownRecords,
   sortedChords,
   dictationBuilt,
   aboutLines,
@@ -495,6 +497,9 @@ function activeChordOf(sender: WebContents): string | null {
   return browser!.store.state.windows[senderWindow(sender).id]?.activeChordId ?? null;
 }
 
+/** Whose history and archive the sender's window shows (core's ownRecords). */
+const recordsOf = (sender: WebContents): string | undefined => ownRecords(browser!.store.state, activeChordOf(sender));
+
 /** The sign-ins whose own proxy the sender's window's chord uses; null for the proxy for every chord. */
 function ownProxyOf(sender: WebContents): string | null {
   const chordId = activeChordOf(sender);
@@ -632,7 +637,7 @@ function registerIpc(): void {
   handle('history:search', async ({ query }, sender) => {
     const nothing = { history: [], choices: [], archive: [] };
     if (fromPrivateWindow(sender) || presenting()) return nothing;
-    const found = await persistence!.search(query, activeChordOf(sender));
+    const found = await persistence!.search(query, activeChordOf(sender), recordsOf(sender));
     // Presenting mode may have started while chord-data looked.
     return presenting() ? nothing : found;
   });
@@ -641,7 +646,7 @@ function registerIpc(): void {
   handle('search:suggest', ({ query, engine }, sender) => suggestions.suggest(sender.id, query, engine, ownProxyOf(sender)));
   handle('history:choose', ({ text, destination, address }, sender) => {
     const chordId = activeChordOf(sender);
-    if (chordId && !fromPrivateWindow(sender)) persistence!.history({ k: 'choice', chordId, text, destination, address: address ?? null, at: Date.now() });
+    if (chordId && !fromPrivateWindow(sender)) browser!.record(chordId, { k: 'choice', chordId, text, destination, address: address ?? null, at: Date.now() });
   });
   handle('downloads:openFolder', () => downloads.openFolder());
   handle('overlay:close', ({ seq, dismissed }, sender) => browser!.closeOverlay(sender, seq, dismissed));
@@ -773,6 +778,17 @@ function registerIpc(): void {
   handle('antidetect:delete', antidetect.handlers.delete);
   handle('antidetect:export', antidetect.handlers.export);
   handle('antidetect:clear', antidetect.handlers.clear);
+  handle('antidetect:proxies', antidetect.handlers.proxies);
+  handle('antidetect:keepProxies', antidetect.handlers.keepProxies);
+  handle('antidetect:forgetProxies', antidetect.handlers.forgetProxies);
+  handle('antidetect:useProxy', antidetect.handlers.useProxy);
+  handle('antidetect:testSaved', antidetect.handlers.testSaved);
+  handle('antidetect:activity', antidetect.handlers.activity);
+  handle('antidetect:clearActivity', antidetect.handlers.clearActivity);
+  handle('antidetect:duplicate', antidetect.handlers.duplicate);
+  handle('antidetect:pause', antidetect.handlers.pause);
+  handle('antidetect:trash', antidetect.handlers.trash);
+  handle('antidetect:clearCaches', antidetect.handlers.clearCaches);
   handle('settings:chordProxy', ({ chordId, proxy }) => browser!.setChordProxy(chordId, proxy));
   handle('settings:defaultBrowser', () => defaultBrowserStatus());
   handle('settings:updateStatus', () => updates.status());
@@ -1057,7 +1073,7 @@ function registerIpc(): void {
   handle('reader:set', (reader) => browser!.store.dispatch({ t: 'settings.set', settings: { reader } }));
   handle('reader:close', (_request, sender) => browser!.readers.close(sender));
   handle('archive:snapshot', (_request, sender) => browser!.archiveSnapshot(sender));
-  handle('archive:list', ({ query, limit }) => persistence!.archiveList(query, limit));
+  handle('archive:list', ({ query, limit }, sender) => persistence!.archiveList(query, limit, ownRecords(browser!.store.state, browser!.chordOfPage(sender))));
   handle('archive:restore', ({ archiveId }, sender) => browser!.restoreArchived(sender, archiveId));
   handle('archive:remove', ({ archiveId }) => browser!.removeArchived(archiveId));
   // Mandy's home page (chord://home): Inicio, the agents' activity, scheduled tasks.
@@ -1065,7 +1081,7 @@ function registerIpc(): void {
   handle('home:sites', async (_request, sender) => {
     const nodeId = browser!.tabs.nodeFor(sender);
     const node = nodeId ? nodeOf(browser!.store.state, nodeId) : undefined;
-    const found = await persistence!.search('', node?.chordId ?? null);
+    const found = await persistence!.search('', node?.chordId ?? null, ownRecords(browser!.store.state, node?.chordId));
     const seen = new Set<string>();
     const sites: { url: string; title: string; host: string }[] = [];
     for (const hit of [...found.history].sort((a, b) => b.frecency - a.frecency)) {
@@ -1351,7 +1367,7 @@ if (!app.requestSingleInstanceLock()) {
         // A private window's session keeps its answers and downloads to itself.
         const priv = isPrivateProfile(profileId);
         permissions.attach(ses, priv ? profileId : null);
-        downloads.attach(ses, priv ? privateWindowOf(profileId) : null);
+        downloads.attach(ses, priv ? privateWindowOf(profileId) : null, isAntidetectProfile(profileId) ? profileId : undefined);
         screenShare.attach(ses);
         passkeys.attach(ses);
         // The passwords sentinel, registered only while passwords are on for this chord (S17 §8).

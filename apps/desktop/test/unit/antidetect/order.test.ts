@@ -24,4 +24,12 @@ describe('the profiles’ list', () => {
     expect(list('mexico')).toEqual([['Ventas', ['a']]]);
     expect(list('nadie')).toEqual([]);
   });
+
+  it('puts the pinned ones first, out of their group', () => {
+    const pinned = { identity: { ...settings.identity, chords: { a: cleanIdentity({ about: { group: 'Ventas', pinned: true } }) } } };
+    expect(listProfiles(profiles, pinned, { order: 'mine', search: '' }).map((g) => [g.pinned, g.group, g.profiles.map((p) => p.id)])).toEqual([
+      [true, '', ['a']],
+      [false, '', ['b', 'c']],
+    ]);
+  });
 });

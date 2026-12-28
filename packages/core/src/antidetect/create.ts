@@ -39,7 +39,7 @@ export function createSpaces(draft: Draft<State>, spaces: readonly NewSpace[], n
     const chord: Chord = {
       id: space.id,
       profileId: space.profileId,
-      name: space.name.trim().slice(0, MAX_NAME) || 'Espacio antidetect',
+      name: space.name.trim().slice(0, MAX_NAME) || 'Perfil antidetect',
       icon: space.icon,
       theme: space.theme,
       rank: generateKeyBetween(lastChordRank(draft as State), null),

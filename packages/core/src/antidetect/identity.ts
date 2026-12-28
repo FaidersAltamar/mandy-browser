@@ -8,6 +8,7 @@
  */
 import { chromeBrands, machinesFor, MACHINES, screenHolding, SYSTEM_AGENTS, SYSTEM_NAMES, SYSTEMS, type Brand, type Host, type Machine, type SystemId } from './devices';
 import { languagesFor, languageTag, validTimezone, type Place } from './place';
+import { cleanOptions, DEFAULT_ANTIDETECT_OPTIONS, type AntidetectOptions } from './options';
 import { isAntidetectProfile } from './profile';
 
 /** What a space can show of another device; each is on only when it's in `vectors`: left out, this computer's own is shown. */
@@ -33,6 +34,10 @@ export interface SpaceNotes {
   notes?: string;
   /** What opens in it when it has no tabs. */
   start?: string;
+  /** Listed before the others. */
+  pinned?: boolean;
+  /** When it went to *Eliminados*: it's in no list until it's put back, or gone for good TRASH_DAYS later. */
+  trashed?: number;
 }
 
 export interface Identity {
@@ -50,7 +55,11 @@ export interface Identity {
 export interface IdentitySettings {
   every: Identity;
   chords: Record<string, Identity>;
+  /** The antidetect version's own settings (options.ts); left out, as they come. */
+  options?: AntidetectOptions;
 }
+
+export const antidetectOptions = (settings: { identity: IdentitySettings }): AntidetectOptions => settings.identity.options ?? DEFAULT_ANTIDETECT_OPTIONS;
 
 /** The default's seed: fixed, so the default is the same in every process and run. */
 const NO_SEED = '0000000000000000';
@@ -201,6 +210,10 @@ export function identityOf(settings: { identity: IdentitySettings }, chord: { id
   return { ...(settings.identity.chords[chord.id] ?? newIdentity(seedOf(chord.profileId))), on: true };
 }
 
+export const TRASH_DAYS = 30;
+/** Whether an antidetect space is in *Eliminados*. */
+export const isTrashed = (settings: { identity: IdentitySettings }, chord: { id: string; profileId: string }): boolean => isAntidetectProfile(chord.profileId) && Boolean(settings.identity.chords[chord.id]?.about?.trashed);
+
 /** A short label for a space's identity, for menus and Settings' rows. */
 export function identityLabel(identity: Identity): string {
   if (!identity.on) return 'Identidad real';
@@ -263,6 +276,8 @@ function cleanAbout(value: unknown): SpaceNotes | undefined {
   if (typeof v['notes'] === 'string' && v['notes'].trim()) out.notes = v['notes'].slice(0, MAX_NOTES);
   const start = typeof v['start'] === 'string' ? startPage(v['start']) : null;
   if (start) out.start = start;
+  if (v['pinned'] === true) out.pinned = true;
+  if (typeof v['trashed'] === 'number' && Number.isFinite(v['trashed']) && v['trashed'] > 0) out.trashed = v['trashed'];
   return Object.keys(out).length > 0 ? out : undefined;
 }
 
@@ -307,5 +322,5 @@ export function cleanIdentitySettings(value: unknown): IdentitySettings {
       if (id.length > 0 && id.length <= 100) chords[id] = cleanIdentity(raw);
     }
   }
-  return { every, chords };
+  return { every, chords, ...(v['options'] ? { options: cleanOptions(v['options']) } : {}) };
 }

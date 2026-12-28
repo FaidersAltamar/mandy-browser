@@ -6,6 +6,7 @@
  * and matching by site needs the Public Suffix List (`./password-sites`, a
  * subpath of its own so renderers never bundle the list).
  */
+import { isAntidetectProfile } from './antidetect/profile';
 import type { ChordId, InstalledExtension, ProfileId } from './model';
 
 /** Settings → Passwords → Lock after: minutes unused, or never. Locked after every launch whatever this says. */
@@ -169,7 +170,8 @@ export function passwordManagerIn(profileId: ProfileId, extensions: Extensions):
  * chord's own: off where you turned it off (`offChords`), and off where a
  * known password manager is installed in the chord's profile unless you
  * turned it on there (`onChords`). Private windows have no chord here: they
- * follow the switch alone (extensions can't run there).
+ * follow the switch alone (extensions can't run there). Never in an antidetect
+ * profile: the sign-ins kept here are the normal version's.
  */
 export function passwordsOnIn(
   settings: PasswordSettings,
@@ -178,7 +180,7 @@ export function passwordsOnIn(
 ): boolean {
   if (!settings.enabled) return false;
   if (!chord) return true;
-  if (settings.offChords.includes(chord.id)) return false;
+  if (isAntidetectProfile(chord.profileId) || settings.offChords.includes(chord.id)) return false;
   return settings.onChords.includes(chord.id) || passwordManagerIn(chord.profileId, extensions) === null;
 }
 

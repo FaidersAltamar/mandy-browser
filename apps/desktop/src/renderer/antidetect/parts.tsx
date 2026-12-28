@@ -47,7 +47,8 @@ export function Field({ label, note, problem, children }: { label: string; note?
   );
 }
 
-export { avatarStyle } from './look';
+/** The nth profile's, until you choose: neighbors in the list are told apart at a glance. */
+export const colorAt = (n: number): PresetId => COLORS[n % COLORS.length]!.id;
 
 /** Null: colors of its own, made in the theme editor. */
 export function ColorChoice({ value, onChange }: { value: PresetId | null; onChange(value: PresetId): void }) {

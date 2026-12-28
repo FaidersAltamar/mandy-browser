@@ -1,7 +1,7 @@
-/** Settings' two sides, and the antidetect one's pages: the profiles, then the chosen profile's own settings. */
-import { isAntidetect } from '@chord/core';
+/** The antidetect settings' pages: the profiles and what's for all of them, then the chosen profile's own settings. */
+import { isAntidetect, isTrashed } from '@chord/core';
 import type { SettingsSnapshot } from '@chord/ipc';
-import { Cable, Cookie, IdCard, Layers, MonitorCog, NotebookPen, Plus, Users } from 'lucide-react';
+import { Cable, Cookie, History, IdCard, Info, Layers, MonitorCog, Network, NotebookPen, Plus, SlidersHorizontal, Trash2, Users } from 'lucide-react';
 import settings from '../settings/Settings.module.css';
 import styles from './antidetect.module.css';
 import { ModeLogo } from './ModeLogo';
@@ -19,31 +19,35 @@ const PAGES = [
   { id: '', label: 'Perfiles', icon: Users },
   { id: 'new', label: 'Añadir nuevo', icon: Plus },
   { id: 'bulk', label: 'Crear varios', icon: Layers },
+  { id: 'proxies', label: 'Gestionar proxies', icon: Network },
+  { id: 'activity', label: 'Historial de actividad', icon: History },
+  { id: 'deleted', label: 'Eliminados', icon: Trash2 },
+  { id: 'general', label: 'Configuración general', icon: SlidersHorizontal },
+  { id: 'about', label: 'Acerca de', icon: Info },
 ] as const;
 const ICON = { size: 16, strokeWidth: 1.75 } as const;
+
+const profilesIn = (snapshot: SettingsSnapshot) => snapshot.chords.filter((c) => isAntidetect(c) && !isTrashed(snapshot.settings, c));
 
 /** `<space's id>/<page>`: which profile, and which of its pages (the first, when it's not said). Null: not a profile that's there. */
 export function profileView(view: string, snapshot: SettingsSnapshot) {
   const [id, page] = view.split('/');
-  const chord = snapshot.chords.find((c) => c.id === id && isAntidetect(c));
+  const chord = profilesIn(snapshot).find((c) => c.id === id);
   return chord ? { chord, page: PROFILE_PAGES.find((p) => p.id === page)?.id ?? 'info' } : null;
 }
 
-export function SideSwitch({ antidetect, onChange }: { antidetect: boolean; onChange(antidetect: boolean): void }) {
+/** Which version's settings these are. */
+export function VersionSign({ antidetect }: { antidetect: boolean }) {
   return (
-    <div className={styles.sides} role="group" aria-label="Versión de Mandy">
-      {[false, true].map((side) => (
-        <button key={String(side)} type="button" className={styles.side} aria-pressed={side === antidetect} onClick={() => side !== antidetect && onChange(side)}>
-          <ModeLogo antidetect={side} className={styles.sideLogo} />
-          <span>{side ? 'Antidetect' : 'Normal'}</span>
-        </button>
-      ))}
-    </div>
+    <p className={styles.version}>
+      <ModeLogo antidetect={antidetect} className={styles.versionLogo} />
+      {antidetect ? 'Antidetect' : 'Normal'}
+    </p>
   );
 }
 
 export function AntidetectNav({ snapshot, view, onView }: { snapshot: SettingsSnapshot; view: string; onView(view: string): void }) {
-  const profiles = snapshot.chords.filter(isAntidetect);
+  const profiles = profilesIn(snapshot);
   const open = profileView(view, snapshot);
   // With none open, the one you're in is the one its pages are about.
   const chosen = open?.chord ?? profiles.find((c) => c.id === snapshot.chord?.id) ?? profiles[0];
@@ -56,7 +60,7 @@ export function AntidetectNav({ snapshot, view, onView }: { snapshot: SettingsSn
   );
   return (
     <>
-      {PAGES.map((p) => item(p.id, p.label, p.icon, !open && (view === p.id || (p.id === '' && view !== 'new' && view !== 'bulk')), p.id))}
+      {PAGES.map((p) => item(p.id, p.label, p.icon, !open && p.id === (PAGES.some((x) => x.id === view) ? view : ''), p.id))}
       {chosen && (
         <>
           <p className={styles.navGroup}>Ajustes de perfil</p>

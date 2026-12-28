@@ -384,6 +384,8 @@ export interface Download {
   endedAt: number | null;
   /** Started in this private window: listed only there, never saved, and forgotten when it closes (the file stays). */
   privateWindow?: WindowId;
+  /** Started in this antidetect space (its sign-ins' id): listed only there. */
+  profileId?: ProfileId;
   /**
    * Safe Browsing suspects where it came from: Chord holds it, paused, until
    * you keep or delete it. Never saved: a held download comes back as interrupted.

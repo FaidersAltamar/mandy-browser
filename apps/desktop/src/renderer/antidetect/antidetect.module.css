@@ -224,42 +224,22 @@
   overflow-wrap: anywhere;
 }
 
-/* ---------- The two sides (the page list) ---------- */
+/* ---------- The page list ---------- */
 
-.sides {
+.version {
   display: flex;
   flex: none;
-  gap: var(--space-1);
-  margin-block-end: var(--space-2);
-  padding: var(--space-1);
-  border-radius: var(--radius-md);
-  background: var(--color-item-hover);
-}
-
-.side {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: var(--space-1);
+  gap: var(--space-2);
   align-items: center;
-  min-inline-size: 0;
-  padding: var(--space-2) var(--space-1);
-  border: 0;
-  border-radius: var(--radius-sm);
-  background: transparent;
+  margin: 0 0 var(--space-2);
+  padding-inline: var(--space-2);
   color: var(--color-fg-muted);
   font: var(--text-label);
 }
 
-.side[aria-pressed='true'] {
-  background: var(--color-item-active-bg);
-  color: var(--color-fg);
-  box-shadow: var(--shadow-raised);
-}
-
-.sideLogo {
-  inline-size: var(--size-icon-button);
-  block-size: var(--size-icon-button);
+.versionLogo {
+  inline-size: var(--size-icon-lg);
+  block-size: var(--size-icon-lg);
 }
 
 .navGroup {
@@ -354,13 +334,21 @@
   white-space: nowrap;
 }
 
-.avatar {
-  display: grid;
-  flex: none;
-  place-items: center;
-  inline-size: var(--size-row);
-  block-size: var(--size-row);
-  border-radius: var(--radius-full);
+/* What a test found is read whole. */
+.profileText > [data-whole] {
+  white-space: normal;
+}
+
+.toolbar + .list {
+  margin-block-start: var(--space-3);
+}
+
+.grow {
+  flex: 1;
+}
+
+.after:not(:empty) {
+  margin-block: var(--space-3);
 }
 
 /* ---------- A profile's parameters ---------- */

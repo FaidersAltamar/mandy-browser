@@ -33,6 +33,8 @@ export const CLOSES: ReadonlySet<Command['t']> = new Set<Command['t']>([
   'chord.profile',
   'chord.proxy',
   'import.undo',
+  'antidetect.pause',
+  'antidetect.trash',
 ]);
 
 /** The commands that may change which proxy a page's sign-ins have: its own, its chord's going, or coming back. */

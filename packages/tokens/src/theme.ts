@@ -120,6 +120,12 @@ export const WARNING: Record<Appearance, Oklch> = {
   dark: { l: 0.78, c: 0.12, h: 60 },
 };
 
+/** Something of yours that's running: an antidetect profile with pages open. Always beside words that say so. */
+const STARTED: Record<Appearance, Oklch> = {
+  light: { l: 0.62, c: 0.17, h: 150 },
+  dark: { l: 0.78, c: 0.18, h: 150 },
+};
+
 /**
  * An outside agent at work (S18; mocks/agents-s18-m1.html): its bar's text and Stop, the edge of the tab it's
  * reading, its section in the sidebar. A blue apart from any chord's accent, so it never reads as yours.
@@ -339,6 +345,7 @@ export function createChordTheme(input: ChordThemeInput, context: ThemeContext):
       '--color-focus-ring': cssOklch(ring),
       '--color-danger': cssOklch(DANGER[appearance]),
       '--color-warning': cssOklch(WARNING[appearance]),
+      '--color-started': cssOklch(STARTED[appearance]),
       '--color-agent': cssOklch(AGENT[appearance].fg),
       '--color-agent-surface': cssOklch(AGENT[appearance].bg),
       '--color-agent-edge': cssOklch(AGENT[appearance].edge),

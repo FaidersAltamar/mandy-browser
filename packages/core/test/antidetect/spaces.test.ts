@@ -1,6 +1,6 @@
 import { enablePatches } from 'immer';
 import { describe, expect, it } from 'vitest';
-import { antidetectProfileId, apply, chordsFor, emptyState, identityOf, isAntidetect, newIdentity, nodeList, reopenableIndex, seedOf, sortedChords, type Command, type Context, type NewSpace, type State } from '../../src';
+import { antidetectOptions, antidetectTop, DEFAULT_ANTIDETECT_OPTIONS, DEFAULT_PASSWORD_SETTINGS, passwordsOnIn, tabsInOrder, antidetectProfileId, apply, chordsFor, downloadsFor, favoritesFor, emptyState, identityOf, isAntidetect, newIdentity, nodeList, reopenableIndex, seedOf, sortedChords, type Command, type Context, type NewSpace, type State } from '../../src';
 
 enablePatches();
 
@@ -144,5 +144,112 @@ describe('antidetect spaces', () => {
     t.box.state = { ...t.box.state, deletedChords: [] };
     t.create('C', true);
     expect(Object.keys(t.box.state.settings.identity.chords)).toEqual(['s-B', 's-C']);
+  });
+});
+
+describe('what an antidetect space keeps for itself', () => {
+  const tab = (t: ReturnType<typeof setup>, url: string) => {
+    t.run({ t: 'tab.open', windowId: 'w1', url });
+    return nodeList(t.box.state).find((n) => n.kind === 'tab' && n.url === url)!.id;
+  };
+
+  it('its favorites: never the shared ones, and never shared', () => {
+    const t = setup();
+    t.run({ t: 'settings.set', settings: { sharedFavorites: true } });
+    t.run({ t: 'favorite.add', favoriteId: 'f1', nodeId: tab(t, 'https://a.test/') });
+    t.create('one', true);
+    expect(favoritesFor(t.box.state, 's-one')).toEqual([]);
+    // The same page, which a normal chord's row has already.
+    t.run({ t: 'favorite.add', favoriteId: 'f2', nodeId: tab(t, 'https://a.test/#2') });
+    t.run({ t: 'favorite.scope', favoriteId: 'f2', chordId: null });
+    expect(favoritesFor(t.box.state, 's-one').map((f) => f.id)).toEqual(['f2']);
+    expect(favoritesFor(t.box.state, 'c1').map((f) => f.id)).toEqual(['f1']);
+  });
+
+  it('its downloads, and clearing them leaves everyone else’s', () => {
+    const t = setup();
+    t.create('one', true);
+    const download = { url: 'https://a.test/f', filename: 'f', path: '/f', mime: '', state: 'completed' as const, received: 1, total: 1, speed: 0, startedAt: 1, endedAt: 2 };
+    t.run({ t: 'download.update', download: { ...download, id: 'd1' } });
+    t.run({ t: 'download.update', download: { ...download, id: 'd2', profileId: t.box.state.chords['s-one']!.profileId } });
+    expect(downloadsFor(t.box.state, 'w1').map((d) => d.id)).toEqual(['d2']);
+    t.run({ t: 'download.clear', windowId: 'w1' });
+    expect(Object.keys(t.box.state.downloads)).toEqual(['d1']);
+  });
+
+  it('pausing closes its pages and keeps its tabs', () => {
+    const t = setup();
+    t.create('one', true);
+    const id = tab(t, 'https://a.test/');
+    const { effects } = t.run({ t: 'antidetect.pause', chordIds: ['s-one', 'c1'] });
+    expect(effects).toContainEqual({ e: 'view.sleep', nodeId: id });
+    expect(t.box.state.live[id]).toBeUndefined();
+    expect(t.box.state.windows['w1']!.activeTab['s-one']).toBeNull();
+    expect(nodeList(t.box.state).some((n) => n.id === id)).toBe(true);
+  });
+
+  it('in Eliminados it is in no list, and comes back whole; from there it can go for good', () => {
+    const t = setup();
+    t.create('one', true);
+    t.create('two', true);
+    const id = tab(t, 'https://a.test/');
+    t.run({ t: 'antidetect.trash', chordIds: ['s-two', 'c1'], trashed: true });
+    expect(t.box.state.windows['w1']!.activeChordId).toBe('s-one');
+    expect(chordsFor(t.box.state, 'w1').map((c) => c.id)).toEqual(['s-one']);
+    t.run({ t: 'antidetect.trash', chordIds: ['s-two'], trashed: false });
+    expect(chordsFor(t.box.state, 'w1').map((c) => c.id)).toEqual(['s-one', 's-two']);
+    expect(nodeList(t.box.state).some((n) => n.id === id)).toBe(true);
+    t.run({ t: 'antidetect.trash', chordIds: ['s-one', 's-two'], trashed: true });
+    // None left: the normal version, and its button has no profile to go to.
+    expect(t.box.state.windows['w1']!.activeChordId).toBe('c1');
+    t.run({ t: 'window.mode', windowId: 'w1', antidetect: true });
+    expect(t.box.state.windows['w1']!.activeChordId).toBe('c1');
+    t.run({ t: 'chord.delete', chordId: 's-two' });
+    expect(t.box.state.chords['s-two']).toBeUndefined();
+  });
+
+  it('one is moved before another, and joins its group', () => {
+    const t = setup();
+    const [a, b, c] = ['A', 'B', 'C'].map((name) => t.create(name, true));
+    t.run({ t: 'settings.set', settings: { identity: { ...t.box.state.settings.identity, chords: { ...t.box.state.settings.identity.chords, [a!.id]: { ...identityOf(t.box.state.settings, a), about: { group: 'Ventas' } } } } } });
+    t.run({ t: 'antidetect.move', chordId: c!.id, beforeId: a!.id });
+    expect(t.shown()).toEqual(['C', 'A', 'B']);
+    expect(identityOf(t.box.state.settings, c).about?.group).toBe('Ventas');
+    t.run({ t: 'antidetect.move', chordId: c!.id, beforeId: null });
+    expect(t.shown()).toEqual(['A', 'B', 'C']);
+    // Never among the normal ones.
+    t.run({ t: 'antidetect.move', chordId: b!.id, beforeId: 'c1' });
+    expect(t.shown()).toEqual(['A', 'B', 'C']);
+  });
+
+  it('its row of tabs has those in closed folders, and a normal space’s doesn’t', () => {
+    const t = setup();
+    const a = t.create('A', true);
+    for (const [windowChord, url] of [[a.id, 'https://a.test/'], ['c1', 'https://n.test/']] as const) {
+      t.run({ t: 'window.mode', windowId: 'w1', antidetect: windowChord !== 'c1' });
+      t.run({ t: 'tab.open', windowId: 'w1', url });
+      const tab = nodeList(t.box.state).find((n) => n.kind === 'tab' && n.url === url)!;
+      t.run({ t: 'folder.create', folderId: `f-${windowChord}`, chordId: windowChord, title: 'F', tabId: tab.id });
+      const folder = nodeList(t.box.state).find((n) => n.kind === 'folder' && n.chordId === windowChord);
+      if (folder) t.run({ t: 'folder.toggle', nodeId: folder.id, collapsed: true });
+      expect(Boolean(folder)).toBe(true);
+      expect(tabsInOrder(t.box.state, windowChord).map((n) => n.url)).toEqual(windowChord === 'c1' ? [] : [url]);
+    }
+  });
+
+  it('the options change one by one, and what can’t be read is left out', () => {
+    const t = setup();
+    t.run({ t: 'antidetect.options', options: { notes: true } });
+    t.run({ t: 'antidetect.options', options: { blocked: ['https://www.Sitio.com/x', 'no es', 'sitio.com'] } });
+    expect(antidetectOptions(t.box.state.settings)).toEqual({ ...DEFAULT_ANTIDETECT_OPTIONS, notes: true, blocked: ['sitio.com'] });
+    expect(antidetectTop({ ...DEFAULT_ANTIDETECT_OPTIONS, favoritesBar: false })).toBe(80);
+  });
+
+  it('the normal version’s passwords are never offered in one', () => {
+    const t = setup();
+    const a = t.create('A', true);
+    const passwords = { ...DEFAULT_PASSWORD_SETTINGS, onChords: [a.id] };
+    expect(passwordsOnIn(passwords, a, {})).toBe(false);
+    expect(passwordsOnIn(passwords, t.box.state.chords['c1']!, {})).toBe(true);
   });
 });

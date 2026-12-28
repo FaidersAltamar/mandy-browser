@@ -60,3 +60,11 @@ export function proxyLoginProblem(proxy: ProxySettings | null, login: ProxyLogin
   if (!login || proxy?.mode !== 'server' || proxy.server.scheme !== 'socks5') return null;
   return 'Mandy no puede iniciar sesión en un proxy SOCKS5. Usa el puerto HTTP de tu proveedor, o autoriza tu IP en su panel y deja vacíos el usuario y la contraseña.';
 }
+
+/** The proxies in a pasted list, one a line, and what's wrong with the first that can't be used. */
+export function readProxyLines(text: string, most: number): { proxies: ProxyLine[]; problem: string | null } {
+  const lines = text.split(/\r?\n/).flatMap((line, i) => (line.trim() ? [{ n: i + 1, read: parseProxyLine(line) }] : []));
+  const bad = lines.find((l) => !l.read || proxyLoginProblem(l.read.proxy, l.read.login));
+  const problem = bad ? `Línea ${bad.n}: ${bad.read ? proxyLoginProblem(bad.read.proxy, bad.read.login) : 'no es un proxy que Mandy pueda leer.'}` : lines.length > most ? `Como máximo ${most} a la vez.` : null;
+  return { proxies: lines.flatMap((l) => (l.read ? [l.read] : [])), problem };
+}

@@ -13,8 +13,8 @@ export type Order = (typeof ORDERS)[number]['value'];
 type Profile = Pick<Chord, 'id' | 'name' | 'profileId' | 'createdAt'>;
 const plain = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 
-/** By group, those with none first; `search` looks in names, groups and notes. */
-export function listProfiles<T extends Profile>(profiles: readonly T[], settings: { identity: IdentitySettings }, { order, search }: { order: Order; search: string }): { group: string; profiles: T[] }[] {
+/** The pinned ones, then by group, those with none first; `search` looks in names, groups and notes. */
+export function listProfiles<T extends Profile>(profiles: readonly T[], settings: { identity: IdentitySettings }, { order, search }: { order: Order; search: string }): { group: string; pinned: boolean; profiles: T[] }[] {
   const wanted = plain(search.trim());
   const about = (p: T) => identityOf(settings, p).about ?? {};
   const found = profiles.filter((p) => !wanted || [p.name, about(p).group ?? '', about(p).notes ?? ''].some((text) => plain(text).includes(wanted)));
@@ -28,12 +28,15 @@ export function listProfiles<T extends Profile>(profiles: readonly T[], settings
   const sort = by[order];
   if (sort) found.sort(sort);
   const groups = new Map<string, T[]>([['', []]]);
+  const pinned = found.filter((p) => about(p).pinned);
   for (const p of found) {
+    if (about(p).pinned) continue;
     const group = about(p).group ?? '';
     groups.set(group, [...(groups.get(group) ?? []), p]);
   }
-  return [...groups]
+  const rest = [...groups]
     .filter(([, list]) => list.length > 0)
     .sort(([a], [b]) => (a && b ? a.localeCompare(b, 'es', { numeric: true }) : a ? 1 : -1))
-    .map(([group, list]) => ({ group, profiles: list }));
+    .map(([group, list]) => ({ group, pinned: false, profiles: list }));
+  return pinned.length > 0 ? [{ group: '', pinned: true, profiles: pinned }, ...rest] : rest;
 }

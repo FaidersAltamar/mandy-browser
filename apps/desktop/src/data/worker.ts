@@ -85,11 +85,11 @@ process.parentPort.on('message', (event) => {
       }
       case 'search':
         if (!db) throw new Error('chord-data: search before open');
-        reply({ id: request.id, ok: true, search: db.search(request.query, request.chordId, request.now) });
+        reply({ id: request.id, ok: true, search: db.search(request.query, request.chordId, request.now, request.profileId) });
         break;
       case 'archive.list':
         if (!db) throw new Error('chord-data: archive before open');
-        reply({ id: request.id, ok: true, archive: db.archiveList(request.query, request.limit) });
+        reply({ id: request.id, ok: true, archive: db.archiveList(request.query, request.limit, request.profileId) });
         break;
       case 'archive.get':
         if (!db) throw new Error('chord-data: archive before open');
@@ -97,7 +97,7 @@ process.parentPort.on('message', (event) => {
         break;
       case 'archive.latest':
         if (!db) throw new Error('chord-data: archive before open');
-        reply({ id: request.id, ok: true, entry: db.archiveLatest(request.reasons) });
+        reply({ id: request.id, ok: true, entry: db.archiveLatest(request.reasons, request.profileId) });
         break;
       case 'assistant':
         if (!db) throw new Error('chord-data: assistant before open');

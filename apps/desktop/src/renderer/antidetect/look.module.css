@@ -1,0 +1,22 @@
+.avatar {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  inline-size: var(--size-row);
+  block-size: var(--size-row);
+  border-radius: var(--radius-full);
+  font: var(--text-label);
+}
+
+/* Started: a page of it is open. */
+.dot {
+  position: absolute;
+  inset-block-end: 0;
+  inset-inline-end: 0;
+  inline-size: calc(var(--size-icon) * 0.625);
+  block-size: calc(var(--size-icon) * 0.625);
+  border: var(--size-focus-ring) solid var(--color-base);
+  border-radius: var(--radius-full);
+  background: var(--color-started);
+}

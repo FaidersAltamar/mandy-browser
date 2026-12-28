@@ -432,10 +432,10 @@ export class Persistence {
    * moment ago is found; the sidebar's own writes needn't, so a big one (a merge
    * from another computer being saved) never holds a search up.
    */
-  async search(query: string, chordId: string | null): Promise<SearchResult> {
+  async search(query: string, chordId: string | null, profileId?: string): Promise<SearchResult> {
     try {
       await this.flushEvents();
-      const response = await this.request({ type: 'search', query, chordId, now: Date.now() });
+      const response = await this.request({ type: 'search', query, chordId, now: Date.now(), ...(profileId ? { profileId } : {}) });
       return response.ok && response.search ? response.search : { history: [], choices: [], archive: [] };
     } catch {
       return { history: [], choices: [], archive: [] };
@@ -521,10 +521,10 @@ export class Persistence {
   }
 
   /** The archive page's entries. History's happenings waiting go first, so a tab archived a moment ago is there. */
-  async archiveList(query: string, limit: number): Promise<ArchivePage> {
+  async archiveList(query: string, limit: number, profileId?: string): Promise<ArchivePage> {
     try {
       await this.flushEvents();
-      const response = await this.request({ type: 'archive.list', query, limit });
+      const response = await this.request({ type: 'archive.list', query, limit, ...(profileId ? { profileId } : {}) });
       return response.ok && response.archive ? response.archive : { items: [], more: false };
     } catch {
       return { items: [], more: false };
@@ -532,10 +532,10 @@ export class Persistence {
   }
 
   /** One archive entry with its history, or the newest one archived for `reasons`. */
-  async archiveEntry(which: { archiveId: string } | { reasons: ArchiveReason[] }): Promise<ArchiveEntry | null> {
+  async archiveEntry(which: { archiveId: string } | { reasons: ArchiveReason[]; profileId?: string }): Promise<ArchiveEntry | null> {
     try {
       await this.flushEvents();
-      const response = await this.request('archiveId' in which ? { type: 'archive.get', archiveId: which.archiveId } : { type: 'archive.latest', reasons: which.reasons });
+      const response = await this.request('archiveId' in which ? { type: 'archive.get', archiveId: which.archiveId } : { type: 'archive.latest', reasons: which.reasons, ...(which.profileId ? { profileId: which.profileId } : {}) });
       return response.ok ? (response.entry ?? null) : null;
     } catch {
       return null;

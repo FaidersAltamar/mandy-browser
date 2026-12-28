@@ -67,15 +67,15 @@ function ActionButton({ action }: { action: ExtensionAction }) {
 }
 
 /** Every extension, in a list under this button (the command bar's overlay hosts it, so it can float over the page). */
-function PuzzleButton() {
+function PuzzleButton({ store }: { store: boolean }) {
   return (
     <button
       type="button"
       className={styles.action}
       aria-label="Extensiones"
-      aria-haspopup="dialog"
+      aria-haspopup={store ? undefined : 'dialog'}
       title="Extensiones"
-      onClick={(e) => void api.overlay.open('extensions', rectOf(e.currentTarget))}
+      onClick={(e) => void (store ? api.action.run('app.extensionStore') : api.overlay.open('extensions', rectOf(e.currentTarget)))}
     >
       <Puzzle size={16} strokeWidth={1.75} aria-hidden />
     </button>
@@ -85,9 +85,9 @@ function PuzzleButton() {
 /** Whether there's anything to show: extensions in this profile (the Web Store's pages offer Mandy's store with a banner instead). */
 const hasExtensionsUi = (bar: ExtensionsBarState) => bar.installed > 0;
 
-/** Extension buttons in a top bar. `puzzleOnly`: just the piece that lists them all. */
-export function ExtensionButtons({ bar, puzzleOnly }: { bar: ExtensionsBarState; puzzleOnly: boolean }) {
-  if (!hasExtensionsUi(bar)) return null;
+/** Extension buttons in a top bar. `puzzleOnly`: just the piece that lists them all. `always`: with none, the piece opens Mandy's store. */
+export function ExtensionButtons({ bar, puzzleOnly, always = false }: { bar: ExtensionsBarState; puzzleOnly: boolean; always?: boolean }) {
+  if (!hasExtensionsUi(bar) && !always) return null;
   return (
     <div className={styles.group} role="toolbar" aria-label="Extensiones" data-placement="bar">
       {!puzzleOnly &&
@@ -96,7 +96,7 @@ export function ExtensionButtons({ bar, puzzleOnly }: { bar: ExtensionsBarState;
           .map((action) => (
             <ActionButton key={action.id} action={action} />
           ))}
-      {bar.installed > 0 && <PuzzleButton />}
+      <PuzzleButton store={bar.installed === 0} />
     </div>
   );
 }

@@ -1,0 +1,236 @@
+/**
+ * The antidetect version's menus: the application's, ⋮, a profile's and a tab's. None has anything of the normal
+ * version's, nor the other way round (menu.ts); the keys are the same shortcuts, but for those it doesn't have.
+ */
+import { NORMAL_ONLY, SHORTCUTS, type ActionId } from '@chord/core';
+import { Menu, type BaseWindow, type MenuItemConstructorOptions } from 'electron';
+import { acceleratorsFor, NOT_BUILT } from '../menu';
+import { platform } from '../platform';
+
+type Item = MenuItemConstructorOptions;
+const LINE: Item = { type: 'separator' };
+
+export interface AntidetectMenuHost {
+  run(action: ActionId, window?: BaseWindow): void;
+  /** A page of the antidetect settings: `''`, the profiles. */
+  settings(view: string): void;
+  /** The open profile's own, `info`, `proxy`…; */
+  profile(page: string): void;
+  downloads(): void;
+  favoritesBar: boolean;
+  toggleFavoritesBar(): void;
+  pauseAll(): void;
+  toNormal(): void;
+}
+
+const EDIT: Item[] = [
+  { role: 'undo', label: 'Deshacer' },
+  { role: 'redo', label: 'Rehacer' },
+  LINE,
+  { role: 'cut', label: 'Cortar' },
+  { role: 'copy', label: 'Copiar' },
+  { role: 'paste', label: 'Pegar' },
+  { role: 'pasteAndMatchStyle', label: 'Pegar con el mismo estilo' },
+  { role: 'selectAll', label: 'Seleccionar todo' },
+];
+
+function items(host: AntidetectMenuHost) {
+  const used = new Set<ActionId>();
+  const item = (label: string, action: ActionId): Item => {
+    used.add(action);
+    const [accelerator] = acceleratorsFor(action);
+    return { label, ...(accelerator ? { accelerator } : {}), click: (_item, window) => host.run(action, window) };
+  };
+  /** Keys with no item of their own work from hidden ones: this menu is the only way page-first keys reach Mandy. */
+  const hidden = (): Item[] =>
+    SHORTCUTS.filter((s) => !NORMAL_ONLY.has(s.id) && !NOT_BUILT.has(s.id) && (used.has(s.id) || s.kind === 'page-first')).flatMap((s) =>
+      acceleratorsFor(s.id)
+        .slice(used.has(s.id) ? 1 : 0)
+        .map((accelerator): Item => ({ label: s.id, accelerator, visible: false, click: (_item, window) => host.run(s.id, window) })),
+    );
+  const profiles: Item[] = [
+    { label: 'Añadir perfil…', click: () => host.settings('new') },
+    { label: 'Crear varios…', click: () => host.settings('bulk') },
+    { label: 'Todos los perfiles', click: () => host.settings('') },
+    LINE,
+    { label: 'Configurar perfil', click: () => host.profile('info') },
+    { label: 'Conexión y proxy', click: () => host.profile('proxy') },
+    { label: 'Gestionar cookies', click: () => host.profile('cookies') },
+    LINE,
+    { label: 'Pausar todos los perfiles', click: () => host.pauseAll() },
+    LINE,
+    { label: 'Gestionar proxies', click: () => host.settings('proxies') },
+    { label: 'Historial de actividad', click: () => host.settings('activity') },
+    { label: 'Eliminados', click: () => host.settings('deleted') },
+  ];
+  const favorites: Item = { label: 'Barra de favoritos', type: 'checkbox', checked: host.favoritesBar, click: () => host.toggleFavoritesBar() };
+  const zoom = [item('Acercar', 'view.zoomIn'), item('Alejar', 'view.zoomOut'), item('Tamaño real', 'view.zoomReset')];
+  const normal: Item = { label: 'Ir a la versión normal', click: () => host.toNormal() };
+  return { item, hidden, profiles, favorites, zoom, normal };
+}
+
+/** ⋮, beside the address. */
+export function buildMoreMenu(host: AntidetectMenuHost): Menu {
+  const { item, profiles, favorites, zoom, normal } = items(host);
+  return Menu.buildFromTemplate([
+    item('Nueva pestaña', 'tab.new'),
+    item('Reabrir pestaña cerrada', 'tab.reopen'),
+    { label: 'Descargas', click: () => host.downloads() },
+    item('Historial', 'app.history'),
+    favorites,
+    LINE,
+    { label: 'Zoom', submenu: zoom },
+    item('Imprimir…', 'page.print'),
+    item('Buscar texto…', 'view.find'),
+    item('Traducir esta página', 'page.translate'),
+    item('Inspeccionar página', 'app.devtools'),
+    { label: 'Editar', submenu: EDIT },
+    LINE,
+    { label: 'Perfiles', submenu: profiles },
+    { label: 'Gestionar proxies', click: () => host.settings('proxies') },
+    { label: 'Historial de actividad', click: () => host.settings('activity') },
+    { label: 'Configurar perfil', click: () => host.profile('info') },
+    LINE,
+    { label: 'Configuración general', click: () => host.settings('general') },
+    normal,
+  ]);
+}
+
+export function buildAntidetectAppMenu(host: AntidetectMenuHost): Menu {
+  const { item, hidden, profiles, favorites, zoom, normal } = items(host);
+  const tab: Item[] = [
+    item('Pestaña siguiente', 'tab.next'),
+    item('Pestaña anterior', 'tab.previous'),
+    LINE,
+    item('Fijar o dejar de fijar pestaña', 'tab.pin'),
+    item('Silenciar o reactivar sonido de la pestaña', 'tab.mute'),
+    item('Añadir a favoritos', 'tab.favorite'),
+    LINE,
+    item('Editar dirección', 'address.edit'),
+    item('Copiar dirección de la página', 'address.copy'),
+  ];
+  const mac: Item[] =
+    platform === 'darwin'
+      ? [
+          {
+            label: 'Mandy',
+            submenu: [
+              { role: 'about', label: 'Acerca de Mandy' },
+              LINE,
+              { ...item('Configuración general…', 'app.settings') },
+              normal,
+              LINE,
+              { role: 'services', label: 'Servicios' },
+              LINE,
+              { role: 'hide', label: 'Ocultar Mandy' },
+              { role: 'hideOthers', label: 'Ocultar otros' },
+              { role: 'unhide', label: 'Mostrar todo' },
+              LINE,
+              { role: 'quit', label: 'Salir de Mandy' },
+            ],
+          },
+        ]
+      : [];
+  const template: Item[] = [
+    ...mac,
+    {
+      label: 'Archivo',
+      submenu: [
+        item('Nueva pestaña', 'tab.new'),
+        item('Nueva ventana', 'window.new'),
+        item('Reabrir pestaña cerrada', 'tab.reopen'),
+        LINE,
+        item('Cerrar pestaña', 'tab.close'),
+        item('Cerrar ventana', 'window.close'),
+        LINE,
+        item('Hacer una captura de pantalla', 'page.screenshot'),
+        item('Imprimir…', 'page.print'),
+      ],
+    },
+    { label: 'Editar', submenu: [...EDIT, LINE, item('Buscar…', 'view.find'), item('Buscar siguiente', 'view.findNext'), item('Buscar anterior', 'view.findPrevious')] },
+    {
+      label: 'Ver',
+      submenu: [
+        item('Mostrar u ocultar perfiles', 'view.toggleSidebar'),
+        favorites,
+        LINE,
+        item('Recargar', 'nav.reload'),
+        item('Recargar sin usar la caché', 'nav.hardReload'),
+        LINE,
+        ...zoom,
+        LINE,
+        item('Pantalla completa', 'view.fullscreen'),
+        item('Herramientas para desarrolladores', 'app.devtools'),
+        item('Ver código fuente de la página', 'page.viewSource'),
+      ],
+    },
+    { label: 'Historial', submenu: [item('Inicio', 'app.home'), item('Atrás', 'nav.back'), item('Adelante', 'nav.forward'), LINE, item('Historial de este perfil', 'app.history')] },
+    { label: 'Perfiles', submenu: profiles },
+    { label: 'Pestaña', submenu: tab },
+    {
+      role: 'windowMenu',
+      label: 'Ventana',
+      submenu: [{ role: 'minimize', label: 'Minimizar' }, { role: 'zoom', label: 'Zoom' }, LINE, { role: 'front', label: 'Traer todo al frente' }],
+    },
+  ];
+  tab.push(...hidden());
+  return Menu.buildFromTemplate(template);
+}
+
+export interface ProfileMenuHost {
+  started: boolean;
+  pinned: boolean;
+  open(): void;
+  openInWindow(): void;
+  pause(): void;
+  settings(page: string): void;
+  duplicate(): void;
+  togglePinned(): void;
+  trash(): void;
+}
+
+export const buildProfileMenu = (host: ProfileMenuHost): Menu =>
+  Menu.buildFromTemplate([
+    host.started ? { label: 'Pausar perfil', click: () => host.pause() } : { label: 'Iniciar perfil', click: () => host.open() },
+    { label: 'Abrir en otra ventana', click: () => host.openInWindow() },
+    LINE,
+    { label: 'Configurar perfil', click: () => host.settings('info') },
+    { label: 'Conexión y proxy', click: () => host.settings('proxy') },
+    { label: 'Gestionar cookies', click: () => host.settings('cookies') },
+    { label: 'Agregar nota rápida', click: () => host.settings('notes') },
+    LINE,
+    { label: host.pinned ? 'Desfijar' : 'Fijar', click: () => host.togglePinned() },
+    { label: 'Duplicar', click: () => host.duplicate() },
+    LINE,
+    { label: 'Eliminar', click: () => host.trash() },
+  ]);
+
+export interface TabMenuHost {
+  pinned: boolean;
+  muted: boolean;
+  /** Null: it can't be one (no site, or one already). */
+  favorite: (() => void) | null;
+  reload(): void;
+  duplicate(): void;
+  togglePin(): void;
+  toggleMute(): void;
+  copyLink(): void;
+  close(): void;
+  /** Null: there's no other. */
+  closeOthers: (() => void) | null;
+  closeRight: (() => void) | null;
+}
+
+export const buildTopTabMenu = (host: TabMenuHost): Menu =>
+  Menu.buildFromTemplate([
+    { label: 'Recargar', click: () => host.reload() },
+    { label: 'Duplicar', click: () => host.duplicate() },
+    { label: host.pinned ? 'Desfijar' : 'Fijar', click: () => host.togglePin() },
+    { label: host.muted ? 'Activar sonido' : 'Silenciar', click: () => host.toggleMute() },
+    { label: 'Añadir a favoritos', enabled: host.favorite !== null, click: () => host.favorite?.() },
+    { label: 'Copiar enlace', click: () => host.copyLink() },
+    LINE,
+    { label: 'Cerrar', click: () => host.close() },
+    { label: 'Cerrar las demás', enabled: host.closeOthers !== null, click: () => host.closeOthers?.() },
+    { label: 'Cerrar las de la derecha', enabled: host.closeRight !== null, click: () => host.closeRight?.() },
+  ]);

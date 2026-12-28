@@ -2616,3 +2616,17 @@ kbd {
   inset-block-start: var(--size-strip);
   inset-inline: var(--size-frame-inset) calc(var(--size-sidebar-width) + var(--assistant-space, var(--space-0)));
 }
+
+/* ---------- The antidetect version (antidetect/Window.tsx): its rows over its panel and the page, as core's antidetectTop ---------- */
+
+:global(:root) .window[data-antidetect][data-sidebar] {
+  --frame-top: calc(var(--size-strip) * 2);
+}
+
+:global(:root) .window[data-antidetect='favorites'][data-sidebar] {
+  --frame-top: calc(var(--size-strip) * 2 + var(--size-row));
+}
+
+:global(:root) .window[data-antidetect][data-sidebar] .frame {
+  inset-block-start: var(--frame-top);
+}

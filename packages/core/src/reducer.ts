@@ -64,7 +64,7 @@ import {
   cleanDownloadRules,
   cleanChordActing,
 } from './model';
-import { cleanIdentitySettings, createSpaces, isAntidetectProfile, type NewSpace } from './antidetect';
+import { antidetectOptions, cleanIdentitySettings, cleanOptions, createSpaces, identityOf, isAntidetectProfile, isTrashed, type AntidetectOptions, type NewSpace } from './antidetect';
 import { routeFor, routeKey } from './links';
 import { emptyMergeUndo, type MergePart, type MergeUndo } from './merge';
 import { isTabUrl } from './records';
@@ -81,6 +81,7 @@ import {
   chordsLike,
   descendants,
   favoriteFits,
+  downloadsFor,
   favoritesFor,
   isAgentChord,
   isAntidetect,
@@ -214,6 +215,13 @@ export type Command =
   | { t: 'chord.create'; windowId: WindowId; name: string; icon: string; theme: ChordThemeSpec }
   /** Main's: new antidetect spaces, after the others; the window (if one is named) goes to the first. */
   | { t: 'antidetect.create'; spaces: readonly NewSpace[]; windowId: WindowId | null }
+  /** Their tabs' pages close, keeping where each one was; a window showing one shows it paused. */
+  | { t: 'antidetect.options'; options: Partial<AntidetectOptions> }
+  | { t: 'antidetect.pause'; chordIds: readonly ChordId[] }
+  /** To *Eliminados*, with everything they keep, or back from it. */
+  | { t: 'antidetect.trash'; chordIds: readonly ChordId[]; trashed: boolean }
+  /** The panel's own order: before another profile (whose group it joins), or last. */
+  | { t: 'antidetect.move'; chordId: ChordId; beforeId: ChordId | null }
   /** The window goes to its last chord of the other mode, if there is one. */
   | { t: 'window.mode'; windowId: WindowId; antidetect: boolean }
   | { t: 'chord.activate'; windowId: WindowId; chordId: ChordId }
@@ -710,6 +718,19 @@ function switchChord(draft: Draft<State>, windowId: WindowId, chordId: ChordId, 
   let tabId = win.activeTab[chordId] ?? null;
   if (!tabId || nodeOf(draft, tabId)?.kind !== 'tab' || shownByOther(draft, tabId, windowId)) tabId = recentFree(draft, chordId, windowId);
   activate(draft, windowId, tabId, ctx, effects);
+}
+
+/** An antidetect space's pages close, each tab keeping where it was: it's as it is after a launch, until a tab of it is shown. */
+function pauseSpace(draft: Draft<State>, chordId: ChordId, ctx: Context, effects: Effect[]): void {
+  for (const win of Object.values(draft.windows)) {
+    if (win.activeChordId === chordId) activate(draft, win.id, null, ctx, effects);
+    else if (win.activeTab[chordId]) win.activeTab[chordId] = null;
+  }
+  for (const node of nodesOfChord(draft as State, chordId)) {
+    if (node.kind !== 'tab' || !draft.live[node.id]) continue;
+    delete draft.live[node.id];
+    effects.push({ e: 'view.sleep', nodeId: node.id });
+  }
 }
 
 /**
@@ -1998,7 +2019,7 @@ function run(draft: Draft<State>, cmd: Command, ctx: Context, effects: Effect[])
       const url = tab.pinnedUrl ?? tab.url;
       // A new one is its chord's own (its menu shows it in every chord), or every chord's with Favorites shared.
       // Web pages only, once per row, and a sane limit.
-      const scope = draft.settings.sharedFavorites ? null : tab.chordId;
+      const scope = draft.settings.sharedFavorites && !isAntidetect(draft.chords[tab.chordId]) ? null : tab.chordId;
       if (!/^https?:/i.test(url) || favoriteFits(draft as State, url, scope) !== 'fits') return;
       const row = favoritesFor(draft as State, tab.chordId);
       const at = Math.max(0, Math.min(cmd.index ?? row.length, row.length));
@@ -2033,10 +2054,11 @@ function run(draft: Draft<State>, cmd: Command, ctx: Context, effects: Effect[])
 
     case 'favorite.scope': {
       const favorite = draft.favorites[cmd.favoriteId];
-      if (!favorite || (favorite.chordId ?? null) === cmd.chordId) return;
+      // An antidetect space's stays its own: no other row has it, and it takes no one's place.
+      if (!favorite || (favorite.chordId ?? null) === cmd.chordId || isAntidetect(draft.chords[favorite.chordId ?? '']) || isAntidetect(draft.chords[cmd.chordId ?? ''])) return;
       if (cmd.chordId === null) {
         // In every chord: another chord's own for the same page would be in its row twice, so this one takes its place.
-        for (const other of Object.values(draft.favorites)) if (other.id !== favorite.id && other.url === favorite.url) delete draft.favorites[other.id];
+        for (const other of Object.values(draft.favorites)) if (other.id !== favorite.id && other.url === favorite.url && !isAntidetect(draft.chords[other.chordId ?? ''])) delete draft.favorites[other.id];
         delete favorite.chordId;
         return;
       }
@@ -2297,14 +2319,14 @@ function run(draft: Draft<State>, cmd: Command, ctx: Context, effects: Effect[])
         if (sharedFavorites) {
           for (const favorite of sortedFavorites(draft as State)) {
             const own = draft.favorites[favorite.id];
-            if (!own?.chordId) continue;
+            if (!own?.chordId || isAntidetect(draft.chords[own.chordId])) continue;
             const shared = Object.values(draft.favorites).filter((f) => !f.chordId);
             if (shared.some((f) => f.url === own.url)) {
               delete draft.favorites[own.id];
               continue;
             }
             if (shared.length >= MAX_FAVORITES) break;
-            for (const other of Object.values(draft.favorites)) if (other.id !== own.id && other.url === own.url) delete draft.favorites[other.id];
+            for (const other of Object.values(draft.favorites)) if (other.id !== own.id && other.url === own.url && !isAntidetect(draft.chords[other.chordId ?? ''])) delete draft.favorites[other.id];
             delete own.chordId;
           }
         }
@@ -2482,6 +2504,47 @@ function run(draft: Draft<State>, cmd: Command, ctx: Context, effects: Effect[])
       if (cmd.windowId && !draft.windows[cmd.windowId]?.private && cmd.spaces[0]) switchChord(draft, cmd.windowId, cmd.spaces[0].id, ctx, effects, true);
       return;
 
+    case 'antidetect.options':
+      draft.settings.identity.options = cleanOptions({ ...antidetectOptions(draft.settings), ...cmd.options });
+      return;
+
+    case 'antidetect.pause':
+      for (const id of cmd.chordIds) if (isAntidetect(draft.chords[id])) pauseSpace(draft, id, ctx, effects);
+      return;
+
+    case 'antidetect.move': {
+      const space = draft.chords[cmd.chordId];
+      if (!space || !isAntidetect(space) || cmd.beforeId === cmd.chordId) return;
+      const others = sortedChords(draft as State).filter((c) => isAntidetect(c) && c.id !== space.id);
+      const at = cmd.beforeId === null ? others.length : others.findIndex((c) => c.id === cmd.beforeId);
+      if (at < 0) return;
+      space.rank = rankBetween(others[at - 1]?.rank ?? null, others[at]?.rank ?? null);
+      if (!others[at]) return;
+      const identity = identityOf(draft.settings, space);
+      const { group: was, ...about } = identity.about ?? {};
+      const group = identityOf(draft.settings, others[at]).about?.group;
+      if (was !== group) draft.settings.identity.chords[space.id] = { ...identity, about: group ? { ...about, group } : about };
+      return;
+    }
+
+    case 'antidetect.trash': {
+      const spaces = cmd.chordIds.flatMap((id) => (isAntidetect(draft.chords[id]) && isTrashed(draft.settings, draft.chords[id]!) !== cmd.trashed ? [draft.chords[id]!] : []));
+      for (const space of spaces) {
+        const identity = identityOf(draft.settings, space);
+        const { trashed: _, ...about } = identity.about ?? {};
+        draft.settings.identity.chords[space.id] = { ...identity, about: cmd.trashed ? { ...about, trashed: ctx.now } : about };
+      }
+      if (!cmd.trashed) return;
+      for (const { id } of spaces) {
+        pauseSpace(draft, id, ctx, effects);
+        for (const win of Object.values(draft.windows)) {
+          // Another profile, or none left: your first normal chord.
+          if (win.activeChordId === id) switchChord(draft, win.id, (chordsLike(draft as State, draft.chords[id])[0] ?? sortedChords(draft as State)[0]!).id, ctx, effects, true);
+        }
+      }
+      return;
+    }
+
     case 'window.mode': {
       const win = draft.windows[cmd.windowId];
       if (!win || win.private || isAntidetect(draft.chords[win.activeChordId]) === cmd.antidetect) return;
@@ -2491,7 +2554,7 @@ function run(draft: Draft<State>, cmd: Command, ctx: Context, effects: Effect[])
         return node?.kind === 'tab' ? node.lastActiveAt : 0;
       };
       const [to] = sortedChords(draft as State)
-        .filter((c) => isAntidetect(c) === cmd.antidetect)
+        .filter((c) => isAntidetect(c) === cmd.antidetect && !isTrashed(draft.settings, c))
         .sort((a, b) => usedAt(b) - usedAt(a));
       if (to) switchChord(draft, cmd.windowId, to.id, ctx, effects, true);
       return;
@@ -2553,7 +2616,10 @@ function run(draft: Draft<State>, cmd: Command, ctx: Context, effects: Effect[])
       // Its neighbour is of its own mode; the last antidetect one goes to your first normal one, which is never deleted.
       const order = chordsLike(draft as State, draft.chords[cmd.chordId]);
       const index = order.findIndex((c) => c.id === cmd.chordId);
-      if (index < 0 || (order.length < 2 && !isAntidetect(order[index]))) return;
+      const gone = draft.chords[cmd.chordId];
+      // One in *Eliminados* is in no order, and no window shows it.
+      if (index < 0 && !(gone && isTrashed(draft.settings, gone))) return;
+      if (order.length < 2 && !isAntidetect(gone)) return;
       const neighbor = (order[index + 1] ?? order[index - 1] ?? sortedChords(draft as State)[0])!;
       for (const win of Object.values(draft.windows)) {
         if (win.activeChordId === cmd.chordId) switchChord(draft, win.id, neighbor.id, ctx, effects, true);
@@ -2611,10 +2677,8 @@ function run(draft: Draft<State>, cmd: Command, ctx: Context, effects: Effect[])
       return;
 
     case 'download.clear': {
-      const priv = Boolean(draft.windows[cmd.windowId]?.private);
-      for (const d of Object.values(draft.downloads)) {
-        const listed = priv ? d.privateWindow === cmd.windowId : !d.privateWindow;
-        if (listed && d.state !== 'progressing' && d.state !== 'paused') delete draft.downloads[d.id];
+      for (const d of downloadsFor(draft as State, cmd.windowId)) {
+        if (d.state !== 'progressing' && d.state !== 'paused') delete draft.downloads[d.id];
       }
       return;
     }

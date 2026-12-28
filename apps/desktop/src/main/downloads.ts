@@ -15,7 +15,7 @@
 import { existsSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { rename, rm, writeFile } from 'node:fs/promises';
 import { basename } from 'node:path';
-import { downloadRuleFolder, type Command, type Download, type DownloadAction, type State, type ThreatKind, type WindowId } from '@chord/core';
+import { downloadRuleFolder, type Command, type Download, type DownloadAction, type ProfileId, type State, type ThreatKind, type WindowId } from '@chord/core';
 import { askUserTabDownload } from './control/user-watch';
 import { pageGoing } from './control/leased-close';
 import { app, shell, type DownloadItem, type Session, type WebContents } from 'electron';
@@ -79,6 +79,7 @@ interface Entry {
   item: DownloadItem;
   session: Session;
   privateWindow: WindowId | null;
+  profileId?: ProfileId;
   ended: boolean;
   timer?: ReturnType<typeof setTimeout>;
   /**
@@ -140,8 +141,8 @@ export class DownloadManager {
     this.writePendingList();
   }
 
-  /** `privateWindow`: the session is that private window's, so its downloads are listed only there and never saved. */
-  attach(session: Session, privateWindow: WindowId | null = null): void {
+  /** `privateWindow`: the session is that private window's, so its downloads are listed only there and never saved. `profileId`: an antidetect space's, listed only there. */
+  attach(session: Session, privateWindow: WindowId | null = null, profileId?: ProfileId): void {
     session.on('will-download', (event, item, contents) => {
       // #939: a page Chord is closing starts nothing.
       if (contents && pageGoing(contents)) {
@@ -161,7 +162,7 @@ export class DownloadManager {
       const finalPath = uniquePath(this.folderFor(filename), filename, (p) => existsSync(p) || this.reserved.has(p));
       const screening = this.deps.screen?.(chain) ?? null;
       const pending = Boolean(screening || asking);
-      const entry: Entry = { item, session, privateWindow, ended: false, screen: pending ? { finalPath, verdict: screening ? null : false, settled: false } : null, ...(asking ? { asked: null } : {}) };
+      const entry: Entry = { item, session, privateWindow, ...(profileId ? { profileId } : {}), ended: false, screen: pending ? { finalPath, verdict: screening ? null : false, settled: false } : null, ...(asking ? { asked: null } : {}) };
       if (pending) this.reserved.add(finalPath);
       item.setSavePath(pending ? `${finalPath}${PENDING_SUFFIX}` : finalPath);
       if (pending) this.pendingFile(`${finalPath}${PENDING_SUFFIX}`, true);
@@ -220,7 +221,7 @@ export class DownloadManager {
     clearTimeout(entry.timer);
     entry.timer = undefined;
     const download = this.snapshot(id, entry);
-    this.deps.dispatch({ t: 'download.update', download: entry.privateWindow ? { ...download, privateWindow: entry.privateWindow } : download });
+    this.deps.dispatch({ t: 'download.update', download: { ...download, ...(entry.privateWindow ? { privateWindow: entry.privateWindow } : {}), ...(entry.profileId ? { profileId: entry.profileId } : {}) } });
     // Finished and nothing left to decide: it's an ordinary row of the list from now on.
     if (entry.ended && (!entry.screen || entry.screen.settled || entry.item.getState() !== 'completed')) this.entries.delete(id);
   }

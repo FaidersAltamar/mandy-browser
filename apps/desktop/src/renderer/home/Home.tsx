@@ -6,6 +6,7 @@
 import type { HomeSite, HomeSnapshot, ScheduledResult, SystemInfo } from '@chord/ipc';
 import { ArrowRight, Bot, CalendarClock, Download, House, Search, Sparkles, Store } from 'lucide-react';
 import { useEffect, useState, type CSSProperties } from 'react';
+import { AntidetectHome } from '../antidetect/Home';
 import { ChordMark } from '../shared/ChordMark';
 import { Favicon } from '../shared/Favicon';
 import { useLive, type Live } from '../shared/live';
@@ -26,6 +27,9 @@ const ROUTES: { id: Route; label: string; title: string; icon: typeof House }[] 
   { id: 'extensiones', label: 'Extensiones', title: 'Tienda de extensiones', icon: Store },
 ];
 
+/** Agents and tasks are the normal version's. */
+const NORMAL_ONLY: ReadonlySet<Route> = new Set(['actividad', 'tareas']);
+
 function routeOf(hash: string): Route {
   const id = decodeURIComponent(hash.replace(/^#/, ''));
   if (id === 'extensiones' || id.startsWith('extensiones/')) return 'extensiones';
@@ -37,6 +41,8 @@ export function HomePage({ info: infoSource, snapshot: snapshotSource }: { info:
   const snapshot = useLive(snapshotSource);
   const [route, setRoute] = useState<Route>(() => routeOf(location.hash));
 
+  const shown = snapshot.antidetect && NORMAL_ONLY.has(route) ? 'inicio' : route;
+
   useEffect(() => {
     const follow = () => setRoute(routeOf(location.hash));
     window.addEventListener('hashchange', follow);
@@ -44,8 +50,8 @@ export function HomePage({ info: infoSource, snapshot: snapshotSource }: { info:
   }, []);
 
   useEffect(() => {
-    document.title = ROUTES.find((r) => r.id === route)!.title;
-  }, [route]);
+    document.title = ROUTES.find((r) => r.id === shown)!.title;
+  }, [shown]);
 
   const { style, appearance } = chordStyle(snapshot.theme ? { theme: snapshot.theme } : null, info, snapshot.interface);
   useRootColorScheme(appearance);
@@ -59,18 +65,19 @@ export function HomePage({ info: infoSource, snapshot: snapshotSource }: { info:
     <div className={styles.page} style={{ ...(style as CSSProperties), ...BRAND }}>
       <div className={styles.navBar}>
         <nav className={styles.nav} aria-label="Secciones">
-          {ROUTES.map(({ id, label, icon: Icon }) => (
-            <button key={id} type="button" className={styles.navItem} aria-current={route === id ? 'page' : undefined} onClick={() => go(id)}>
+          {ROUTES.filter((r) => !snapshot.antidetect || !NORMAL_ONLY.has(r.id)).map(({ id, label, icon: Icon }) => (
+            <button key={id} type="button" className={styles.navItem} aria-current={shown === id ? 'page' : undefined} onClick={() => go(id)}>
               <Icon size={15} strokeWidth={1.75} aria-hidden />
               {label}
             </button>
           ))}
         </nav>
       </div>
-      {route === 'inicio' && <Inicio snapshot={snapshot} appearance={appearance} go={go} />}
-      {route === 'actividad' && <ActivityView agentsOn={snapshot.agents} />}
-      {route === 'tareas' && <TasksView />}
-      {route === 'extensiones' && <StoreView />}
+      {shown === 'inicio' && snapshot.antidetect && <AntidetectHome snapshot={snapshot} appearance={appearance} />}
+      {shown === 'inicio' && !snapshot.antidetect && <Inicio snapshot={snapshot} appearance={appearance} go={go} />}
+      {shown === 'actividad' && <ActivityView agentsOn={snapshot.agents} />}
+      {shown === 'tareas' && <TasksView />}
+      {shown === 'extensiones' && <StoreView />}
     </div>
   );
 }
@@ -214,33 +221,7 @@ function Inicio({ snapshot, appearance, go }: { snapshot: HomeSnapshot; appearan
         ))}
       </nav>
 
-      {sites && sites.length > 0 && (
-        <section aria-labelledby="sites-title" className={styles.sitesSection}>
-          <h2 id="sites-title" className={styles.sectionTitle}>
-            Los que más visitas
-          </h2>
-          <ul className={styles.sites}>
-            {sites.map((site) => (
-              <li key={site.host}>
-                <a
-                  className={styles.site}
-                  href={site.url}
-                  title={site.url}
-                  onClick={(e) => {
-                    e.preventDefault();
-                    void api.home.go(site.url);
-                  }}
-                >
-                  <span className={styles.siteIcon}>
-                    <Favicon url={site.url} title={site.title} favicon={null} appearance={appearance} />
-                  </span>
-                  <span className={styles.siteName}>{site.host}</span>
-                </a>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
+      <Sites sites={sites} appearance={appearance} />
 
       {snapshot.importHint && (
         <button type="button" className={styles.importHint} onClick={() => void api.home.importData()}>
@@ -249,5 +230,36 @@ function Inicio({ snapshot, appearance, go }: { snapshot: HomeSnapshot; appearan
         </button>
       )}
     </main>
+  );
+}
+
+export function Sites({ sites, appearance }: { sites: HomeSite[] | null; appearance: ReturnType<typeof chordStyle>['appearance'] }) {
+  if (!sites || sites.length === 0) return null;
+  return (
+    <section aria-labelledby="sites-title" className={styles.sitesSection}>
+      <h2 id="sites-title" className={styles.sectionTitle}>
+        Los que más visitas
+      </h2>
+      <ul className={styles.sites}>
+        {sites.map((site) => (
+          <li key={site.host}>
+            <a
+              className={styles.site}
+              href={site.url}
+              title={site.url}
+              onClick={(e) => {
+                e.preventDefault();
+                void api.home.go(site.url);
+              }}
+            >
+              <span className={styles.siteIcon}>
+                <Favicon url={site.url} title={site.title} favicon={null} appearance={appearance} />
+              </span>
+              <span className={styles.siteName}>{site.host}</span>
+            </a>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }

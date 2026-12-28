@@ -55,6 +55,8 @@ import { SyncStore } from './sync';
 
 /** The profile every chord belongs to until "Keep sign-ins separate" exists. */
 const DEFAULT_PROFILE = 'default';
+/** Rows of an antidetect space (core's antidetectProfileId), whose history, archive and downloads are its own. */
+const ANTIDETECT = `substr(profile_id, 1, 5) = 'anti-'`;
 /** History rows a search ranks; the command bar shows a handful. */
 const SEARCH_LIMIT = 50;
 const MAX_CHOICES_PER_CHORD = 1000;
@@ -374,6 +376,10 @@ export class ChordDatabase {
       for (const r of unused) this.sql('DELETE FROM profile WHERE id = ?').run(str(r['id']));
       // Every extension installed in a profile no chord uses: those just pruned, and any left orphaned before.
       this.sql(`DELETE FROM extension WHERE profile_id <> ? AND profile_id NOT IN (SELECT id FROM profile WHERE is_default = 1) AND profile_id NOT IN (${live})`).run(DEFAULT_PROFILE);
+      // An antidetect space's tabs archived before its archive was its own; then what those gone for good leave behind.
+      this.sql(`UPDATE archive_item SET profile_id = (SELECT c.profile_id FROM chord c WHERE c.id = archive_item.chord_id)
+        WHERE profile_id = ? AND chord_id IN (SELECT id FROM chord WHERE ${ANTIDETECT})`).run(DEFAULT_PROFILE);
+      for (const table of ['history_url', 'archive_item', 'download']) this.sql(`DELETE FROM ${table} WHERE ${ANTIDETECT} AND profile_id NOT IN (${live})`).run();
       // #315: a profile gone (no chord uses it, no extension names it) comes off the move list too, so a look-alike that
       // arrives later (sync, import) never takes its sign-ins (Neon's SF1-R2 on #329).
       this.sql(`DELETE FROM partition_move WHERE id NOT IN (${live}) AND id NOT IN (SELECT profile_id FROM extension)`).run();
@@ -390,7 +396,7 @@ export class ChordDatabase {
     for (const r of this.sql('SELECT origin, permission, decision FROM site_permission WHERE profile_id = ?').all(DEFAULT_PROFILE) as Row[]) {
       (sitePermissions[str(r['origin'])] ??= {})[str(r['permission']) as keyof SitePermissions[string]] = r['decision'] === 'allow' ? 'allow' : 'block';
     }
-    const downloads = (this.sql('SELECT * FROM download WHERE profile_id = ?').all(DEFAULT_PROFILE) as Row[]).map(
+    const downloads = (this.sql(`SELECT * FROM download WHERE profile_id = ? OR ${ANTIDETECT}`).all(DEFAULT_PROFILE) as Row[]).map(
       (r): Download => ({
         id: str(r['id']),
         url: str(r['url']),
@@ -403,6 +409,7 @@ export class ChordDatabase {
         speed: 0,
         startedAt: num(r['started_at']),
         endedAt: r['ended_at'] === null ? null : num(r['ended_at']),
+        ...(str(r['profile_id']) === DEFAULT_PROFILE ? {} : { profileId: str(r['profile_id']) }),
       }),
     );
     const favorites = (
@@ -621,13 +628,14 @@ export class ChordDatabase {
   }
 
   private record(event: HistoryEvent): void {
+    const profile = event.profileId ?? DEFAULT_PROFILE;
     if (event.k === 'archive') {
       const { tab, nav } = event;
       const icon = tab.favicon ? this.storeFavicon(tab.favicon, tab.archivedAt) : null;
       this.sql(
         `INSERT INTO archive_item (id, profile_id, chord_id, url, title, favicon_key, nav_state, reason, archived_at, sandbox)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING`,
-      ).run(tab.id, DEFAULT_PROFILE, tab.chordId, tab.url, tab.title, icon, nav ? JSON.stringify(nav) : null, tab.reason, tab.archivedAt, tab.sandbox ? JSON.stringify(tab.sandbox) : null);
+      ).run(tab.id, profile, tab.chordId, tab.url, tab.title, icon, nav ? JSON.stringify(nav) : null, tab.reason, tab.archivedAt, tab.sandbox ? JSON.stringify(tab.sandbox) : null);
       return;
     }
     if (event.k === 'unarchive') {
@@ -637,17 +645,17 @@ export class ChordDatabase {
     if (event.k === 'title') {
       const place = placeKey(event.url);
       if (place && event.title) {
-        this.sql('UPDATE history_url SET title = ? WHERE profile_id = ? AND place = ? AND title != ?').run(event.title, DEFAULT_PROFILE, place, event.title);
+        this.sql('UPDATE history_url SET title = ? WHERE profile_id = ? AND place = ? AND title != ?').run(event.title, profile, place, event.title);
       }
       return;
     }
     if (event.k === 'visit') {
-      const id = this.use(event.url, event.title, event.at, { visit: true, typed: false });
+      const id = this.use(profile, event.url, event.title, event.at, { visit: true, typed: false });
       if (id !== null) this.sql('INSERT INTO history_visit (url_id, visited_at, transition) VALUES (?, ?, ?)').run(id, event.at, 'link');
       return;
     }
     // A pick: learned for its text, and a typed use of its address (so a typed visit counts twice).
-    if (event.address) this.use(event.address, '', event.at, { visit: false, typed: true });
+    if (event.address) this.use(profile, event.address, '', event.at, { visit: false, typed: true });
     const text = foldChoiceText(event.text);
     if (!text) return;
     const previous = this.sql('SELECT uses, last_used_at FROM palette_choice WHERE chord_id = ? AND text = ? AND destination = ?').get(
@@ -670,10 +678,10 @@ export class ChordDatabase {
   }
 
   /** One more use of a page: a visit, a typed pick, or both. Returns its history row, or null for non-web pages. */
-  private use(url: string, title: string, at: number, how: { visit: boolean; typed: boolean }): number | null {
+  private use(profile: string, url: string, title: string, at: number, how: { visit: boolean; typed: boolean }): number | null {
     const place = placeKey(url);
     if (!place) return null;
-    const row = this.sql('SELECT id, url, decay_day FROM history_url WHERE profile_id = ? AND place = ?').get(DEFAULT_PROFILE, place) as Row | undefined;
+    const row = this.sql('SELECT id, url, decay_day FROM history_url WHERE profile_id = ? AND place = ?').get(profile, place) as Row | undefined;
     const decay = used(row ? num(row['decay_day']) : null, at);
     if (row) {
       this.sql(
@@ -686,7 +694,7 @@ export class ChordDatabase {
     const result = this.sql(
       `INSERT INTO history_url (profile_id, place, url, title, visit_count, typed_count, last_visit_at, decay_day)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-    ).run(DEFAULT_PROFILE, place, url, title, how.visit ? 1 : 0, how.typed ? 1 : 0, at, decay);
+    ).run(profile, place, url, title, how.visit ? 1 : 0, how.typed ? 1 : 0, at, decay);
     return Number(result.lastInsertRowid);
   }
 
@@ -696,13 +704,13 @@ export class ChordDatabase {
    * One letter matches nothing in history: the index starts at two. Nothing
    * at all (the command bar's `@history` before you type) lists recent pages.
    */
-  search(query: string, chordId: string | null, now = Date.now()): SearchResult {
+  search(query: string, chordId: string | null, now = Date.now(), profile: string = DEFAULT_PROFILE): SearchResult {
     const words = terms(query).filter((w) => [...w].length >= 2);
     const rows: Row[] = !query.trim()
       ? (this.sql(
           `SELECT url, title, visit_count, typed_count, last_visit_at, decay_day
              FROM history_url WHERE profile_id = ? ORDER BY last_visit_at DESC LIMIT ?`,
-        ).all(DEFAULT_PROFILE, SEARCH_LIMIT) as Row[])
+        ).all(profile, SEARCH_LIMIT) as Row[])
       : words.length === 0
         ? []
         : (this.sql(
@@ -710,7 +718,7 @@ export class ChordDatabase {
                FROM history_fts JOIN history_url h ON h.id = history_fts.rowid
               WHERE history_fts MATCH ? AND h.profile_id = ?
               ORDER BY bm25(history_fts) LIMIT ?`,
-          ).all(words.map((w) => `"${w.replaceAll('"', '""')}"*`).join(' '), DEFAULT_PROFILE, SEARCH_LIMIT) as Row[]);
+          ).all(words.map((w) => `"${w.replaceAll('"', '""')}"*`).join(' '), profile, SEARCH_LIMIT) as Row[]);
     const history = rows.map((r) => ({
       url: str(r['url']),
       title: str(r['title']),
@@ -721,10 +729,10 @@ export class ChordDatabase {
     }));
     // The archive the same way: nothing typed (`@archive` before you type) lists the newest.
     const archive = !query.trim()
-      ? this.archiveList('', ARCHIVE_SEARCH_LIMIT).items
+      ? this.archiveList('', ARCHIVE_SEARCH_LIMIT, profile).items
       : words.length === 0
         ? []
-        : this.archiveMatching(words, ARCHIVE_SEARCH_LIMIT, 'bm25(archive_fts)');
+        : this.archiveMatching(words, ARCHIVE_SEARCH_LIMIT, 'bm25(archive_fts)', profile);
     const text = foldChoiceText(query);
     const choices: Choice[] =
       chordId && text
@@ -743,20 +751,20 @@ export class ChordDatabase {
    * The archive page: the newest `limit` entries whose title or address has
    * every typed word (as a prefix), or contains the text when it's one letter.
    */
-  archiveList(query: string, limit: number): ArchivePage {
+  archiveList(query: string, limit: number, profile: string = DEFAULT_PROFILE): ArchivePage {
     const trimmed = query.trim();
     const words = terms(trimmed).filter((w) => [...w].length >= 2);
     let rows: Row[];
     if (!trimmed) {
-      rows = this.sql(`${ARCHIVE_SELECT} WHERE a.profile_id = ? ORDER BY a.archived_at DESC, a.rid DESC LIMIT ?`).all(DEFAULT_PROFILE, limit + 1) as Row[];
+      rows = this.sql(`${ARCHIVE_SELECT} WHERE a.profile_id = ? ORDER BY a.archived_at DESC, a.rid DESC LIMIT ?`).all(profile, limit + 1) as Row[];
     } else if (words.length === 0) {
       const like = `%${trimmed.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
       rows = this.sql(
         `${ARCHIVE_SELECT} WHERE a.profile_id = ? AND (a.title LIKE ? ESCAPE '\\' OR a.url LIKE ? ESCAPE '\\')
           ORDER BY a.archived_at DESC, a.rid DESC LIMIT ?`,
-      ).all(DEFAULT_PROFILE, like, like, limit + 1) as Row[];
+      ).all(profile, like, like, limit + 1) as Row[];
     } else {
-      return this.archivePage(this.archiveMatching(words, limit + 1, 'a.archived_at DESC, a.rid DESC'), limit);
+      return this.archivePage(this.archiveMatching(words, limit + 1, 'a.archived_at DESC, a.rid DESC', profile), limit);
     }
     return this.archivePage(rows.map(archivedTab), limit);
   }
@@ -765,13 +773,13 @@ export class ChordDatabase {
     return { items: items.slice(0, limit), more: items.length > limit };
   }
 
-  private archiveMatching(words: string[], limit: number, order: string): ArchivedTab[] {
+  private archiveMatching(words: string[], limit: number, order: string, profile: string): ArchivedTab[] {
     const match = words.map((w) => `"${w.replaceAll('"', '""')}"*`).join(' ');
     return (
       this.sql(
         `${ARCHIVE_SELECT} JOIN archive_fts ON archive_fts.rowid = a.rid
           WHERE archive_fts MATCH ? AND a.profile_id = ? ORDER BY ${order} LIMIT ?`,
-      ).all(match, DEFAULT_PROFILE, limit) as Row[]
+      ).all(match, profile, limit) as Row[]
     ).map(archivedTab);
   }
 
@@ -1088,12 +1096,12 @@ export class ChordDatabase {
   }
 
   /** The newest entry archived for one of `reasons`: what ⌘⇧T reopens once this session's list runs out. */
-  archiveLatest(reasons: readonly ArchiveReason[]): ArchiveEntry | null {
+  archiveLatest(reasons: readonly ArchiveReason[], profile: string = DEFAULT_PROFILE): ArchiveEntry | null {
     if (reasons.length === 0) return null;
     const row = this.sql(
       `${ARCHIVE_SELECT} WHERE a.profile_id = ? AND a.reason IN (${reasons.map(() => '?').join(', ')})
         ORDER BY a.archived_at DESC, a.rid DESC LIMIT 1`,
-    ).get(DEFAULT_PROFILE, ...reasons) as Row | undefined;
+    ).get(profile, ...reasons) as Row | undefined;
     return row ? { tab: archivedTab(row), nav: parseJson<NavState | null>(row['nav_state'], null) } : null;
   }
 
@@ -1255,7 +1263,7 @@ export class ChordDatabase {
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(id) DO UPDATE SET path = excluded.path, filename = excluded.filename, state = excluded.state,
          received = excluded.received, total = excluded.total, ended_at = excluded.ended_at`,
-    ).run(id, DEFAULT_PROFILE, d.url, d.path, d.filename, d.mime, d.state, d.received, d.total, d.startedAt, d.endedAt);
+    ).run(id, d.profileId ?? DEFAULT_PROFILE, d.url, d.path, d.filename, d.mime, d.state, d.received, d.total, d.startedAt, d.endedAt);
   }
 
   /** `key` is `extensionKey(profileId, id)`; a deletion only has the key to go on. */

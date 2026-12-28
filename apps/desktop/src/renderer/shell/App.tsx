@@ -2,8 +2,9 @@ import {
   childrenShared,
   activeTabId,
   chordsFor,
-  identityOf,
+  antidetectOptions,
   isAntidetect,
+  isTrashed,
   describeLoadError,
   downloadsFor,
   isInternalUrl,
@@ -41,7 +42,7 @@ import {
 } from 'lucide-react';
 import { AssistantIcon } from '../shared/icons';
 import { AnimatePresence, motion, MotionConfig } from 'motion/react';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { useLive, type Live } from '../shared/live';
 import { useMirror, type Mirror } from '../shared/mirror';
 import { Texture } from '../shared/Texture';
@@ -55,8 +56,8 @@ import { api } from './api';
 import { AgentBar, AgentSections } from './Agents';
 import styles from './App.module.css';
 import { ArchiveButton, ArchiveFlights } from './ArchiveArc';
-import { Profiles } from '../antidetect/Profiles';
-import { ModeButton, newAntidetectSpace } from '../antidetect/ShellParts';
+import { ModeButton } from '../antidetect/ShellParts';
+import { AntidetectWindow, PausedProfile } from '../antidetect/Window';
 import { ChordHeader, ChordPane, ChordSwitcher, GhostPane, newChordLook, Tint } from './Chords';
 import { ShortcutsProvider, useKeys } from './keys';
 import { DockedPane } from './Devtools';
@@ -457,6 +458,8 @@ export function App({ info: infoSource, mirror, toasts }: { info: Live<SystemInf
   const chord = win ? state.chords[win.activeChordId] : undefined;
   // A private window: its own chord only, no pinning, no archive, and nothing kept.
   const isPrivate = Boolean(win?.private);
+  // The antidetect version (antidetect/Window.tsx): its own bars and panel, in place of everything around the page.
+  const antidetect = isAntidetect(chord);
   // First run (DESIGN.md §8.1): the tour owns the whole window, so the real sidebar stays hidden until it's done.
   const onboarding = !state.settings.onboarded && Boolean(chord) && !isPrivate;
   const { style, appearance } = chordStyle(chord, info, state.settings.interface);
@@ -486,7 +489,7 @@ export function App({ info: infoSource, mirror, toasts }: { info: Live<SystemInf
   const secure = active?.url.startsWith('https:') ?? false;
   const collapsed = win?.sidebar === 'collapsed';
   // Settings → Appearance: docked on the right, the shell's layout mirrors (App.module.css' `[data-sidebar-right]`).
-  const sidebarRight = !collapsed && state.settings.sidebarSide === 'right';
+  const sidebarRight = !collapsed && !antidetect && state.settings.sidebarSide === 'right';
   useEffect(() => {
     document.documentElement.toggleAttribute('data-sidebar-right', sidebarRight);
   }, [sidebarRight]);
@@ -597,7 +600,7 @@ export function App({ info: infoSource, mirror, toasts }: { info: Live<SystemInf
     announcedChord.current = chord.id;
     const tabs = nodesOfChord(state, chord.id).filter((n) => n.kind === 'tab');
     const pinned = tabs.filter((n) => n.section === 'pinned').length;
-    announce(`Espacio ${chord.name}, ${pinned} fijadas, ${tabs.length - pinned} sin fijar`);
+    announce(`${antidetect ? 'Perfil' : 'Espacio'} ${chord.name}, ${pinned} fijadas, ${tabs.length - pinned} sin fijar`);
   }, [chord?.id]);
   // A new chord's name field opens on it as soon as it's here. Its patch can arrive after main's reply
   // (they come on different pipes), so it's found as the chord that wasn't there before, not the active one.
@@ -613,8 +616,7 @@ export function App({ info: infoSource, mirror, toasts }: { info: Live<SystemInf
     setNaming(new Set(Object.keys(mirror.get().chords)));
     api.state.dispatch({ t: 'chord.create', windowId, name: 'Nuevo espacio', ...newChordLook(sortedChords(state)) }).catch(() => setNaming(null));
   };
-  const antidetect = isAntidetect(chord);
-  const modeButton = <ModeButton antidetect={antidetect} any={sortedChords(state).some(isAntidetect)} onSwitch={(to) => void api.state.dispatch({ t: 'window.mode', windowId, antidetect: to })} />;
+  const modeButton = <ModeButton antidetect={antidetect} any={sortedChords(state).some((c) => isAntidetect(c) && !isTrashed(state.settings, c))} onSwitch={(to) => void api.state.dispatch({ t: 'window.mode', windowId, antidetect: to })} />;
 
   // The sidebar's width, live while its edge is dragged (main lays the page out to match).
   const [liveWidth, setLiveWidth] = useState<number | null>(null);
@@ -622,7 +624,7 @@ export function App({ info: infoSource, mirror, toasts }: { info: Live<SystemInf
 
   // Minimal mode's peek, when Settings → Appearance turns it on: the sidebar, as it is when it's showing,
   // slides in over the page and away once the pointer leaves. Off, neither the edge nor the toggle listens for it.
-  const pointPeeks = state.settings.sidebarPeek;
+  const pointPeeks = state.settings.sidebarPeek && !antidetect;
   const [peek, setPeek] = useState(false);
   const peekTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const schedulePeek = (open: boolean, delay: number) => {
@@ -680,7 +682,7 @@ export function App({ info: infoSource, mirror, toasts }: { info: Live<SystemInf
     windowId,
     chordIds: chordsFor(state, windowId).map((c) => c.id),
     currentId: chord?.id,
-    panes: !collapsed || peeking,
+    panes: !antidetect && (!collapsed || peeking),
     release: spring('release', 'chordSlide'),
     // Reduced (a crossfade) only while the slide is on: off is no animation at all, the OS's setting or not (#250).
     reduced: motionMode(state.settings, info.prefersReducedMotion, 'chordSlide') === 'reduced',
@@ -688,12 +690,12 @@ export function App({ info: infoSource, mirror, toasts }: { info: Live<SystemInf
   });
   const paneMotion: PaneMotion = swipe.paneMotion ?? { kind: 'slide', dir: slide };
   // Hover previews of pinned tabs and folders (DESIGN.md §7.6): only with the sidebar docked and still.
-  usePreviewHover(rootRef, !collapsed && liveWidth === null && swipe.paneMotion === null && state.settings.pagePreviews && state.settings.onboarded && !presenting);
+  usePreviewHover(rootRef, !antidetect && !collapsed && liveWidth === null && swipe.paneMotion === null && state.settings.pagePreviews && state.settings.onboarded && !presenting);
   const tintOf = (chordId: string) => String(chordStyle(state.chords[chordId], info, state.settings.interface).style['--color-tint' as keyof CSSProperties] ?? '');
 
   const toggleSidebar = () => void api.action.run('view.toggleSidebar');
-  const openOptions = (e: MouseEvent<HTMLButtonElement>) => {
-    const r = e.currentTarget.getBoundingClientRect();
+  const openOptions = (el: HTMLElement) => {
+    const r = el.getBoundingClientRect();
     void api.menu.app({ x: r.x, y: r.y, width: r.width, height: r.height });
   };
 
@@ -705,6 +707,7 @@ export function App({ info: infoSource, mirror, toasts }: { info: Live<SystemInf
           ref={rootRef}
           className={styles.window}
           data-sidebar={collapsed ? 'collapsed' : 'docked'}
+          data-antidetect={antidetect ? (antidetectOptions(state.settings).favoritesBar ? 'favorites' : 'plain') : undefined}
           data-onboarding={onboarding || undefined}
           data-peek={peeking || undefined}
           data-overlay={overlayShown || undefined}
@@ -738,7 +741,27 @@ export function App({ info: infoSource, mirror, toasts }: { info: Live<SystemInf
             <div className={styles.edgeZone} aria-hidden onPointerEnter={() => schedulePeek(true, EDGE_PEEK_DELAY_MS)} onPointerLeave={keepPeek} />
           )}
 
-          <nav
+          {antidetect && chord && (
+            <AntidetectWindow
+              state={state}
+              windowId={windowId}
+              chord={chord}
+              active={active}
+              collapsed={collapsed}
+              appearance={appearance}
+              addressRef={anchorRef}
+              onAddress={editAddressAt}
+              onOptions={openOptions}
+              nav={<NavButtons live={live} hasTab={Boolean(active)} info={info} />}
+              pageButtons={active && /^https?:/i.test(active.url) && <SitePermissionsButton />}
+              extensions={<ExtensionButtons bar={extensionsBar} puzzleOnly={false} always />}
+              downloads={downloadsButton}
+              toasts={<Toasts store={toasts} transition={spring('overlay', 'sidebar')} compact={collapsed} undoKeys mac={info.platform === 'darwin'} />}
+              update={<UpdateReady />}
+              resize={<ResizeHandle width={sidebarWidth} windowId={windowId} right={false} onLive={setLiveWidth} />}
+            />
+          )}
+          {!antidetect && <nav
             data-region="sidebar"
             className={styles.sidebar}
             aria-label="Barra lateral"
@@ -791,8 +814,6 @@ export function App({ info: infoSource, mirror, toasts }: { info: Live<SystemInf
               {!overlayChrome && !collapsed && <PasswordOfferButton live={live} nodeId={activeId ?? null} />}
             </div>
 
-            {antidetect && chord && <Profiles state={state} windowId={windowId} chordId={chord.id} />}
-
             {/* One drag space: tabs move between lists, onto Favorites, and onto chords in the switcher. */}
             <SidebarDnd state={state} chordId={chord?.id ?? ''} windowId={windowId} frame={dropHost} onLift={lift} onDragging={onDragging} current={mirror.get} tabMotion={tabMotion}>
               {!isPrivate && <FavoritesRow state={state} windowId={windowId} activeId={activeId} appearance={appearance} />}
@@ -803,7 +824,6 @@ export function App({ info: infoSource, mirror, toasts }: { info: Live<SystemInf
                     <ChordHeader
                       chord={chord}
                       info={info}
-                      identity={identityOf(state.settings, chord)}
                       edit={chordEdit && chordEdit.chordId === chord?.id ? chordEdit.field : null}
                       onDone={() => setChordEdit(null)}
                       pinnedCount={chord && !chord.private ? childrenShared(state, chord.id, 'pinned', null).length : 0}
@@ -828,7 +848,7 @@ export function App({ info: infoSource, mirror, toasts }: { info: Live<SystemInf
                   return (
                     neighbor && (
                       <GhostPane key={`ghost-${id}`} x={swipe.xFor(id)}>
-                        <ChordHeader chord={neighbor} info={info} identity={identityOf(state.settings, neighbor)} edit={null} onDone={() => {}} />
+                        <ChordHeader chord={neighbor} info={info} edit={null} onDone={() => {}} />
                         <SidebarTabs
                           chordId={id}
                           state={state}
@@ -875,14 +895,14 @@ export function App({ info: infoSource, mirror, toasts }: { info: Live<SystemInf
                     <UpdateReady />
                   </>
                 }
-                onCreate={isPrivate ? null : antidetect ? newAntidetectSpace : () => void createChord()}
+                onCreate={isPrivate ? null : () => void createChord()}
               />
             </SidebarDnd>
             {!collapsed && <ResizeHandle width={sidebarWidth} windowId={windowId} right={sidebarRight} onLive={setLiveWidth} />}
-          </nav>
+          </nav>}
 
           {/* The top bar: right of the sidebar on Windows/Linux; the whole minimal bar when collapsed (DESIGN.md §3.3). */}
-          {(overlayChrome || collapsed) && (
+          {!antidetect && (overlayChrome || collapsed) && (
             <div className={styles.bar} data-swipe-area={collapsed || undefined} data-region="bar">
               {collapsed && (
                 <div className={styles.barLead}>
@@ -950,13 +970,13 @@ export function App({ info: infoSource, mirror, toasts }: { info: Live<SystemInf
                 </button>
               )}
               {overlayChrome && (
-                <button type="button" className={styles.iconButton} aria-label="Opciones" aria-haspopup="menu" title="Opciones" onClick={openOptions}>
+                <button type="button" className={styles.iconButton} aria-label="Opciones" aria-haspopup="menu" title="Opciones" onClick={(e) => openOptions(e.currentTarget)}>
                   <Ellipsis {...ICON} />
                 </button>
               )}
             </div>
           )}
-          {!overlayChrome && !collapsed && <div className={styles.topDrag} />}
+          {!antidetect && !overlayChrome && !collapsed && <div className={styles.topDrag} />}
 
           <div
             ref={frameRef}
@@ -1019,7 +1039,8 @@ export function App({ info: infoSource, mirror, toasts }: { info: Live<SystemInf
                 ) : (
                   active && <PageState tab={active} live={live} windowId={windowId} />
                 )}
-                {!active && (
+                {!active && antidetect && chord && <PausedProfile state={state} windowId={windowId} chord={chord} />}
+                {!active && !antidetect && (
                   <div className={styles.empty} data-page-state>
                     {isPrivate ? (
                       <>

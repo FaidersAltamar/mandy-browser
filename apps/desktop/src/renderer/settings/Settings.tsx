@@ -3,13 +3,13 @@
  * differs from the default (DESIGN.md §6.8). Changes apply at once,
  * everywhere: the window behind this one re-themes as you pick.
  */
-import { DEFAULT_PROFILE, DEFAULT_SETTINGS, isAntidetect, chordIconText, keycapFor, SEARCH_ENGINES, searchEngine, type ArchiveAfter, type MotionSettings, type NewTabPage } from '@chord/core';
+import { DEFAULT_PROFILE, DEFAULT_SETTINGS, isAntidetect, isAntidetectProfile, chordIconText, keycapFor, SEARCH_ENGINES, searchEngine, type ArchiveAfter, type MotionSettings, type NewTabPage } from '@chord/core';
 import type { AboutInfo, DefaultBrowserStatus, SettingsSnapshot, SystemInfo, UpdateStatus } from '@chord/ipc';
 import { ArrowDownUp, AudioLines, Asterisk, Blend, Check, EyeOff, Info, Keyboard, KeyRound, Palette, Puzzle, ShieldCheck, SlidersHorizontal, Sparkles, X } from 'lucide-react';
 import { ChordMark } from '../shared/ChordMark';
 import { AssistantIcon } from '../shared/icons';
 import { AnimatePresence, motion, MotionConfig } from 'motion/react';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useLive, type Live } from '../shared/live';
 import { applyMotion, reducedMotionMode, springsFor } from '../shared/motion';
 import { chordStyle, useRootColorScheme } from '../shared/theme';
@@ -24,7 +24,7 @@ import { PrivacySection } from './Privacy';
 import type { ProxyFocus } from './Proxy';
 import { EffectsSection } from './Effects';
 import { AntidetectSettings } from '../antidetect/AntidetectSettings';
-import { AntidetectNav, SideSwitch } from '../antidetect/Nav';
+import { AntidetectNav, VersionSign } from '../antidetect/Nav';
 import styles from './Settings.module.css';
 import { Links } from './Links';
 import { PasswordsSection } from './Passwords';
@@ -161,8 +161,7 @@ function SignIns({ snapshot }: { snapshot: SettingsSnapshot }) {
             />
           }
         />
-        {/* An antidetect space's sign-ins are always its own: nothing to choose. */}
-        {chords.filter((c) => !isAntidetect(c)).map((chord) => {
+        {chords.map((chord) => {
           const separate = chord.profileId !== DEFAULT_PROFILE;
           return (
             <Row
@@ -544,8 +543,16 @@ function About({ about, snapshot }: { about: AboutInfo; snapshot: SettingsSnapsh
 
 export function Settings({ info: infoSource, snapshot: snapshotSource, about }: { info: Live<SystemInfo>; snapshot: Live<SettingsSnapshot>; about: AboutInfo }) {
   const info = useLive(infoSource);
-  const snapshot = useLive(snapshotSource);
-  const [section, setSection] = useState<SectionId>(() => initialHash()?.section ?? (snapshot.antidetect ? 'identity' : 'general'));
+  const all = useLive(snapshotSource);
+  // The normal side knows of no antidetect profile, nor of what's installed in one.
+  const snapshot = useMemo(() => {
+    const chords = all.chords.filter((c) => !isAntidetect(c));
+    return { ...all, chords, extensions: all.extensions.filter((e) => !isAntidetectProfile(e.profileId)) };
+  }, [all]);
+  const [asked, setSection] = useState<SectionId>(() => initialHash()?.section ?? 'general');
+  const [identityView, setIdentityView] = useState(() => initialHash()?.identity ?? '');
+  // The window's version's side only, and it follows the window: the other's sections aren't reachable, but for making the first profile.
+  const section = (asked === 'identity') === all.antidetect || (asked === 'identity' && identityView === 'new') ? asked : all.antidetect ? 'identity' : 'general';
   /** A Chord file from a newer Chord: check for updates, and show where the answer is (About). */
   const checkForUpdates = () => {
     void api.settings.checkForUpdates();
@@ -555,7 +562,6 @@ export function Settings({ info: infoSource, snapshot: snapshotSource, about }: 
   // Each "Edit colors…" from a chord's menu is a new request to open the editor; each "Its own…" proxy, to open the chord's.
   const [editColors, setEditColors] = useState(() => (initialHash()?.colors ? 1 : 0));
   const [dictationFocus, setDictationFocus] = useState(() => (initialHash()?.dictation ? 1 : 0));
-  const [identityView, setIdentityView] = useState(() => initialHash()?.identity ?? '');
   const antidetect = section === 'identity';
   const go = (next: SectionId, view = '') => {
     setSection(next);
@@ -600,8 +606,8 @@ export function Settings({ info: infoSource, snapshot: snapshotSource, about }: 
 
         <nav className={styles.nav} aria-label="Secciones de ajustes">
           <p className={styles.navTitle}>Ajustes</p>
-          <SideSwitch antidetect={antidetect} onChange={(to) => go(to ? 'identity' : 'general')} />
-          {antidetect && <AntidetectNav snapshot={snapshot} view={identityView} onView={(view) => go('identity', view)} />}
+          <VersionSign antidetect={antidetect} />
+          {antidetect && <AntidetectNav snapshot={all} view={identityView} onView={(view) => go('identity', view)} />}
           {!antidetect && SECTIONS.map((s) => {
             const Icon = s.icon;
             const current = s.id === section;
@@ -636,7 +642,7 @@ export function Settings({ info: infoSource, snapshot: snapshotSource, about }: 
               {section === 'motion' && <Motion snapshot={snapshot} />}
               {section === 'voice' && <VoiceSection snapshot={snapshot} />}
               {section === 'privacy' && <PrivacySection snapshot={snapshot} proxyFocus={proxyFocus} />}
-              {antidetect && <AntidetectSettings snapshot={snapshot} platform={info.platform} view={identityView} onView={(view) => go('identity', view)} />}
+              {antidetect && <AntidetectSettings snapshot={all} platform={info.platform} view={identityView} about={<About about={about} snapshot={all} />} onView={(view) => go('identity', view)} />}
               {section === 'passwords' && <PasswordsSection snapshot={snapshot} appearance={appearance} />}
               {section === 'effects' && <EffectsSection snapshot={snapshot} />}
               {section === 'sites' && <SitesSection snapshot={snapshot} />}

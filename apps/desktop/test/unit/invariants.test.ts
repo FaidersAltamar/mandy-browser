@@ -533,6 +533,7 @@ const LOADS: Record<string, [string, string, string][]> = {
     ['reload', 'location', "in the page (#144): what it set off itself, done again on Leave, as its own script would; no load of Chord's"],
     ['href', 'location', "in the page (#144): the address it was going to itself, again on Leave, as its own script would; no load of Chord's"],
   ],
+  'main/antidetect/menu.ts': [['reload', 'host', 'a tab’s menu: Browser.reloadTab, which goes through tabs.reload and its gate']],
   'main/load-gate.ts': [['loadURL', 'contents', 'every page’s own loadURL, wrapped as the page is made (#712): what’s listed here goes through it']],
   'main/page-world.ts': [
     [

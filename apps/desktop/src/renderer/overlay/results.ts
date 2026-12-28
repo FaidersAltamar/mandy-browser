@@ -25,6 +25,8 @@ import {
   searchUrl,
   shownTabs,
   chordsFor,
+  isAntidetect,
+  NORMAL_ONLY,
   activeTab,
   activeTabId,
   splitOf,
@@ -78,23 +80,31 @@ const FILTERS: readonly { id: Filter; token: string; name: string; placeholder: 
   { id: 'actions', token: '@actions', name: 'Acciones', placeholder: 'Buscar acciones' },
 ];
 
-const filterInfo = (id: Filter) => FILTERS.find((f) => f.id === id)!;
+/** The antidetect version's: its spaces are profiles, and it has no assistant to chat with. */
+const ANTIDETECT_FILTERS: typeof FILTERS = FILTERS.filter((f) => f.id !== 'chats').map((f) => (f.id === 'chords' ? { ...f, name: 'Perfiles', placeholder: 'Buscar perfiles' } : f));
+const filtersOf = (antidetect: boolean) => (antidetect ? ANTIDETECT_FILTERS : FILTERS);
+const inAntidetect = (state: State, windowId: string) => isAntidetect(state.chords[state.windows[windowId]?.activeChordId ?? '']);
+/** The actions its window has, by its version (core's NORMAL_ONLY). */
+const actionsFor = (state: State, windowId: string) => {
+  const antidetect = inAntidetect(state, windowId);
+  return ACTIONS.filter((a) => (!a.when || a.when(state, windowId)) && !(antidetect && NORMAL_ONLY.has(a.action))).map((a) => (antidetect ? { ...a, title: a.title.replace(/\beste espacio\b/, 'este perfil').replace(/\bespacio\b/, 'perfil') } : a));
+};
 
 /**
  * The scope the text switches to when Tab (or Space) follows it: a filter's
  * `@word`, or a site keyword. Only short abbreviations switch on Space.
  */
-export function scopeFor(text: string, key: 'tab' | 'space'): Scope | null {
+export function scopeFor(text: string, key: 'tab' | 'space', antidetect = false): Scope | null {
   const typed = text.trim().toLowerCase();
-  const filter = FILTERS.find((f) => f.token === typed);
+  const filter = filtersOf(antidetect).find((f) => f.token === typed);
   if (filter) return { kind: 'filter', filter: filter.id };
   const keyword = keywordFor(typed);
   return keyword && (key === 'tab' || keyword.space) ? { kind: 'keyword', keyword } : null;
 }
 
-export function scopeLabel(scope: Scope): { name: string; placeholder: string } {
+export function scopeLabel(scope: Scope, antidetect = false): { name: string; placeholder: string } {
   if (scope.kind === 'keyword') return { name: scope.keyword.name, placeholder: `Buscar en ${scope.keyword.name}` };
-  const f = filterInfo(scope.filter);
+  const f = filtersOf(antidetect).find((x) => x.id === scope.filter) ?? FILTERS[0]!;
   return { name: f.name, placeholder: f.placeholder };
 }
 
@@ -603,7 +613,7 @@ function resultsFor(
   // Ways to narrow: `@` lists the filters it could start; a keyword typed exactly offers its site.
   const filterOffers: Result[] =
     q.startsWith('@') && !/\s/.test(q)
-      ? FILTERS.filter((f) => f.token.startsWith(q.toLowerCase())).map((f) => ({
+      ? filtersOf(inAntidetect(state, windowId)).filter((f) => f.token.startsWith(q.toLowerCase())).map((f) => ({
           kind: 'scope',
           key: `scope:${f.token}`,
           title: f.placeholder,
@@ -696,8 +706,7 @@ function resultsFor(
     scored.push({ result, kind: 'chord', score: match + learned(result), mayLead: false });
   }
 
-  for (const a of ACTIONS) {
-    if (a.when && !a.when(state, windowId)) continue;
+  for (const a of actionsFor(state, windowId)) {
     const match = matchScore(q, a.title, a.words) ?? abbreviationScore(q, a.title);
     if (match === null) continue;
     const result: Result = { kind: 'action', key: `action:${a.action}`, title: a.title, action: a.action };
@@ -797,7 +806,7 @@ function filtered(
       );
     case 'actions':
       return ranked(
-        ACTIONS.filter((a) => !a.when || a.when(state, windowId)),
+        actionsFor(state, windowId),
         (a) => matchScore(q, a.title, a.words) ?? abbreviationScore(q, a.title),
         () => 0,
         (a) => ({ kind: 'action', key: `action:${a.action}`, title: a.title, action: a.action }),

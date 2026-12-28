@@ -218,6 +218,11 @@ export const RendererCommand = z.discriminatedUnion('t', [
   z.object({ t: z.literal('chord.create'), windowId: id, name: chordName, icon: chordIcon, theme: ChordTheme }),
   // The sidebar's Normal / Antidetect button.
   z.object({ t: z.literal('window.mode'), windowId: id, antidetect: z.boolean() }),
+  // Its panel of profiles: dragged, paused, and *Eliminados*' Undo.
+  z.object({ t: z.literal('antidetect.move'), chordId: id, beforeId: id.nullable() }),
+  z.object({ t: z.literal('antidetect.options'), options: z.strictObject({ favoritesBar: z.boolean().optional(), notes: z.boolean().optional(), locked: z.boolean().optional() }) }),
+  z.object({ t: z.literal('antidetect.pause'), chordIds: z.array(id).max(2000) }),
+  z.object({ t: z.literal('antidetect.trash'), chordIds: z.array(id).max(2000), trashed: z.boolean() }),
   z.object({ t: z.literal('chord.activate'), windowId: id, chordId: id }),
   z.object({ t: z.literal('chord.cycle'), windowId: id, direction: z.union([z.literal(1), z.literal(-1)]) }),
   z.object({ t: z.literal('chord.goto'), windowId: id, index: z.number().int().min(0).max(8) }),
@@ -464,6 +469,8 @@ export interface SettingsSnapshot {
   chord: Pick<Chord, 'id' | 'name' | 'icon' | 'theme'> | null;
   /** The window used last is in the antidetect mode: its logo, and Settings' side it opens on. */
   antidetect: boolean;
+  /** The antidetect profiles with a page open. */
+  started: string[];
   /** Every chord in switcher order, for Settings → General → Sign-ins, Privacy → Proxy and Passwords' chords (with their colors). */
   chords: Pick<Chord, 'id' | 'name' | 'icon' | 'profileId' | 'proxy' | 'theme' | 'createdAt'>[];
   extensions: ExtensionInfo[];
@@ -1519,6 +1526,8 @@ export interface HomeSnapshot {
   chord: Pick<Chord, 'id' | 'name' | 'icon'> | null;
   /** The page is in an antidetect space: its logo. */
   antidetect: boolean;
+  /** An antidetect profile's: what it shows sites, and the proxy it goes out by. Null in the normal version. */
+  profile: { device: string; proxy: string | null } | null;
   /** The assistant is on in this window: Inicio's box can ask it. */
   assistant: boolean;
   /** Nothing has been brought in from another browser yet: Inicio offers to. */

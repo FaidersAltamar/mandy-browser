@@ -2,12 +2,12 @@
 import { MAX_GROUP, startPage } from '@chord/core';
 import { presetStops } from '@chord/tokens';
 import { useState } from 'react';
-import { ChordIcon } from '../../shared/ChordIcon';
 import { api } from '../../settings/api';
 import { Row, SectionHeader } from '../../settings/controls';
 import settings from '../../settings/Settings.module.css';
 import styles from '../antidetect.module.css';
-import { avatarStyle, ColorChoice, COLORS, Field } from '../parts';
+import { Avatar } from '../look';
+import { ColorChoice, COLORS, Field } from '../parts';
 import { Groups } from '../ProfileList';
 import { TextValue, useIdentity, withAbout, type PageProps } from './shared';
 
@@ -22,9 +22,7 @@ export function InfoPage(props: PageProps) {
       <div className={settings.group}>
         <Field label="Nombre del perfil">
           <div className={styles.inline}>
-            <span className={styles.avatar} style={avatarStyle(chord.theme)}>
-              <ChordIcon icon={chord.icon} size={16} />
-            </span>
+            <Avatar name={chord.name} theme={chord.theme} />
             <TextValue wide label="Nombre del perfil" value={chord.name} max={64} usable={(t) => t.length > 0} onChange={(name) => void api.antidetect.look(chord.id, { name })} />
           </div>
         </Field>
@@ -45,7 +43,7 @@ export function InfoPage(props: PageProps) {
         <Row label="Creado" control={<span className={settings.value}>{new Date(chord.createdAt).toLocaleString('es', { dateStyle: 'long', timeStyle: 'short' })}</span>} />
       </div>
       <div className={styles.footer}>
-        <button type="button" className={styles.danger} onBlur={() => setSure(false)} onClick={() => (sure ? void api.antidetect.remove(chord.id) : setSure(true))}>
+        <button type="button" className={styles.danger} onBlur={() => setSure(false)} onClick={() => (sure ? void api.antidetect.trash([chord.id], true) : setSure(true))}>
           {sure ? 'Confirmar: eliminar' : 'Eliminar perfil'}
         </button>
         <button type="button" className={styles.primary} onClick={() => void api.antidetect.open(chord.id)}>

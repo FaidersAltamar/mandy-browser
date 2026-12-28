@@ -52,6 +52,14 @@ import {
   openedTab,
   uuidv7,
   nodeOf,
+  ownRecords,
+  antidetectOptions,
+  antidetectTop,
+  identityLabel,
+  identityOf,
+  NORMAL_ONLY,
+  nodesOfChord,
+  favoritesFor,
   isAntidetect,
   chordsLike,
   nodeList,
@@ -180,6 +188,7 @@ import { liveOf, Peeks } from './peek';
 import type { Going } from './agents/chords';
 import { noLongerShared, sharesEnded } from './agents/shares';
 import { AgentPages } from './agents/agent-pages';
+import { buildAntidetectAppMenu, buildMoreMenu, buildProfileMenu, buildTopTabMenu, type AntidetectMenuHost } from './antidetect/menu';
 import { buildAgentTabMenu, buildAppMenu, buildChordMenu, buildFavoriteMenu, buildFolderMenu, buildSplitMenu, buildTabMenu, OPTIONS_MENU_WIDTH, type AgentShareMenu, type FolderMoves } from './menu';
 import { AppLinks, type AppLinksDeps } from './app-links/broker';
 import { handedOver } from './load-gate';
@@ -260,7 +269,7 @@ export interface BrowserOptions {
   /** The profile whose session this is, if it's one made already (never makes one). */
   profileOf(session: Session): string | undefined;
   /** The antidetect mode: nothing for a normal space's pages. */
-  antidetect: Pick<Antidetect, 'connect' | 'attach'>;
+  antidetect: Pick<Antidetect, 'connect' | 'attach' | 'start' | 'handlers'>;
   /** Answers permission requests; connected here once the store exists. */
   permissions: PermissionBroker;
   /** The programs links open (#712): the system's. */
@@ -268,7 +277,7 @@ export interface BrowserOptions {
   /** Where visits, page titles and archived tabs go (chord-data). */
   history(event: HistoryEvent): void;
   /** Reads from chord-data's archive: one entry, or the newest archived for some reasons. */
-  archive: { entry(which: { archiveId: string } | { reasons: ArchiveReason[] }): Promise<ArchiveEntry | null> };
+  archive: { entry(which: { archiveId: string } | { reasons: ArchiveReason[]; profileId?: string }): Promise<ArchiveEntry | null> };
   /** When idle tabs are archived and put to sleep. */
   idle: IdleTiming;
   /** The computer is low on memory: tabs sleep sooner (idle.ts). */
@@ -740,10 +749,10 @@ export class Browser {
       onProgramLink: (contents, url, by) => this.appLinks.newTab(contents, url, by),
       // A private window's pages never reach history.
       onVisit: (url, title, nodeId) => {
-        if (!this.isPrivateNode(nodeId)) options.history({ k: 'visit', url, title, at: Date.now() });
+        if (!this.isPrivateNode(nodeId)) this.record(nodeOf(this.store.state, nodeId)?.chordId, { k: 'visit', url, title, at: Date.now() });
       },
       onTitle: (url, title, nodeId) => {
-        if (!this.isPrivateNode(nodeId)) options.history({ k: 'title', url, title });
+        if (!this.isPrivateNode(nodeId)) this.record(nodeOf(this.store.state, nodeId)?.chordId, { k: 'title', url, title });
       },
       onContentsCreated: (contents, nodeId) => {
         attachShortcuts(contents, this.keyboard);
@@ -1251,6 +1260,7 @@ export class Browser {
     options.antidetect.connect({
       state: () => this.store.state,
       dispatch: (command) => this.store.dispatch(command),
+      onceMayDo: (command, work) => void this.onceMayDo([command], work).catch(() => undefined),
       setProxy: (chordId, proxy) => this.setChordProxy(chordId, proxy),
       window: () => {
         const w = this.lastNormalWindow();
@@ -1260,6 +1270,8 @@ export class Browser {
         const w = this.lastNormalWindow();
         if (w) this.deleteChord(w, chordId);
       },
+      modeShown: () => this.applyAppMenu(),
+      toast: (message, undo) => void this.lastNormalWindow()?.toast({ id: `antidetect:${uuidv7()}`, message, ...(undo ? { action: { label: 'Deshacer', command: undo } } : {}) }),
       profileSession: (profileId) => options.profileSession(profileId),
     });
     options.permissions.connect({
@@ -1436,6 +1448,11 @@ export class Browser {
         setShortcutOverrides(change.state.settings.shortcuts);
         this.applyAppMenu();
       }
+      if (change.patches.some((p) => p.path[0] === 'windows' || p.path[0] === 'chords' || (p.path[0] === 'settings' && p.path[1] === 'identity'))) {
+        this.syncVersions();
+        // Its menus say whether the favorites show.
+        if (change.patches.some((p) => p.path[1] === 'identity')) this.applyAppMenu();
+      }
       setUiScale(change.state.settings.uiScale);
       // Developer tools' side and size: docked ones move in every window, and DevTools windows' bars say where docking puts them.
       if (change.patches.some((p) => p.path[0] === 'settings' && p.path[1] === 'devtools')) {
@@ -1444,7 +1461,7 @@ export class Browser {
       }
       if (
         this.settingsWindow &&
-        change.patches.some((p) => ['settings', 'chords', 'windows', 'extensions', 'sitePermissions', 'appLinksAlways', 'linkRoutes'].includes(String(p.path[0])))
+        change.patches.some((p) => ['settings', 'chords', 'windows', 'extensions', 'sitePermissions', 'appLinksAlways', 'linkRoutes'].includes(String(p.path[0])) || (p.path[0] === 'live' && p.path.length === 2 && p.op !== 'replace'))
       ) {
         this.settingsWindow.update(this.settingsSnapshot());
       }
@@ -1636,8 +1653,7 @@ export class Browser {
       leftBoxes: this.leftBoxes,
     });
     this.windows.set(windowId, w);
-    const { extensionButtons, extensionDock } = this.store.state.settings;
-    w.setExtensionDock(extensionButtons === 'floating', extensionDock);
+    this.syncVersions();
     w.onDockMoved = (dock) => this.store.dispatch({ t: 'settings.set', settings: { extensionDock: dock } });
     w.cardOver = (page) => this.dialogCards.over(page);
     w.lookAtCard = (page) => this.dialogCards.look(page);
@@ -1859,7 +1875,7 @@ export class Browser {
           // Before its view goes: the history is what brings it back where it was.
           const nav = this.tabs.history(effect.nodeId);
           this.rememberHistory(effect.tab.id, nav);
-          this.options.history({ k: 'archive', tab: effect.tab, nav });
+          this.record(effect.tab.chordId, { k: 'archive', tab: effect.tab, nav });
           this.archiveChanged();
           break;
         }
@@ -3301,6 +3317,7 @@ export class Browser {
       settings: state.settings,
       chord: chord ? { id: chord.id, name: chord.name, icon: chord.icon, theme: chord.theme } : null,
       antidetect: isAntidetect(chord),
+      started: sortedChords(state).flatMap((c) => (this.isStarted(c.id) ? [c.id] : [])),
       extensions: this.extensions.infos(),
       chords: sortedChords(state).map((c) => ({ id: c.id, name: c.name, icon: c.icon, profileId: c.profileId, theme: c.theme, createdAt: c.createdAt, ...(c.proxy ? { proxy: c.proxy } : {}) })),
       sitePermissions: state.sitePermissions,
@@ -3313,8 +3330,92 @@ export class Browser {
     };
   }
 
-  /** Builds the menus from the current shortcuts and installs the app menu. */
+  /* ---------- The antidetect version (ARCHITECTURE.md §9, *Identidad*): its window, its menus ---------- */
+
+  /** An antidetect profile with a page open. */
+  private isStarted(chordId: ChordId): boolean {
+    const { chords, live } = this.store.state;
+    return isAntidetect(chords[chordId]) && nodesOfChord(this.store.state, chordId).some((n) => n.kind === 'tab' && Boolean(live[n.id]));
+  }
+
+  private inAntidetect(windowId: WindowId): boolean {
+    return isAntidetect(this.store.state.chords[this.store.state.windows[windowId]?.activeChordId ?? '']);
+  }
+
+  /** Each window has its version's rows over the page, and only the normal one has the floating extension buttons. */
+  private syncVersions(): void {
+    const { extensionButtons, extensionDock } = this.store.state.settings;
+    for (const w of this.windows.values()) {
+      const antidetect = this.inAntidetect(w.id);
+      w.setTopRows(antidetect ? antidetectTop(antidetectOptions(this.store.state.settings)) : null);
+      w.setExtensionDock(!antidetect && extensionButtons === 'floating', extensionDock);
+    }
+  }
+
+  private antidetectMenus(w: AppWindow | undefined): AntidetectMenuHost {
+    const { settings } = this.store.state;
+    const options = antidetectOptions(settings);
+    return {
+      run: (action, window) => this.runInFocusedWindow(action, window),
+      settings: (view) => this.openSettings(view ? `identity/${view}` : 'identity'),
+      profile: (page) => this.openSettings(`identity/${this.store.state.windows[w?.id ?? '']?.activeChordId ?? ''}/${page}`),
+      downloads: () => w?.openOverlay('downloads', '', null, 'shell'),
+      favoritesBar: options.favoritesBar,
+      toggleFavoritesBar: () => this.store.dispatch({ t: 'antidetect.options', options: { favoritesBar: !options.favoritesBar } }),
+      pauseAll: () => this.yours({ t: 'antidetect.pause', chordIds: sortedChords(this.store.state).filter(isAntidetect).map((c) => c.id) }),
+      toNormal: () => w && this.store.dispatch({ t: 'window.mode', windowId: w.id, antidetect: false }),
+    };
+  }
+
+  private profileMenu(w: AppWindow, chordId: ChordId): Menu {
+    const { settings } = this.store.state;
+    const identity = identityOf(settings, this.store.state.chords[chordId]);
+    return buildProfileMenu({
+      started: this.isStarted(chordId),
+      pinned: Boolean(identity.about?.pinned),
+      open: () => this.options.antidetect.start(w.id, chordId),
+      openInWindow: () => {
+        const windowId = this.newWindow({ from: w.id });
+        this.store.dispatch({ t: 'chord.activate', windowId, chordId });
+      },
+      pause: () => this.yours({ t: 'antidetect.pause', chordIds: [chordId] }, w),
+      settings: (page) => this.openSettings(`identity/${chordId}/${page}`),
+      duplicate: () => void this.options.antidetect.handlers.duplicate({ chordId }),
+      togglePinned: () => {
+        const { pinned, ...about } = identity.about ?? {};
+        this.store.dispatch({ t: 'settings.set', settings: { identity: { ...settings.identity, chords: { ...settings.identity.chords, [chordId]: { ...identity, about: pinned ? about : { ...about, pinned: true } } } } } });
+      },
+      trash: () => this.options.antidetect.handlers.trash({ chordIds: [chordId], trashed: true }),
+    });
+  }
+
+  private topTabMenu(w: AppWindow, tab: TabNode): Menu {
+    const tabs = tabsInOrder(this.store.state, tab.chordId);
+    const others = tabs.filter((t) => t.id !== tab.id && t.section !== 'pinned').map((t) => t.id);
+    const right = tabs.slice(tabs.findIndex((t) => t.id === tab.id) + 1).filter((t) => t.section !== 'pinned').map((t) => t.id);
+    return buildTopTabMenu({
+      pinned: tab.section === 'pinned',
+      muted: Boolean(tab.muted),
+      favorite: this.canFavorite(tab) ? () => this.store.dispatch({ t: 'favorite.add', favoriteId: uuidv7(), nodeId: tab.id }) : null,
+      reload: () => this.reloadTab(tab.id),
+      duplicate: () => this.store.dispatch(duplicateTab(tab, w.id)),
+      togglePin: () => this.store.dispatch({ t: tab.section === 'pinned' ? 'tab.unpin' : 'tab.pin', nodeId: tab.id }),
+      toggleMute: () => this.store.dispatch({ t: 'tab.mute', nodeId: tab.id, muted: !tab.muted }),
+      copyLink: () => clipboard.writeText(this.copyable(tab.url)),
+      close: () => this.yours({ t: 'tab.close', windowId: w.id, nodeId: tab.id }, w),
+      closeOthers: others.length > 0 ? () => this.closeTabs(w, others) : null,
+      closeRight: right.length > 0 ? () => this.closeTabs(w, right) : null,
+    });
+  }
+
+  /** Builds the menus from the current shortcuts and installs the app menu: the front window's version's. */
   applyAppMenu(): void {
+    const front = this.lastWindow();
+    if (front && this.inAntidetect(front.id)) {
+      this.appMenu = buildAntidetectAppMenu(this.antidetectMenus(front));
+      Menu.setApplicationMenu(this.appMenu);
+      return;
+    }
     this.appMenu = buildAppMenu((action, window) => this.runInFocusedWindow(action, window), this.store.state.presenting !== null);
     Menu.setApplicationMenu(this.appMenu);
   }
@@ -3718,7 +3819,8 @@ export class Browser {
   }
 
   openAppMenu(contents: WebContents, anchor: Rect): void {
-    this.windowFor(contents)?.popupMenu(this.appMenu, anchor, OPTIONS_MENU_WIDTH);
+    const w = this.windowFor(contents);
+    w?.popupMenu(this.inAntidetect(w.id) ? buildMoreMenu(this.antidetectMenus(w)) : this.appMenu, anchor, OPTIONS_MENU_WIDTH);
   }
 
   /** For a row's menu: its chord's other folders, never itself nor one inside it, and the way out of its own. */
@@ -3793,6 +3895,7 @@ export class Browser {
       return;
     }
     const tab: TabNode = node;
+    if (isAntidetect(this.store.state.chords[tab.chordId])) return w.popupMenu(this.topTabMenu(w, tab), { ...at, width: 0, height: 0 });
     // An outside agent's tab (S18 M2e-1): copy its link, reload it (you take it over), or close it.
     if (isAgentChord(this.store.state, tab.chordId)) {
       w.popupMenu(
@@ -3985,6 +4088,7 @@ export class Browser {
     const chordId = w ? this.store.state.windows[w.id]?.activeChordId : undefined;
     const chord = chordId ? this.store.state.chords[chordId] : undefined;
     if (!w || !favorite || !chord) return;
+    if (isAntidetect(chord)) return w.popupMenu(Menu.buildFromTemplate([{ label: 'Quitar de favoritos', click: () => this.store.dispatch({ t: 'favorite.remove', favoriteId }) }]), { ...at, width: 0, height: 0 });
     const menu = buildFavoriteMenu({
       chordName: chord.name,
       everyChord: !favorite.chordId,
@@ -4300,9 +4404,9 @@ export class Browser {
     const chord = this.store.state.chords[chordId];
     // A private window's chord has nothing to change: no name, colors, sign-ins or delete.
     if (!w || !chord || chord.private) return;
-    const antidetect = isAntidetect(chord);
-    // The last antidetect one can go; the last normal one can't.
-    const onlyChord = !antidetect && chordsLike(this.store.state, chord).length < 2;
+    if (isAntidetect(chord)) return w.popupMenu(this.profileMenu(w, chordId), { ...at, width: 0, height: 0 });
+    // The last one can't go.
+    const onlyChord = chordsLike(this.store.state, chord).length < 2;
     w.popupMenu(
       buildChordMenu({
         rename: () => {
@@ -4319,8 +4423,7 @@ export class Browser {
           // Appearance, with the chord's colors open on the wheel.
           this.openSettings('appearance/colors');
         },
-        // An antidetect space's are always its own.
-        separateSignIns: antidetect ? null : chord.profileId !== DEFAULT_PROFILE,
+        separateSignIns: chord.profileId !== DEFAULT_PROFILE,
         toggleSeparateSignIns: () => this.toggleSeparateSignIns(w, chordId),
         ownProxy: chord.proxy ? proxyLabel(chord.proxy) : null,
         sameProxyAsAll: () => this.setChordProxy(chordId, null, w),
@@ -4742,6 +4845,18 @@ export class Browser {
     const pageContents = peek ?? this.pageIn(w);
     const reader = !peek && this.readers.pageOf(activeContents) !== undefined;
     const from = w.focusSource(source) === 'shell' ? 'shell' : 'page';
+    const profile = this.inAntidetect(w.id) ? this.store.state.windows[w.id]!.activeChordId : null;
+    if (profile) {
+      if (NORMAL_ONLY.has(action)) return true;
+      if (action === 'chord.delete') return (this.options.antidetect.handlers.trash({ chordIds: [profile], trashed: true }), true);
+      if (action === 'app.settings') return (this.openSettings('identity/general'), true);
+      if (action === 'chord.proxy') return (this.openSettings(`identity/${profile}/proxy`), true);
+      if (action === 'tab.new') return (this.closePeek(w, () => void this.openHome(w, '', true)), true);
+      // The star: on, and off again.
+      const url = action === 'tab.favorite' ? this.activeUrl(w.id) : '';
+      const favorite = url && favoritesFor(this.store.state, profile).find((f) => f.url === url);
+      if (favorite) return (this.store.dispatch({ t: 'favorite.remove', favoriteId: favorite.id }), true);
+    }
     if (peek && ENDS_PEEK.test(action)) {
       const ups = this.controlUps;
       const again = () => {
@@ -4784,7 +4899,7 @@ export class Browser {
         // This session's closed tabs keep their place; after that, the archive remembers what you closed.
         // A private window reopens only its own, and has no archive.
         if (reopenableIndex(this.store.state, w.id) >= 0) this.store.dispatch({ t: 'tab.reopenClosed', windowId: w.id });
-        else if (!w.isPrivate) void this.options.archive.entry({ reasons: ['closed', 'cleared'] }).then((entry) => entry && this.restoreEntry(w.id, entry, true));
+        else if (!w.isPrivate) void this.options.archive.entry({ reasons: ['closed', 'cleared'], ...this.recordsOf(this.store.state.windows[w.id]?.activeChordId) }).then((entry) => entry && this.restoreEntry(w.id, entry, true));
         return true;
       case 'app.history':
         if (!w.isPrivate) this.openArchive(w.id);
@@ -5050,6 +5165,21 @@ export class Browser {
     }
   }
 
+  private recordsOf(chordId: ChordId | undefined): { profileId?: string } {
+    const profileId = ownRecords(this.store.state, chordId);
+    return profileId ? { profileId } : {};
+  }
+
+  /** History and the archive: an antidetect space's go with its own, apart from everyone else's. */
+  record(chordId: ChordId | undefined, event: HistoryEvent): void {
+    this.options.history({ ...event, ...this.recordsOf(chordId) });
+  }
+
+  /** The chord a page of Chord's own (the archive, home) is a tab of. */
+  chordOfPage(contents: WebContents): ChordId | undefined {
+    return nodeOf(this.store.state, this.tabs.nodeFor(contents) ?? '')?.chordId;
+  }
+
   /** Show the archive page: the one already open in this chord, or a new tab. */
   private openArchive(windowId: WindowId): void {
     const chordId = this.store.state.windows[windowId]?.activeChordId;
@@ -5124,7 +5254,7 @@ export class Browser {
     return {
       theme: node ? (state.chords[node.chordId]?.theme ?? null) : null,
       interface: state.settings.interface,
-      chords: sortedChords(state).map((c) => ({ id: c.id, name: c.name, icon: c.icon })),
+      chords: chordsLike(state, node && state.chords[node.chordId]).map((c) => ({ id: c.id, name: c.name, icon: c.icon })),
     };
   }
 
@@ -5140,8 +5270,7 @@ export class Browser {
 
   /** Settings → Extensions, or the panel let go elsewhere in another window: every window's panel follows. */
   extensionDockChanged(): void {
-    const { extensionButtons, extensionDock } = this.store.state.settings;
-    for (const w of this.windows.values()) w.setExtensionDock(extensionButtons === 'floating', extensionDock);
+    this.syncVersions();
   }
 
   /** The floating panel's store button: Mandy's store, in that window. */
@@ -5179,9 +5308,10 @@ export class Browser {
       interface: state.settings.interface,
       chord: chord ? { id: chord.id, name: chord.name, icon: chord.icon } : null,
       antidetect: isAntidetect(chord),
+      profile: chord && isAntidetect(chord) ? { device: identityLabel(identityOf(state.settings, chord)), proxy: chord.proxy ? proxyLabel(chord.proxy) : null } : null,
       assistant: Boolean(w && this.assistant?.offersSelection(w.id)),
-      importHint: Object.keys(state.imports).length === 0 && tabs <= 3,
-      agents: state.settings.agentsEnabled,
+      importHint: !isAntidetect(chord) && Object.keys(state.imports).length === 0 && tabs <= 3,
+      agents: !isAntidetect(chord) && state.settings.agentsEnabled,
       prompts: state.settings.prompts,
     };
   }

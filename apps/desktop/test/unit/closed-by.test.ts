@@ -5,7 +5,7 @@
  */
 import { readdirSync, readFileSync, type Dirent } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
-import { apply, DEFAULT_PROFILE, emptyState, proxyFor, sameProxy, type Command, type ProxySettings, type State } from '@chord/core';
+import { antidetectProfileId, apply, DEFAULT_PROFILE, emptyState, newIdentity, seedOf, proxyFor, sameProxy, type Command, type ProxySettings, type State } from '@chord/core';
 import { describe, expect, it } from 'vitest';
 import { closedBy, CLOSES, type UsedPage } from '../../src/main/closed-by';
 import { code } from './source-code';
@@ -27,7 +27,7 @@ function setup() {
     return result.effects;
   };
   for (const [id, profileId] of [['home', DEFAULT_PROFILE], ['work', 'p-work'], ['errands', DEFAULT_PROFILE]] as const) {
-    state = { ...state, chords: { ...state.chords, [id]: { id, profileId, name: id, icon: '✦', theme, rank: id, createdAt: 0 } } };
+    state = { ...state, chords: { ...state.chords, [id]: { id, profileId, name: id, icon: '✦', theme, rank: { errands: 'a0', home: 'a1', work: 'a2' }[id], createdAt: 0 } } };
   }
   const window = (id: string, chordId: string) => ({ id, activeChordId: chordId, activeTab: { [chordId]: null }, sidebar: 'docked' as const, sidebarWidth: 248, bounds: null });
   state = { ...state, windows: { w1: window('w1', 'home'), w2: window('w2', 'work') } };
@@ -49,6 +49,14 @@ function setup() {
   return { state: () => state, run, used, newId };
 }
 const all = ['pinned', 'inside', 'today', 'left', 'right', 'shown', 'peek'];
+
+/** An antidetect profile, with a page you've used. */
+function antidetect(t: ReturnType<typeof setup>): void {
+  t.run({ t: 'antidetect.create', windowId: 'w2', spaces: [{ id: 'anti', profileId: antidetectProfileId('anti'), name: 'anti', icon: '✦', theme, identity: newIdentity(seedOf('anti')), proxy: null }] });
+  t.run({ t: 'tab.open', windowId: 'w2', url: 'https://shop.example/', id: 'shop' } as Command);
+  t.run({ t: 'tab.live', nodeId: 'shop', live: { loading: false } });
+  t.used.push({ page: 'shop', nodeId: 'shop', profileId: antidetectProfileId('anti') });
+}
 
 const rows: [string, (t: ReturnType<typeof setup>) => Command[], string[]][] = [
   ['close a tab', () => [{ t: 'tab.close', windowId: 'w1', nodeId: 'today' }], ['today']],
@@ -74,6 +82,8 @@ const rows: [string, (t: ReturnType<typeof setup>) => Command[], string[]][] = [
   ['another tab, over a Peek', () => [{ t: 'tab.activate', windowId: 'w1', nodeId: 'today' }], ['peek']],
   ['another tab, in the other window', () => [{ t: 'tab.activate', windowId: 'w2', nodeId: 'job' }], []],
   ['another chord, over a Peek', () => [{ t: 'chord.activate', windowId: 'w1', chordId: 'errands' }], ['peek']],
+  ['stop an antidetect profile', (t) => (antidetect(t), [{ t: 'antidetect.pause', chordIds: ['anti'] }]), ['shop']],
+  ['put one in Eliminados', (t) => (antidetect(t), [{ t: 'antidetect.trash', chordIds: ['anti'], trashed: true }]), ['shop']],
   ['mute one', () => [{ t: 'tab.mute', nodeId: 'today', muted: true }], []],
 ];
 
@@ -156,6 +166,11 @@ describe('every place in main that closes a page is listed, with why it needn’
     const names = [...CLOSES].filter((name) => name !== 'tab.navigate').map((name) => name.replace('.', '\\.'));
     expect(found(new RegExp(`dispatch\\(\\s*\\{\\s*t: '(${names.join('|')})'`, 'g'))).toEqual(
       listed({
+        'antidetect/service.ts': [
+          ['antidetect.trash', 'one put back: it has no page'],
+          ['antidetect.trash', 'asked just before (onceMayDo)'],
+          ['chord.delete', 'a profile’s month in Eliminados is over: it was stopped as it went there'],
+        ],
         'browser.ts': [
           ['window.close', 'a window that was remembered but isn’t open: it has no page'],
           ['window.close', 'a private window that closed: asked as it closed (mayCloseWindow)'],

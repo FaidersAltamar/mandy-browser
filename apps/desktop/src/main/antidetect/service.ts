@@ -10,7 +10,13 @@ import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { app, screen, session as sessions, type AuthInfo, type AuthenticationResponseDetails, type Session, type WebContents } from 'electron';
 import {
+  antidetectOptions,
   antidetectProfileId,
+  generateSeed,
+  isTrashed,
+  numberedNames,
+  sortedChords,
+  TRASH_DAYS,
   identityOf,
   isAntidetect,
   isAntidetectProfile,
@@ -30,19 +36,23 @@ import {
   type ResolvedIdentity,
   type State,
 } from '@chord/core';
-import type { AntidetectView, CookiesResult, CreateSpacesResult, InvokeRequest, ProxyTest } from '@chord/ipc';
+import type { AntidetectEvent, AntidetectView, CookiesResult, CreateSpacesResult, InvokeRequest, ProxyTest, RendererCommand, SavedProxy } from '@chord/ipc';
 import { askPlace, PLACE_SERVICES, ProxyProblem } from './ask';
+import { ActivityLog, doneBetween } from './activity';
 import { exportCookies, importCookies } from './cookies';
 import { antidetectProfileOf, Fingerprint, markAntidetect } from './fingerprint';
 import { ModeIcon } from './icon';
 import { antidetectLook } from './look';
 import { Places } from './places';
+import { ProxyBook, type BookedProxy } from './proxy-book';
 import { addressOf, ProxyLogins } from './proxy-logins';
 
 /** What it asks of the browser, once there is one. */
 interface AntidetectBrowser {
   state(): State;
   dispatch(command: Command): void;
+  /** Once the pages it closes may go: at once, or when you leave. */
+  onceMayDo(command: Command, work: () => void): void;
   /** A space's proxy, as the chord menu sets it: its open pages asked first, with Undo. */
   setProxy(chordId: string, proxy: ProxySettings | null): void;
   /** The window a new space is shown in, and that it comes to the front. */
@@ -50,6 +60,10 @@ interface AntidetectBrowser {
   profileSession(profileId: ProfileId): Session;
   /** With Undo, as the chord menu's. */
   deleteSpace(chordId: string): void;
+  /** The front window went to the other version: the menus are its own. */
+  modeShown(): void;
+  /** `undo`: what its Deshacer does. */
+  toast(message: string, undo?: RendererCommand): void;
 }
 
 interface AntidetectDeps {
@@ -64,7 +78,11 @@ export class Antidetect {
   private readonly icon = new ModeIcon();
   private readonly fingerprint = new Fingerprint();
   private readonly logins = new ProxyLogins(join(app.getPath('userData'), 'Antidetect', 'proxy-logins.json'));
+  private readonly book = new ProxyBook(join(app.getPath('userData'), 'Antidetect', 'saved-proxies'));
+  private readonly activity = new ActivityLog(join(app.getPath('userData'), 'Antidetect', 'activity.json'));
   private readonly profiles = new WeakMap<Session, ProfileId>();
+  private shown = false;
+  private limits = '';
   private readonly places = new Places<Session>({
     proxyOf: (ses) => JSON.stringify(this.proxyOf(this.profiles.get(ses))),
     ask: (ses) => this.ask(ses),
@@ -78,6 +96,8 @@ export class Antidetect {
     this.browser = browser;
     const { chords, deletedChords } = browser.state();
     this.logins.keepOnly(new Set([...Object.values(chords), ...deletedChords.map((d) => d.chord)].map((c) => c.profileId)));
+    // Once the browser is made: a change can't be made while it's being.
+    setImmediate(() => this.emptyTrash());
   }
 
   private proxyOf(profileId: ProfileId | undefined): ProxySettings | null {
@@ -131,7 +151,19 @@ export class Antidetect {
     if (!this.browser) return;
     const state = this.browser.state();
     const front = state.windows[this.browser.window()?.id ?? ''];
-    this.icon.show(Boolean(front && isAntidetect(state.chords[front.activeChordId])));
+    const antidetect = Boolean(front && isAntidetect(state.chords[front.activeChordId]));
+    this.icon.show(antidetect);
+    if (antidetect !== this.shown) {
+      this.shown = antidetect;
+      this.browser.modeShown();
+    }
+    const { media, blocked } = antidetectOptions(state.settings);
+    const limits = JSON.stringify([media, blocked]);
+    if (limits !== this.limits) {
+      this.limits = limits;
+      this.fingerprint.setLimits(media, blocked);
+    }
+    if (before) this.activity.add(...doneBetween(before, state));
     if (!before || before.windows === state.windows) return;
     for (const [windowId, { activeChordId }] of Object.entries(state.windows)) {
       const was = before.windows[windowId];
@@ -171,7 +203,9 @@ export class Antidetect {
     },
     cookies: async ({ chordId, cookies }: InvokeRequest<'antidetect:cookies'>): Promise<CookiesResult> => {
       const chord = this.spaceOf(chordId);
-      return chord ? importCookies(this.browser!.profileSession(chord.profileId), cookies) : null;
+      const result = chord ? await importCookies(this.browser!.profileSession(chord.profileId), cookies) : null;
+      if (chord && result) this.activity.add({ chordId, name: chord.name, what: `Cookies importadas: ${result.added}` });
+      return result;
     },
     look: ({ chordId, name, color }: InvokeRequest<'antidetect:look'>): void => {
       if (!this.spaceOf(chordId)) return;
@@ -189,7 +223,9 @@ export class Antidetect {
     },
     export: async ({ chordId }: InvokeRequest<'antidetect:export'>): Promise<number | null> => {
       const chord = this.spaceOf(chordId);
-      return chord ? exportCookies(this.browser!.profileSession(chord.profileId), chord.name) : null;
+      const count = chord ? await exportCookies(this.browser!.profileSession(chord.profileId), chord.name) : null;
+      if (chord && count !== null) this.activity.add({ chordId, name: chord.name, what: `Cookies exportadas: ${count}` });
+      return count;
     },
     clear: async ({ chordId, what }: InvokeRequest<'antidetect:clear'>): Promise<void> => {
       const chord = this.spaceOf(chordId);
@@ -199,8 +235,106 @@ export class Antidetect {
       const extensions = ses.extensions.getAllExtensions().map((e) => `chrome-extension://${e.id}`);
       if (what === 'cache') await ses.clearCache();
       else await ses.clearData(extensions.length > 0 ? { excludeOrigins: extensions } : {});
+      this.activity.add({ chordId, name: chord.name, what: what === 'cache' ? 'Caché borrada' : 'Cookies y datos borrados' });
+    },
+    clearCaches: async (): Promise<void> => {
+      for (const chord of this.spaces()) await this.browser!.profileSession(chord.profileId).clearCache();
+    },
+    proxies: (): SavedProxy[] => this.book.all().map(({ id, name, proxy, login }) => ({ id, name, proxy, username: login?.username ?? null, usedBy: this.usersOf(proxy).map((c) => c.id) })),
+    keepProxies: ({ proxies }: InvokeRequest<'antidetect:keepProxies'>): { problem: string | null } => {
+      const kept: BookedProxy[] = [];
+      for (const asked of proxies) {
+        const was = this.book.all().find((p) => p.id === asked.id);
+        const login = asked.login === 'keep' ? (was?.login ?? null) : asked.login;
+        if (asked.proxy.mode !== 'server') return { problem: 'Un proxy guardado necesita un servidor y un puerto.' };
+        const problem = proxyLoginProblem(asked.proxy, login);
+        if (problem) return { problem };
+        kept.push({ id: was?.id ?? randomUUID(), name: asked.name.trim() || addressOf(asked.proxy)!, proxy: asked.proxy, login });
+      }
+      const moved = kept.flatMap((p) => {
+        const was = this.book.all().find((b) => b.id === p.id);
+        return was && JSON.stringify([was.proxy, was.login]) !== JSON.stringify([p.proxy, p.login]) ? this.usersOf(was.proxy).map((c) => ({ chordId: c.id, proxy: p })) : [];
+      });
+      this.book.put(kept);
+      for (const { chordId, proxy } of moved) this.handlers.proxy({ chordId, proxy: proxy.proxy, login: proxy.login });
+      return { problem: null };
+    },
+    forgetProxies: ({ ids }: InvokeRequest<'antidetect:forgetProxies'>): void => this.book.remove(ids),
+    useProxy: ({ chordId, proxyId }: InvokeRequest<'antidetect:useProxy'>): void => {
+      const saved = this.book.all().find((p) => p.id === proxyId);
+      if (saved) this.handlers.proxy({ chordId, proxy: saved.proxy, login: saved.login });
+    },
+    testSaved: ({ id }: InvokeRequest<'antidetect:testSaved'>): Promise<ProxyTest> => {
+      const saved = this.book.all().find((p) => p.id === id);
+      return saved ? this.handlers.test({ proxy: saved.proxy, login: saved.login }) : Promise.resolve({ ok: false, message: 'Ese proxy ya no está guardado.' });
+    },
+    activity: (): AntidetectEvent[] => this.activity.all(),
+    clearActivity: (): void => this.activity.clear(),
+    duplicate: async ({ chordId }: InvokeRequest<'antidetect:duplicate'>): Promise<void> => {
+      const chord = this.spaceOf(chordId);
+      if (!chord) return;
+      const { about, ...identity } = identityOf(this.browser!.state().settings, chord);
+      const { trashed: _, pinned: __, ...note } = about ?? {};
+      const [name] = numberedNames(`${chord.name} copia`, 1, this.spaces().map((c) => c.name));
+      const space: NewSpace = {
+        id: randomUUID(),
+        profileId: antidetectProfileId(randomUUID()),
+        name: name!,
+        icon: chord.icon,
+        theme: chord.theme,
+        // Another device: two profiles with the same one are told to be one person's.
+        identity: { ...identity, seed: generateSeed(), about: note },
+        proxy: chord.proxy ?? null,
+      };
+      const address = addressOf(chord.proxy);
+      if (address) this.logins.set(space.profileId, address, this.logins.for(chord.profileId, address));
+      this.browser!.dispatch({ t: 'antidetect.create', spaces: [space], windowId: null });
+    },
+    pause: ({ chordIds }: InvokeRequest<'antidetect:pause'>): void => {
+      const command = { t: 'antidetect.pause' as const, chordIds: chordIds.filter((id) => this.spaceOf(id)) };
+      this.browser!.onceMayDo(command, () => this.browser!.dispatch(command));
+    },
+    trash: ({ chordIds, trashed }: InvokeRequest<'antidetect:trash'>): void => {
+      const { settings } = this.browser!.state();
+      const spaces = chordIds.map((id) => this.spaceOf(id)).filter((c) => c !== null && isTrashed(settings, c) !== trashed) as Chord[];
+      if (spaces.length === 0) return;
+      const ids = spaces.map((c) => c.id);
+      if (!trashed) return this.browser!.dispatch({ t: 'antidetect.trash', chordIds: ids, trashed });
+      this.browser!.onceMayDo({ t: 'antidetect.trash', chordIds: ids, trashed }, () => {
+        this.browser!.dispatch({ t: 'antidetect.trash', chordIds: ids, trashed });
+        this.browser!.toast(ids.length === 1 ? `“${spaces[0]!.name}” está en Eliminados` : `${ids.length} perfiles están en Eliminados`, { t: 'antidetect.trash', chordIds: ids, trashed: false });
+      });
     },
   };
+
+  /** The window goes to a profile: its last tab, or its start page. */
+  start(windowId: string, chordId: string): void {
+    const { browser } = this;
+    if (!browser || !this.spaceOf(chordId)) return;
+    browser.dispatch({ t: 'chord.activate', windowId, chordId });
+    const state = browser.state();
+    if (state.windows[windowId]?.activeChordId !== chordId || state.windows[windowId].activeTab[chordId]) return;
+    const [last] = nodesOfChord(state, chordId)
+      .filter((n) => n.kind === 'tab')
+      .sort((a, b) => b.lastActiveAt - a.lastActiveAt);
+    if (last) browser.dispatch({ t: 'tab.activate', windowId, nodeId: last.id });
+  }
+
+  private spaces(): Chord[] {
+    return sortedChords(this.browser!.state()).filter(isAntidetect);
+  }
+
+  private usersOf(proxy: ProxySettings): Chord[] {
+    const same = (p: ProxySettings | null | undefined) => p?.mode === 'server' && proxy.mode === 'server' && p.server.scheme === proxy.server.scheme && addressOf(p) === addressOf(proxy);
+    return this.spaces().filter((c) => same(c.proxy));
+  }
+
+  /** Those put in *Eliminados* long enough ago go for good. */
+  private emptyTrash(): void {
+    const { settings } = this.browser!.state();
+    const old = Date.now() - TRASH_DAYS * 24 * 60 * 60 * 1000;
+    for (const { id } of this.spaces()) if ((settings.identity.chords[id]?.about?.trashed ?? Infinity) < old) this.browser!.dispatch({ t: 'chord.delete', chordId: id });
+  }
 
   private spaceOf(chordId: string): Chord | null {
     const chord = this.browser?.state().chords[chordId];
@@ -211,8 +345,15 @@ export class Antidetect {
     return resolveIdentity(identityOf(this.browser!.state().settings, chord), { chrome: process.versions.chrome, host: this.host(), place })!;
   }
 
-  private async create(asked: InvokeRequest<'antidetect:create'>['spaces']): Promise<CreateSpacesResult> {
+  private async create(wanted: InvokeRequest<'antidetect:create'>['spaces']): Promise<CreateSpacesResult> {
     const browser = this.browser!;
+    const book = this.book.all();
+    // Never made without its proxy: it would go out with this computer's address.
+    if (wanted.some((w) => w.saved && !book.some((p) => p.id === w.saved))) return { ids: [], cookies: null, problem: 'Ese proxy ya no está guardado.' };
+    const asked = wanted.map((w) => {
+      const saved = book.find((p) => p.id === w.saved);
+      return saved ? { ...w, proxy: saved.proxy, login: saved.login } : w;
+    });
     const none = (problem: string): CreateSpacesResult => ({ ids: [], cookies: null, problem });
     for (const { proxy, login } of asked) {
       const problem = proxyLoginProblem(proxy, login);

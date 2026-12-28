@@ -1,13 +1,14 @@
 /** A new antidetect space, step by step: its name, its system, its proxy and its cookies. Nothing is made before the last. */
-import { generateSeed, SYSTEM_NAMES, type SystemId } from '@chord/core';
-import type { CreateSpacesResult, SettingsSnapshot } from '@chord/ipc';
+import { generateSeed, isAntidetect, startPage, SYSTEM_NAMES, type SystemId } from '@chord/core';
+import type { CreateSpacesResult, SavedProxy, SettingsSnapshot } from '@chord/ipc';
 import type { PresetId } from '@chord/tokens';
 import { useState } from 'react';
 import { api } from '../settings/api';
 import { Segmented, SectionHeader } from '../settings/controls';
 import settings from '../settings/Settings.module.css';
 import styles from './antidetect.module.css';
-import { ColorChoice, CookieFields, cookieBytes, cookiesText, Field, NO_COOKIES, NO_PROXY, ProxyFields, ProxyTester, readDraft, SystemChoice } from './parts';
+import { ColorChoice, colorAt, CookieFields, cookieBytes, cookiesText, Field, NO_COOKIES, NO_PROXY, ProxyFields, ProxyTester, readDraft, SystemChoice } from './parts';
+import { SavedProxyChoice, useProxies } from './Proxies';
 
 const STEPS = ['Nombre', 'Sistema', 'Proxy', 'Cookies', 'Resumen'] as const;
 
@@ -15,23 +16,27 @@ export function NewSpace({ snapshot, host, onClose }: { snapshot: SettingsSnapsh
   const { every } = snapshot.settings.identity;
   const [step, setStep] = useState(0);
   const [name, setName] = useState('');
-  const [color, setColor] = useState<PresetId>('harbor');
+  const [color, setColor] = useState<PresetId>(() => colorAt(snapshot.chords.filter(isAntidetect).length));
+  const [typedStart, setStart] = useState('');
+  const start = startPage(typedStart);
   const [system, setSystem] = useState<SystemId>(every.preset === 'random' ? host : (every.preset as SystemId));
   const [proxy, setProxy] = useState(NO_PROXY);
   const [cookies, setCookies] = useState(NO_COOKIES);
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<CreateSpacesResult | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
-  const typed = readDraft(proxy);
+  const { proxies } = useProxies();
+  const [saved, setSaved] = useState<SavedProxy | null>(null);
+  const typed = proxy.on && saved ? { proxy: saved.proxy, login: null, problem: null } : readDraft(proxy);
   const last = step === STEPS.length - 1;
   // A proxy that's wanted and can't be used stops here: the space would go out with this computer's address.
-  const stuck = step === 2 && typed.problem !== null;
+  const stuck = (step === 2 && typed.problem !== null) || (step === 0 && typedStart.trim() !== '' && !start);
 
   const create = async () => {
     setBusy(true);
     setFailed(null);
     const result = await api.antidetect
-      .create([{ name, color, identity: { ...every, on: true, preset: system, seed: generateSeed() }, proxy: typed.proxy, login: typed.login, cookies: cookieBytes(cookies) }])
+      .create([{ name, color, identity: { ...every, on: true, preset: system, seed: generateSeed(), ...(start ? { about: { start } } : {}) }, proxy: typed.proxy, login: typed.login, saved: proxy.on && saved ? saved.id : null, cookies: cookieBytes(cookies) }])
       .catch((): CreateSpacesResult => ({ ids: [], cookies: null, problem: 'No se pudo crear el perfil.' }));
     setBusy(false);
     if (result.problem) setFailed(result.problem);
@@ -75,6 +80,9 @@ export function NewSpace({ snapshot, host, onClose }: { snapshot: SettingsSnapsh
             <Field label="Nombre">
               <input className={styles.input} value={name} maxLength={64} placeholder="Perfil antidetect" aria-label="Nombre del perfil" autoFocus onChange={(e) => setName(e.target.value)} />
             </Field>
+            <Field label="Página de inicio" note="La que abre al iniciarse, y su icono en la lista. Puedes dejarla vacía." problem={typedStart.trim() && !start ? 'Escribe una dirección, como facebook.com.' : null}>
+              <input className={styles.input} value={typedStart} maxLength={2000} placeholder="facebook.com" aria-label="Página de inicio" onChange={(e) => setStart(e.target.value)} />
+            </Field>
             <Field label="Color">
               <ColorChoice value={color} onChange={setColor} />
             </Field>
@@ -100,10 +108,15 @@ export function NewSpace({ snapshot, host, onClose }: { snapshot: SettingsSnapsh
             </Field>
             {proxy.on && (
               <>
-                <ProxyFields draft={proxy} onChange={setProxy} />
-                <Field label="Prueba">
-                  <ProxyTester draft={proxy} />
-                </Field>
+                <SavedProxyChoice snapshot={snapshot} proxies={proxies} value={saved?.id ?? ''} onChange={setSaved} />
+                {!saved && (
+                  <>
+                    <ProxyFields draft={proxy} onChange={setProxy} />
+                    <Field label="Prueba">
+                      <ProxyTester draft={proxy} />
+                    </Field>
+                  </>
+                )}
               </>
             )}
           </>
@@ -116,7 +129,7 @@ export function NewSpace({ snapshot, host, onClose }: { snapshot: SettingsSnapsh
             <dt>Sistema</dt>
             <dd>{SYSTEM_NAMES[system]} · Chrome</dd>
             <dt>Proxy</dt>
-            <dd>{typed.proxy?.mode === 'server' ? `${typed.proxy.server.host}:${typed.proxy.server.port}${typed.login ? ' · con usuario' : ''}` : 'Sin proxy propio'}</dd>
+            <dd>{typed.proxy?.mode === 'server' ? `${typed.proxy.server.host}:${typed.proxy.server.port}${typed.login || saved?.username ? ' · con usuario' : ''}` : 'Sin proxy propio'}</dd>
             <dt>Cookies</dt>
             <dd>{cookies.file ?? (cookieBytes(cookies) ? 'Pegadas' : 'Ninguna')}</dd>
           </dl>

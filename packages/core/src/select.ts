@@ -1,19 +1,23 @@
 /** Read-only queries over State, shared by main and renderers. */
+import { isTrashed } from './antidetect/identity';
 import { isAntidetectProfile } from './antidetect/profile';
-import { MAX_FAVORITES, type Chord, type ChordId, type Download, type Favorite, type NodeId, type Section, type SidebarNode, type State, type TabNode, type WindowId } from './model';
+import { MAX_FAVORITES, type Chord, type ChordId, type Download, type Favorite, type NodeId, type ProfileId, type Section, type SidebarNode, type State, type TabNode, type WindowId } from './model';
 import { childrenIndex, hasNode, nodeOf, nodesOfChord } from './nodes';
 import { placeKey } from './rank';
 import { shownTabs, splitOf } from './split';
 
-/** Every tab of a chord in visual order: pinned (depth-first through folders and splits), then Today. To read (in a draft, see `nodeList`). */
-export function tabsInOrder(state: State, chordId: ChordId): TabNode[] {
+/**
+ * Every tab of a chord in visual order: pinned (depth-first through folders and splits), then Today. To read (in a draft, see `nodeList`).
+ * `closed`: those in closed folders too (the antidetect version's row of tabs has no folders to open).
+ */
+export function tabsInOrder(state: State, chordId: ChordId, closed = isAntidetect(state.chords[chordId])): TabNode[] {
   const out: TabNode[] = [];
   const childrenOf = childrenIndex(state, chordId);
   const walk = (section: Section, parentId: NodeId | null) => {
     for (const node of childrenOf(section, parentId)) {
       if (node.kind === 'tab') out.push(node);
       // A split's panes are always in order (its row lists them when opened); a closed folder's aren't.
-      else if (node.kind === 'split' || !node.collapsed) walk(section, node.id);
+      else if (node.kind === 'split' || closed || !node.collapsed) walk(section, node.id);
     }
   };
   walk('pinned', null);
@@ -76,15 +80,15 @@ export function sortedFavorites(state: State): Favorite[] {
   return Object.values(state.favorites).sort((a, b) => (a.rank < b.rank ? -1 : a.rank > b.rank ? 1 : a.id < b.id ? -1 : 1));
 }
 
-/** Whether a favorite shows in a chord's row: shared by every chord, or that chord's own. */
-const favoriteIn = (favorite: Pick<Favorite, 'chordId'>, chordId: ChordId): boolean => !favorite.chordId || favorite.chordId === chordId;
+/** Whether a favorite shows in a chord's row: shared by every normal chord, or that chord's own. An antidetect one has only its own. */
+const favoriteIn = (state: Pick<State, 'chords'>, favorite: Pick<Favorite, 'chordId'>, chordId: ChordId): boolean => (favorite.chordId ? favorite.chordId === chordId : !isAntidetect(state.chords[chordId]));
 
-/** Whether two favorites, by where they belong (a chord, or every chord: null), would ever share a row. */
-const favoritesMeet = (a: ChordId | null | undefined, b: ChordId | null | undefined): boolean => !a || !b || a === b;
+/** Whether two favorites, by where they belong (a chord, or every normal chord: null), would ever share a row. */
+const favoritesMeet = (state: Pick<State, 'chords'>, a: ChordId | null | undefined, b: ChordId | null | undefined): boolean => a === b || (a ? !b && !isAntidetect(state.chords[a]) : !b || !isAntidetect(state.chords[b]));
 
 /** A chord's Favorites row in order: the shared ones and its own. */
 export function favoritesFor(state: State, chordId: ChordId): Favorite[] {
-  return sortedFavorites(state).filter((f) => favoriteIn(f, chordId));
+  return sortedFavorites(state).filter((f) => favoriteIn(state, f, chordId));
 }
 
 /**
@@ -94,11 +98,11 @@ export function favoritesFor(state: State, chordId: ChordId): Favorite[] {
  */
 export function favoriteFits(state: Pick<State, 'favorites' | 'chords'>, url: string, chordId: ChordId | null, except?: string): 'fits' | 'taken' | 'full' {
   const others = Object.values(state.favorites).filter((f) => f.id !== except);
-  if (others.some((f) => f.url === url && favoritesMeet(f.chordId, chordId))) return 'taken';
-  const shared = others.filter((f) => !f.chordId).length;
+  if (others.some((f) => f.url === url && favoritesMeet(state, f.chordId, chordId))) return 'taken';
+  const shared = chordId && isAntidetect(state.chords[chordId]) ? 0 : others.filter((f) => !f.chordId).length;
   const own = (id: ChordId) => others.filter((f) => f.chordId === id).length;
   // A chord's own goes in its row; a shared one in every row, so the fullest decides.
-  const fullest = chordId ? own(chordId) : Math.max(0, ...Object.keys(state.chords).map(own));
+  const fullest = chordId ? own(chordId) : Math.max(0, ...Object.keys(state.chords).filter((id) => !isAntidetect(state.chords[id])).map(own));
   return shared + fullest >= MAX_FAVORITES ? 'full' : 'fits';
 }
 
@@ -138,8 +142,17 @@ export function sortedChords(state: State): Chord[] {
 /** The last rank of all your chords, of both modes: a new one goes after it, so no two ever share one. */
 export const lastChordRank = (state: State): string | null => sortedChords(state).reduce<string | null>((last, c) => (last === null || c.rank > last ? c.rank : last), null);
 
-/** Your chords of the same mode as this one, in order. */
-export const chordsLike = (state: State, chord: Pick<Chord, 'profileId'> | undefined): Chord[] => sortedChords(state).filter((c) => isAntidetect(c) === isAntidetect(chord));
+/** Your chords of the same mode as this one, in order: none in *Eliminados*. */
+export const chordsLike = (state: State, chord: Pick<Chord, 'profileId'> | undefined): Chord[] => sortedChords(state).filter((c) => isAntidetect(c) === isAntidetect(chord) && !isTrashed(state.settings, c));
+
+/**
+ * Whose history, archive and downloads a chord's are: an antidetect one's own (its sign-ins' id), kept apart from every
+ * other's and never synced; undefined, the ones every normal chord shares.
+ */
+export const ownRecords = (state: Pick<State, 'chords'>, chordId: ChordId | null | undefined): ProfileId | undefined => {
+  const chord = chordId ? state.chords[chordId] : undefined;
+  return isAntidetect(chord) ? chord!.profileId : undefined;
+};
 
 export const isPrivateWindow = (state: State, windowId: WindowId): boolean => Boolean(state.windows[windowId]?.private);
 export const isPrivateChord = (state: State, chordId: ChordId): boolean => Boolean(state.chords[chordId]?.private);
@@ -168,10 +181,11 @@ export function chordsFor(state: State, windowId: WindowId): Chord[] {
   return chordsLike(state, win ? state.chords[win.activeChordId] : undefined);
 }
 
-/** The downloads a window lists: a private window's own, or everything not from a private window. */
+/** The downloads a window lists: a private window's own, its antidetect space's own, or those of every normal chord. */
 export function downloadsFor(state: State, windowId: WindowId): Download[] {
-  const priv = isPrivateWindow(state, windowId);
-  return Object.values(state.downloads).filter((d) => (priv ? d.privateWindow === windowId : !d.privateWindow));
+  const win = state.windows[windowId];
+  const own = ownRecords(state, win?.activeChordId);
+  return Object.values(state.downloads).filter((d) => (win?.private ? d.privateWindow === windowId : !d.privateWindow && d.profileId === own));
 }
 
 /**

@@ -41,7 +41,7 @@
  * and a mini window's pages are covered as a tab's are. A normal space is never touched: its real device shows.
  */
 import type { Session, WebContents } from 'electron';
-import { type ProfileId, fingerprintScript, type ResolvedIdentity } from '@chord/core';
+import { type MediaLimit, type ProfileId, fingerprintScript, type ResolvedIdentity } from '@chord/core';
 import { keepOwnAgent } from '../google-sign-in-agent';
 
 interface Spoofed {
@@ -49,6 +49,8 @@ interface Spoofed {
   mine: boolean;
   /** What to put back on each session when another page's end takes it off: a process has one timezone and one locale. */
   sessions: Map<string | undefined, () => void>;
+  /** What it's kept from loading, said again on each session: it changed. */
+  limit?: () => void;
 }
 
 /** The debugger sessions this file made, by page: no other client's business. */
@@ -79,6 +81,26 @@ function sessionAgent(ses: Session, r: ResolvedIdentity): void {
 
 export class Fingerprint {
   private readonly pages = new Map<WebContents, Spoofed>();
+  /** What no antidetect page loads (core's AntidetectOptions), as the debugger's Fetch takes it. */
+  private limits: { urlPattern: string; resourceType?: string }[] = [];
+  private blocked: readonly string[] = [];
+
+  private kept(type: unknown, url: string): boolean {
+    if (type !== 'Document') return true;
+    const host = URL.parse(url)?.hostname ?? '';
+    return this.blocked.some((b) => host === b || host.endsWith(`.${b}`));
+  }
+
+  /** Pages open now too, from what they load next. */
+  setLimits(media: MediaLimit, blocked: readonly string[]): void {
+    this.blocked = blocked;
+    this.limits = [
+      ...(media === 'none' ? [] : ['Media', ...(media === 'all' ? ['Image'] : [])].map((resourceType) => ({ urlPattern: '*', resourceType }))),
+      // A pattern can't tell a site's address from one that names it (`?to=https://site.example/`), nor its port: kept() does.
+      ...blocked.map((host) => ({ urlPattern: `*${host}*`, resourceType: 'Document' })),
+    ];
+    for (const [contents, { limit }] of this.pages) if (!contents.isDestroyed() && contents.debugger.isAttached()) limit?.();
+  }
 
   /**
    * A page is made (service.ts, your tabs only): it's spoofed for its whole life. `device` is read again after `wait`,
@@ -132,6 +154,10 @@ export class Fingerprint {
         // A frame or a worker can go at any moment, its session with it.
         if (!sessionId && !contents.isDestroyed()) console.error(`Identity: ${method} failed:`, error);
       });
+    const limit = (sessionId?: string) => send(this.limits.length > 0 ? 'Fetch.enable' : 'Fetch.disable', this.limits.length > 0 ? { patterns: this.limits } : {}, sessionId);
+    spoofed.limit = () => {
+      for (const sessionId of spoofed.sessions.keys()) void limit(sessionId);
+    };
     const source = fingerprintScript(r);
     const agent = {
       userAgent: r.ua ?? contents.getUserAgent(),
@@ -151,6 +177,7 @@ export class Fingerprint {
         ...(r.ua || r.acceptLanguage ? [send('Emulation.setUserAgentOverride', agent, sessionId)] : []),
         ...place(),
         ...(r.location ? [send('Emulation.setGeolocationOverride', { ...r.location, accuracy: 100 }, sessionId)] : []),
+        ...(this.limits.length > 0 ? [limit(sessionId)] : []),
         send('Page.enable', {}, sessionId),
         send('Page.addScriptToEvaluateOnNewDocument', { source, runImmediately: true }, sessionId),
       ];
@@ -163,7 +190,14 @@ export class Fingerprint {
     const own = new Set<string>();
     made.set(contents, own);
     debug.on('message', (_event, method: string, params: unknown, from?: string) => {
-      const p = params as { sessionId?: string; targetInfo?: { type?: string } };
+      const p = params as { sessionId?: string; requestId?: string; resourceType?: string; request?: { url: string }; targetInfo?: { type?: string } };
+      if (method === 'Fetch.requestPaused') {
+        // Only what's kept from loading is ever asked about (setLimits). No other client holds an antidetect page's: the assistant and agents have none.
+        if (from && !own.has(from)) return;
+        if (this.kept(p.resourceType, p.request?.url ?? '')) void send('Fetch.failRequest', { requestId: p.requestId, errorReason: 'BlockedByClient' }, from || undefined);
+        else void send('Fetch.continueRequest', { requestId: p.requestId }, from || undefined);
+        return;
+      }
       if (!from || !own.has(from) || !p.sessionId) return;
       const { sessionId } = p;
       if (method === 'Target.detachedFromTarget') {

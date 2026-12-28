@@ -7,3 +7,4 @@ export * from './place';
 export * from './cookies';
 export * from './proxy-line';
 export * from './create';
+export * from './options';

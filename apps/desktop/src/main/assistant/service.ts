@@ -66,6 +66,8 @@ import {
   userTurnText,
   uuidv7,
   nodeOf,
+  isAntidetect,
+  ownRecords,
   nextReplyText,
   replyBlockStart,
   nodeList,
@@ -576,7 +578,9 @@ export class AssistantService {
   }
 
   private isPrivateChord(chordId: string): boolean {
-    return Boolean(this.browser.store.state.chords[chordId]?.private);
+    const chord = this.browser.store.state.chords[chordId];
+    // Nor in an antidetect profile: the assistant is the normal version's.
+    return Boolean(chord?.private) || isAntidetect(chord);
   }
 
   /** The thread a chord's panel shows, loading it (or the choice of a fresh one) the first time. */
@@ -2799,13 +2803,13 @@ export class AssistantService {
     const allowed = (url: string, chordId?: string) =>
       !isNeverReadable(url, this.settings.neverSites) && !(chordId && (this.settings.offChords.includes(chordId) || this.isPrivateChord(chordId)));
     if (tool === 'search_history') {
-      const result = await this.persistence.search(query, state.chordId);
+      const result = await this.persistence.search(query, state.chordId, ownRecords(this.browser.store.state, state.chordId));
       return result.history
         .filter((h) => allowed(h.url))
         .slice(0, 20)
         .map((h) => ({ title: h.title, url: h.url, last_visit: new Date(h.lastVisitAt).toISOString() }));
     }
-    const page = await this.persistence.archiveList(query, 40);
+    const page = await this.persistence.archiveList(query, 40, ownRecords(this.browser.store.state, state.chordId));
     return page.items
       .filter((a) => allowed(a.url, a.chordId))
       .slice(0, 20)

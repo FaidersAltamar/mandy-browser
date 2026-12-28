@@ -16,7 +16,6 @@ import {
   type ActionId,
   type Chord,
   type ChordThemeSpec,
-  type Identity,
   type ShortcutOverrides,
   type State,
 } from '@chord/core';
@@ -27,7 +26,6 @@ import { useDroppable } from '@dnd-kit/react';
 import { ChevronDown, Download, EyeOff, FolderPlus, KeyRound, Layers, Network, Palette, Plus, SquarePlus, VenetianMask, X } from 'lucide-react';
 import { motion, useIsPresent, type MotionValue, type Transition } from 'motion/react';
 import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode, type Ref } from 'react';
-import { IdentitySign } from '../antidetect/ShellParts';
 import { useRestoreFocus, useRoving } from '../shared/a11y';
 import { ChordIcon } from '../shared/ChordIcon';
 import { INSTANT } from '../shared/motion';
@@ -224,13 +222,11 @@ export function ChordHeader({
   info,
   edit,
   onDone,
-  identity,
   pinnedCount = 0,
 }: {
   chord: Chord | undefined;
   info: SystemInfo;
   /** The device it shows (an antidetect space's). */
-  identity: Identity;
   /** Rows at Pinned's top level: with any, the header can put Pinned away. */
   pinnedCount?: number;
   /** Started from outside (a new chord, the chord menu). */
@@ -325,7 +321,6 @@ export function ChordHeader({
           {chord?.name ?? ''}
         </span>
       )}
-      {chord && isAntidetect(chord) && <IdentitySign chordId={chord.id} identity={identity} />}
       {chord && chord.profileId !== DEFAULT_PROFILE && !isAntidetect(chord) && (
         <span className={styles.signIns} role="img" aria-label="Tiene sus propios inicios de sesión" title="Tiene sus propios inicios de sesión">
           <KeyRound size={12} strokeWidth={2} aria-hidden />

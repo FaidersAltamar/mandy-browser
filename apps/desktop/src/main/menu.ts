@@ -31,7 +31,7 @@ const toAccelerator = (keys: string) =>
     .join('+');
 
 /** Every key combination for an action (with your changes), as Electron accelerators (first is the primary). */
-function acceleratorsFor(id: ActionId, p: Platform = platform): string[] {
+export function acceleratorsFor(id: ActionId, p: Platform = platform): string[] {
   const shortcut = shortcutById(id);
   return shortcut ? keysFor(shortcut, p, shortcutOverrides()).map(toAccelerator) : [];
 }
@@ -44,7 +44,7 @@ export function acceleratorFor(id: ActionId, p: Platform = platform): string | u
 const ISSUES_URL = 'https://github.com/FaidersAltamar/mandy-browser/issues/new';
 
 /** Page-first actions Chord can't do yet: they get no key here, so the page keeps it. */
-const NOT_BUILT: ReadonlySet<ActionId> = new Set(['nav.stop', 'page.save', 'app.downloads']);
+export const NOT_BUILT: ReadonlySet<ActionId> = new Set(['nav.stop', 'page.save', 'app.downloads']);
 
 /** The options menu's width at 100% scale on Windows 11, measured from a capture; used to right-align it. */
 export const OPTIONS_MENU_WIDTH = 230;

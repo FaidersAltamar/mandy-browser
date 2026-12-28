@@ -1,0 +1,471 @@
+/* The antidetect version's window: its rows over the page, and its panel of profiles. Tokens only. */
+
+.rows {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--color-item-hover);
+  -webkit-app-region: drag;
+}
+
+.rows button,
+.tab {
+  -webkit-app-region: no-drag;
+}
+
+:global(:root) [data-overlay] .rows {
+  -webkit-app-region: no-drag;
+}
+
+/* ---------- The open profile's tabs ---------- */
+
+.tabRow {
+  display: flex;
+  gap: var(--space-1);
+  align-items: center;
+  box-sizing: border-box;
+  block-size: var(--size-strip);
+  padding-inline: calc(var(--space-2) + var(--chrome-reserved-left))
+    calc(var(--space-2) + var(--chrome-reserved-right));
+}
+
+.profilesButton {
+  display: flex;
+  flex: none;
+  gap: var(--space-2);
+  align-items: center;
+  block-size: var(--size-icon-button);
+  padding-inline: var(--space-2);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-fg);
+  font: var(--text-label);
+}
+
+.tabs {
+  display: flex;
+  flex: 0 1 auto;
+  align-self: stretch;
+  gap: var(--space-1);
+  align-items: end;
+  min-inline-size: 0;
+  overflow: auto hidden;
+  scrollbar-width: none;
+}
+
+.tab {
+  position: relative;
+  display: flex;
+  flex: 0 1 var(--size-slider-width);
+  align-items: center;
+  box-sizing: border-box;
+  min-inline-size: calc(var(--size-slider-width) * 0.4);
+  block-size: calc(var(--size-strip) - var(--space-1));
+  padding-inline-end: var(--space-1);
+  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+  color: var(--color-fg-muted);
+}
+
+.tab[data-pinned] {
+  flex: none;
+  min-inline-size: 0;
+}
+
+.tab:hover {
+  background: var(--color-item-hover);
+}
+
+.tab[data-active] {
+  background: var(--color-item-active-bg);
+  color: var(--color-fg);
+}
+
+/* Where what's dragged would go. */
+.tab[data-over]::after {
+  position: absolute;
+  inset-block: var(--space-1);
+  inset-inline-start: 0;
+  inline-size: var(--size-focus-ring);
+  background: var(--color-accent);
+  content: "";
+}
+
+.tab[data-over="after"]::after {
+  inset-inline: auto 0;
+}
+
+.tabOpen {
+  display: flex;
+  flex: 1;
+  gap: var(--space-2);
+  align-items: center;
+  align-self: stretch;
+  min-inline-size: 0;
+  padding-inline: var(--space-2);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: inherit;
+  font: var(--text-small);
+  text-align: start;
+}
+
+.tabTitle {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tab[data-active] .tabTitle {
+  font: var(--text-label);
+}
+
+.tabTool,
+.cardTool {
+  display: grid;
+  flex: none;
+  place-items: center;
+  inline-size: var(--size-hit-min);
+  block-size: var(--size-hit-min);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--color-fg-muted);
+}
+
+.icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  inline-size: var(--size-icon-button);
+  block-size: var(--size-icon-button);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-fg-muted);
+}
+
+.icon[aria-pressed="true"] {
+  color: var(--color-accent);
+}
+
+.icon:disabled {
+  opacity: 0.4;
+}
+
+.profilesButton:hover,
+.icon:hover:not(:disabled),
+.cardTool:hover,
+.tabTool:hover {
+  background: var(--color-item-hover);
+  color: var(--color-fg);
+}
+
+/* ---------- Its address ---------- */
+
+.addressRow {
+  display: flex;
+  gap: var(--space-1);
+  align-items: center;
+  box-sizing: border-box;
+  block-size: var(--size-strip);
+  padding-inline: var(--space-2);
+  background: var(--color-item-active-bg);
+}
+
+.address {
+  display: flex;
+  flex: 1;
+  gap: var(--space-2);
+  align-items: center;
+  min-inline-size: 0;
+  block-size: var(--size-icon-button);
+  margin-inline: var(--space-1);
+  padding-inline: var(--space-3);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: var(--color-item-hover);
+  color: var(--color-fg);
+  font: var(--text-body);
+}
+
+.address > svg {
+  flex: none;
+  color: var(--color-fg-muted);
+}
+
+.profilesButton[aria-expanded="true"] > svg {
+  color: var(--color-accent);
+}
+
+.addressText {
+  flex: 1;
+  overflow: hidden;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.addressText[data-empty] {
+  color: var(--color-fg-muted);
+}
+
+/* ---------- Its favorites ---------- */
+
+.favorites {
+  display: flex;
+  gap: var(--space-1);
+  align-items: center;
+  box-sizing: border-box;
+  block-size: var(--size-row);
+  padding-inline: var(--space-2);
+  overflow: hidden;
+  background: var(--color-item-active-bg);
+}
+
+.none {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  padding-inline: var(--space-2);
+  color: var(--color-fg-subtle);
+  font: var(--text-small);
+}
+
+.favorite {
+  display: flex;
+  flex: 0 1 auto;
+  gap: var(--space-2);
+  align-items: center;
+  min-inline-size: var(--size-icon-button);
+  max-inline-size: calc(var(--size-slider-width) * 0.8);
+  block-size: var(--size-hit-min);
+  padding-inline: var(--space-2);
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--color-fg);
+  font: var(--text-small);
+}
+
+.favorite:hover {
+  background: var(--color-item-hover);
+}
+
+/* ---------- The profiles ---------- */
+
+.panel {
+  position: absolute;
+  inset-block: var(--frame-top) 0;
+  inset-inline-start: 0;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  inline-size: var(--size-sidebar-width);
+  padding-inline: var(--space-2);
+}
+
+.panelHead {
+  display: flex;
+  flex: none;
+  gap: var(--space-1);
+  align-items: center;
+  block-size: var(--size-footer);
+}
+
+.panelTitle {
+  margin: 0;
+  padding-inline-start: var(--space-2);
+  color: var(--color-fg);
+  font: var(--text-label);
+}
+
+.count {
+  margin-inline-end: auto;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-full);
+  background: var(--color-item-hover);
+  color: var(--color-fg-muted);
+  font: var(--text-small);
+}
+
+.search {
+  box-sizing: border-box;
+  flex: none;
+  min-inline-size: 0;
+  block-size: var(--size-icon-button);
+  margin-block-end: var(--space-2);
+  padding-inline: var(--space-2);
+  border: 0;
+  border-radius: var(--radius-sm);
+  outline: 0;
+  background: var(--color-item-hover);
+  color: var(--color-fg);
+  font: var(--text-small);
+}
+
+.search:focus-visible {
+  box-shadow: 0 0 0 var(--size-focus-ring) var(--color-focus-ring);
+}
+
+.filters {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding-block-end: var(--space-2);
+}
+
+.check {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  padding-inline: var(--space-2);
+  color: var(--color-fg-muted);
+  font: var(--text-small);
+}
+
+.list {
+  flex: 1;
+  min-block-size: 0;
+  overflow: hidden auto;
+  scrollbar-color: var(--color-divider) transparent;
+  scrollbar-width: thin;
+}
+
+.group {
+  margin: var(--space-2) 0 var(--space-1);
+  padding-inline: var(--space-2);
+  color: var(--color-fg-subtle);
+  font: var(--text-small);
+}
+
+.total {
+  margin: var(--space-3) 0;
+  color: var(--color-fg-subtle);
+  font: var(--text-small);
+  text-align: center;
+}
+
+.card {
+  position: relative;
+  display: flex;
+  align-items: center;
+  margin-block-end: var(--space-2);
+  padding-inline-end: var(--space-2);
+  border-radius: var(--radius-md);
+  background: var(--color-item-hover);
+}
+
+.card[data-current] {
+  background: var(--color-item-active-bg);
+  box-shadow:
+    inset 0 0 0 var(--size-hairline) var(--color-divider),
+    var(--shadow-raised);
+}
+
+.card[data-over]::after {
+  position: absolute;
+  inset-block-start: calc(var(--space-1) * -1);
+  inset-inline: var(--space-2);
+  block-size: var(--size-focus-ring);
+  background: var(--color-accent);
+  content: "";
+}
+
+.card[data-over="after"]::after {
+  inset-block: auto calc(var(--space-1) * -1);
+}
+
+.cardOpen {
+  display: flex;
+  flex: 1;
+  gap: var(--space-3);
+  align-items: center;
+  min-inline-size: 0;
+  padding: var(--space-2) var(--space-3);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--color-fg);
+  font: var(--text-body);
+  text-align: start;
+}
+
+.cardText {
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 0;
+}
+
+.cardName,
+.cardNote {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.card[data-current] .cardName {
+  font: var(--text-label);
+}
+
+.cardNote {
+  color: var(--color-fg-muted);
+  font: var(--text-small);
+}
+
+/* Its settings show with the pointer or the keyboard on its card. */
+.card:not(:hover) .cardTool[data-quiet]:not(:focus-visible) {
+  opacity: 0;
+}
+
+.foot {
+  display: flex;
+  flex: none;
+  gap: var(--space-1);
+  align-items: center;
+  justify-content: space-between;
+  block-size: var(--size-footer);
+}
+
+.add {
+  display: flex;
+  flex: none;
+  gap: var(--space-2);
+  align-items: center;
+  block-size: var(--size-row);
+  padding-inline: var(--space-4);
+  border: 0;
+  border-radius: var(--radius-full);
+  background: var(--color-item-active-bg);
+  box-shadow: var(--shadow-raised);
+  color: var(--color-fg);
+  font: var(--text-label);
+}
+
+/* ---------- No tab on screen ---------- */
+
+.paused {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  align-items: center;
+  max-inline-size: calc(var(--size-slider-width) * 2);
+  text-align: center;
+}
+
+.pausedTitle {
+  margin: 0;
+  font: var(--text-heading);
+}
+
+.pausedText {
+  margin: 0 0 var(--space-4);
+  color: var(--color-fg-muted);
+  font: var(--text-body);
+}

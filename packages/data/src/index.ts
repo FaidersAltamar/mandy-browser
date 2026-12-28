@@ -179,7 +179,7 @@ export interface NavState {
  * History and archive happenings: appended, never coalesced (every visit
  * counts). They're written in the same transaction as the batch they arrive with.
  */
-export type HistoryEvent =
+export type HistoryEvent = (
   | { k: 'visit'; url: string; title: string; at: number }
   | { k: 'title'; url: string; title: string }
   /** A command bar pick: learned for `text` in the chord, and a typed use of `address` if it has one. */
@@ -187,7 +187,11 @@ export type HistoryEvent =
   /** A tab went to the archive. */
   | { k: 'archive'; tab: ArchivedTab; nav: NavState | null }
   /** An archive entry left: its tab came back, or you removed it. */
-  | { k: 'unarchive'; id: string };
+  | { k: 'unarchive'; id: string }
+) & {
+  /** Whose it is, when it isn't every normal chord's: an antidetect space's (core's ownRecords). */
+  profileId?: string;
+};
 
 /** One page of the archive, newest first. */
 export interface ArchivePage {
@@ -225,12 +229,12 @@ export type DataRequest =
   /** `prune` (at app start only): drop the rows of profiles no chord uses. */
   | { id: number; type: 'open'; file: string; prune?: boolean }
   | { id: number; type: 'write'; ops: WriteOp[]; events: HistoryEvent[] }
-  | { id: number; type: 'search'; query: string; chordId: string | null; now: number }
+  | { id: number; type: 'search'; query: string; chordId: string | null; now: number; profileId?: string }
   /** The archive page: the newest `limit` entries matching `query` (all of them when it's empty). */
-  | { id: number; type: 'archive.list'; query: string; limit: number }
+  | { id: number; type: 'archive.list'; query: string; limit: number; profileId?: string }
   | { id: number; type: 'archive.get'; archiveId: string }
   /** The newest entry archived for one of these reasons (⌘⇧T after a restart). */
-  | { id: number; type: 'archive.latest'; reasons: ArchiveReason[] }
+  | { id: number; type: 'archive.latest'; reasons: ArchiveReason[]; profileId?: string }
   /** The assistant's threads and messages (./assistant.ts). */
   | { id: number; type: 'assistant'; op: AssistantOp }
   /** Chord's own passwords (./passwords.ts): the vault and its sealed sign-ins. A password or a passphrase in here is never logged. */

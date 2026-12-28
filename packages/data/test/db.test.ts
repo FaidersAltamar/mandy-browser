@@ -220,6 +220,41 @@ describe('chord-data', () => {
     expect(count('profile')).toBe(1);
   });
 
+  it('keeps an antidetect space’s history, archive and downloads apart, and drops them once it is gone', () => {
+    const db = new ChordDatabase(file);
+    const profileId = 'anti-one';
+    const space = { id: 's1', profileId, name: 'Uno', icon: 'x', theme: THEME, identity: { on: true, preset: 'random', seed: '0123456789abcdef', vectors: [] }, proxy: null };
+    let state = seed();
+    db.write(opsForState(state));
+    state = drive(db, state, [{ t: 'antidetect.create', spaces: [space], windowId: null }]);
+    const archived = (id: string, chordId: string) => ({ id, chordId, url: `https://${id}.test/`, title: id, favicon: null, reason: 'closed' as const, archivedAt: 10 });
+    const normal = Object.values(state.chords).find((c) => c.id !== 's1')!.id;
+    db.write([], 20, [
+      { k: 'visit', url: 'https://mine.test/', title: 'Mía', at: 10 },
+      { k: 'visit', url: 'https://theirs.test/', title: 'Suya', at: 11, profileId },
+      { k: 'archive', tab: archived('a1', normal), nav: null },
+      { k: 'archive', tab: archived('a2', 's1'), nav: null, profileId },
+      // From before its archive was its own.
+      { k: 'archive', tab: archived('a3', 's1'), nav: null },
+    ]);
+    const download = { url: 'https://a.test/f', filename: 'f', path: '/f', mime: '', state: 'completed' as const, received: 1, total: 1, speed: 0, startedAt: 1, endedAt: 2 };
+    state = drive(db, state, [{ t: 'download.update', download: { ...download, id: 'd1', profileId } }]);
+    db.pruneProfiles();
+    expect(db.search('', null).history.map((h) => h.url)).toEqual(['https://mine.test/']);
+    expect(db.search('', null, 20, profileId).history.map((h) => h.url)).toEqual(['https://theirs.test/']);
+    expect(db.search('suya', null).history).toEqual([]);
+    expect(db.archiveList('', 10).items.map((i) => i.id)).toEqual(['a1']);
+    expect(db.archiveList('', 10, profileId).items.map((i) => i.id).sort()).toEqual(['a2', 'a3']);
+    expect(db.load()!.downloads).toMatchObject([{ id: 'd1', profileId }]);
+
+    drive(db, state, [{ t: 'chord.delete', chordId: 's1' }]);
+    db.pruneProfiles();
+    expect(db.search('', null, 20, profileId).history).toEqual([]);
+    expect(db.archiveList('', 10, profileId).items).toEqual([]);
+    expect(db.load()!.downloads).toEqual([]);
+    db.close();
+  });
+
   describe('a profile no chord uses, pruned at launch with the extensions installed in it (#330)', () => {
     const ext = (profileId: string) => ({
       id: 'ddkjiahejlhfcafbddmgiahcphecmpfh',

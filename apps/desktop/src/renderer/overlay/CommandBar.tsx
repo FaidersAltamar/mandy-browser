@@ -7,7 +7,7 @@
  * keyword or `@filter` followed by Tab narrows the bar to a chip, and the
  * engine's suggestions slot in under the local rows when they arrive.
  */
-import { activeTabId, children, imageSearchFor, keycapFor, nodeOf, parseInput, type ActionId, type AssistantHit, type SearchEngineId } from '@chord/core';
+import { activeTabId, children, imageSearchFor, isAntidetect, keycapFor, nodeOf, parseInput, type ActionId, type AssistantHit, type SearchEngineId } from '@chord/core';
 import type { CaptureStart, HistorySearch, OverlayOpenEvent, PeekState, SystemInfo } from '@chord/ipc';
 import {
   AppWindow,
@@ -244,7 +244,7 @@ function hintFor(result: Result, mode: Session['mode']): { text: string; key: st
   if (mode === 'split') return { text: 'Abrir en vista dividida', key: '↵' };
   if (result.kind === 'tab') return { text: 'Ir a la pestaña', key: '↵' };
   if (result.kind === 'action') return { text: 'Ejecutar', key: '↵' };
-  if (result.kind === 'chord') return { text: 'Ir al espacio', key: '↵' };
+  if (result.kind === 'chord') return { text: isAntidetect(result.chord) ? 'Ir al perfil' : 'Ir al espacio', key: '↵' };
   if (result.kind === 'history') return { text: mode === 'edit' ? 'Ir' : 'Abrir', key: '↵' };
   if (result.kind === 'archive') return { text: 'Recuperar', key: '↵' };
   if (result.kind === 'assistant') return { text: 'Abrir chat', key: '↵' };
@@ -263,6 +263,7 @@ export function CommandBar({ info: infoSource, mirror }: { info: Live<SystemInfo
   const state = useMirror(mirror);
   const windowId = mirror.windowId;
   const win = state.windows[windowId];
+  const antidetect = isAntidetect(win && state.chords[win.activeChordId]);
   const { style, appearance } = chordStyle(win ? state.chords[win.activeChordId] : undefined, info, state.settings.interface);
   useRootColorScheme(appearance);
   const spring = springsFor(state.settings, info.prefersReducedMotion);
@@ -469,6 +470,7 @@ export function CommandBar({ info: infoSource, mirror }: { info: Live<SystemInfo
   const assistantReady = Boolean(
     win &&
     !win.private &&
+    !antidetect &&
     state.settings.assistant.enabled &&
     !state.settings.assistant.readsNothing &&
     state.settings.assistant.provider &&
@@ -699,7 +701,7 @@ export function CommandBar({ info: infoSource, mirror }: { info: Live<SystemInfo
         if (results.length > 0) choose((current - 1 + results.length) % results.length);
         return;
       }
-      const narrowed = scope ? null : (scopeFor(query, 'tab') ?? (results[current]?.kind === 'scope' ? results[current].scope : null));
+      const narrowed = scope ? null : (scopeFor(query, 'tab', antidetect) ?? (results[current]?.kind === 'scope' ? results[current].scope : null));
       if (narrowed) enterScope(narrowed);
       else if (completion) {
         // The text stays the same, so only the selection shows the change: the caret goes to the end.
@@ -708,7 +710,7 @@ export function CommandBar({ info: infoSource, mirror }: { info: Live<SystemInfo
         input.setSelectionRange(input.value.length, input.value.length);
       } else if (results.length > 0) choose((current + 1) % results.length);
     } else if (event.key === ' ' && !scope && caretAtEnd) {
-      const narrowed = scopeFor(query, 'space');
+      const narrowed = scopeFor(query, 'space', antidetect);
       if (narrowed) {
         event.preventDefault();
         enterScope(narrowed);
@@ -803,7 +805,7 @@ export function CommandBar({ info: infoSource, mirror }: { info: Live<SystemInfo
       : undefined;
   const entrance = anchored ? { opacity: 0, y: -4 } : { opacity: 0, scale: 0.97, y: -8 };
   const InputIcon = query && results[0]?.kind === 'open' && !results[0].search ? Globe : Search;
-  const label = scope ? scopeLabel(scope) : null;
+  const label = scope ? scopeLabel(scope, antidetect) : null;
   const placeholder = image
     ? assistantReady
       ? 'Presiona Enter para buscar, o pregunta sobre ella'
@@ -979,7 +981,7 @@ export function CommandBar({ info: infoSource, mirror }: { info: Live<SystemInfo
                           <span className={styles.resultDetail}>{result.detail}</span>
                         )}
                         {result.kind === 'scope' && <span className={styles.chip}>{result.detail}</span>}
-                        {result.kind === 'chord' && <span className={styles.resultDetail}>Espacio</span>}
+                        {result.kind === 'chord' && <span className={styles.resultDetail}>{antidetect ? 'Perfil' : 'Espacio'}</span>}
                         {result.kind === 'archive' && <span className={styles.chip}>Archivada</span>}
                         {result.kind === 'assistant' && <span className={styles.resultDetail}>{result.detail}</span>}
                         {result.kind === 'prompt' && <span className={styles.chip}>Prompt</span>}

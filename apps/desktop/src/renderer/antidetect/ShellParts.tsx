@@ -1,6 +1,5 @@
-/** What the sidebar has of the antidetect mode (ARCHITECTURE.md §9, *Identidad*): the button between modes, and a space's sign. */
-import { identityLabel, type Identity } from '@chord/core';
-import { Fingerprint } from 'lucide-react';
+/** What both versions' windows have of the antidetect one (ARCHITECTURE.md §9, *Identidad*): the button between them, and how a profile is made or started. */
+import { tabsInOrder, type State } from '@chord/core';
 import { api } from '../shell/api';
 import { ModeLogo } from './ModeLogo';
 import styles from './shell.module.css';
@@ -24,10 +23,10 @@ export function ModeButton({ antidetect, any, onSwitch }: { antidetect: boolean;
   );
 }
 
-export function IdentitySign({ chordId, identity }: { chordId: string; identity: Identity }) {
-  return (
-    <button type="button" className={styles.identitySign} aria-label="Ajustes de este perfil" title={`Antidetect: ${identityLabel(identity)}`} onClick={() => void api.settings.open(`identity/${chordId}/device`)}>
-      <Fingerprint size={12} strokeWidth={2} aria-hidden />
-    </button>
-  );
+/** The window goes to a profile, and to the tab it was at: one that's paused starts again. */
+export function startProfile(state: State, windowId: string, chordId: string): void {
+  void api.state.dispatch({ t: 'chord.activate', windowId, chordId });
+  if (state.windows[windowId]?.activeTab[chordId]) return;
+  const last = tabsInOrder(state, chordId).sort((a, b) => b.lastActiveAt - a.lastActiveAt)[0];
+  if (last) void api.state.dispatch({ t: 'tab.activate', windowId, nodeId: last.id });
 }
