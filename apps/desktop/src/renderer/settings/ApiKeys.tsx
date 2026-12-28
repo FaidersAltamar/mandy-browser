@@ -25,6 +25,7 @@ function modelsOf(services: readonly ApiServiceInfo[]): string[] {
 export function ApiKeys({ assistant }: { assistant: SettingsSnapshot['settings']['assistant'] }) {
   const [services, setServices] = useState<ApiServiceInfo[]>([]);
   const [keys, setKeys] = useState<Partial<Record<ApiService, string>>>({});
+  const [customBase, setCustomBase] = useState('');
   const [test, setTest] = useState<Test>(null);
   const [busy, setBusy] = useState<ApiService | null>(null);
 
@@ -89,26 +90,56 @@ export function ApiKeys({ assistant }: { assistant: SettingsSnapshot['settings']
         {API_SERVICES.map((spec) => {
           const info = services.find((s) => s.service === spec.id);
           const local = spec.id === 'lmstudio';
+          const custom = Boolean(spec.custom);
+          const ready = local ? Boolean(info?.on) : custom ? Boolean(info?.base) : Boolean(info?.hasKey);
           const shownTest = test?.service === spec.id ? test : null;
           return (
             <div key={spec.id} className={styles.service}>
               <div className={styles.head}>
                 <span className={styles.name}>{spec.name}</span>
-                <span className={styles.status} data-on={(local ? info?.on : info?.hasKey) || undefined}>
+                <span className={styles.status} data-on={ready || undefined}>
                   {local
                     ? info?.on
                       ? info.found
                         ? `En ejecución · ${info.found.length} ${info.found.length === 1 ? 'modelo' : 'modelos'}`
                         : 'Activado · no responde'
                       : 'En esta computadora, sin clave'
-                    : info?.hasKey
-                      ? `Clave guardada ····${info.keyEnd ?? ''}`
-                      : 'Sin clave'}
+                    : custom
+                      ? info?.base
+                        ? `Dirección guardada${info.hasKey ? ` · clave ····${info.keyEnd ?? ''}` : ''}`
+                        : 'Sin dirección'
+                      : info?.hasKey
+                        ? `Clave guardada ····${info.keyEnd ?? ''}`
+                        : 'Sin clave'}
                 </span>
                 {local && (
                   <Switch label="Usar LM Studio" checked={Boolean(info?.on)} onChange={(on) => void api.settings.apiServices({ do: 'set', service: 'lmstudio', on }).then(apply)} />
                 )}
               </div>
+              {spec.note && <p className={styles.note}>{spec.note}</p>}
+              {custom && (
+                <form
+                  className={styles.keyRow}
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    void api.settings.apiServices({ do: 'set', service: 'custom', base: customBase.trim() }).then(apply);
+                  }}
+                >
+                  <input
+                    className={styles.input}
+                    type="url"
+                    autoComplete="off"
+                    spellCheck={false}
+                    value={customBase}
+                    placeholder={info?.base ?? 'https://… (dirección compatible con OpenAI)'}
+                    aria-label="Dirección del servicio"
+                    onChange={(e) => setCustomBase(e.target.value)}
+                  />
+                  <button type="submit" className={styles.button} disabled={!customBase.trim() || busy === spec.id}>
+                    Guardar dirección
+                  </button>
+                </form>
+              )}
               {!local && (
                 <form
                   className={styles.keyRow}
@@ -123,14 +154,14 @@ export function ApiKeys({ assistant }: { assistant: SettingsSnapshot['settings']
                     autoComplete="off"
                     spellCheck={false}
                     value={keys[spec.id] ?? ''}
-                    placeholder={info?.hasKey ? 'Pega otra clave para cambiarla' : 'Pega tu clave aquí'}
+                    placeholder={custom ? (info?.hasKey ? 'Clave guardada (opcional)' : 'Clave, si la pide (opcional)') : info?.hasKey ? 'Pega otra clave para cambiarla' : 'Pega tu clave aquí'}
                     aria-label={`Clave de ${spec.name}`}
                     onChange={(e) => setKeys({ ...keys, [spec.id]: e.target.value })}
                   />
                   <button type="submit" className={styles.button} disabled={!keys[spec.id]?.trim() || busy === spec.id}>
                     Guardar
                   </button>
-                  {info?.hasKey && (
+                  {(custom ? ready : info?.hasKey) && (
                     <>
                       <button type="button" className={settings.linkButton} disabled={busy === spec.id} onClick={() => void check(spec.id)}>
                         Probar
@@ -139,7 +170,8 @@ export function ApiKeys({ assistant }: { assistant: SettingsSnapshot['settings']
                         type="button"
                         className={settings.linkButton}
                         onClick={() => {
-                          void api.settings.apiServices({ do: 'set', service: spec.id, key: null }).then(apply);
+                          void api.settings.apiServices({ do: 'set', service: spec.id, key: null, ...(custom ? { base: null } : {}) }).then(apply);
+                          if (custom) setCustomBase('');
                           if (assistant.provider === 'api' && assistant.model?.startsWith(`${spec.id}:`)) set({ model: null });
                         }}
                       >
@@ -166,7 +198,7 @@ export function ApiKeys({ assistant }: { assistant: SettingsSnapshot['settings']
                   {shownTest.message}
                 </p>
               )}
-              {(local ? info?.on : info?.hasKey) && <ModelList service={spec.id} models={info?.models ?? []} local={local} onSaved={apply} />}
+              {ready && <ModelList service={spec.id} models={info?.models ?? []} local={local} onSaved={apply} />}
             </div>
           );
         })}

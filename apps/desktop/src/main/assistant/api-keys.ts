@@ -6,7 +6,7 @@
 import { safeStorage } from 'electron';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { API_MODELS_MAX, API_SERVICES, apiService, isApiService, type ApiService } from '@chord/core';
+import { API_MODELS_MAX, API_SERVICES, apiNeedsKey, apiService, cleanApiBase, isApiService, type ApiService } from '@chord/core';
 import type { ApiServiceInfo } from '@chord/ipc';
 
 const FILE = 'api-keys.json';
@@ -18,6 +18,8 @@ interface Stored {
   sealed: boolean;
   models: string[];
   on: boolean;
+  /** Only `custom`: the OpenAI-compatible address you typed. */
+  base?: string;
 }
 
 export class ApiKeys {
@@ -25,6 +27,11 @@ export class ApiKeys {
   private loaded: Promise<void> | null = null;
   /** LM Studio's models, as its server last listed them: null when it wasn't running. */
   private lmstudio: string[] | null = null;
+
+  /** The address a service's requests go to: the custom one you set, else the service's own. */
+  private baseOf(id: ApiService): string {
+    return (id === 'custom' ? this.data.custom?.base : undefined) ?? apiService(id).base;
+  }
 
   constructor(
     private readonly folder: string,
@@ -42,6 +49,7 @@ export class ApiKeys {
               sealed: Boolean(s.sealed),
               models: Array.isArray(s.models) ? s.models.filter((m) => typeof m === 'string').slice(0, API_MODELS_MAX) : [],
               on: Boolean(s.on),
+              ...(id === 'custom' && typeof s.base === 'string' ? { base: s.base } : {}),
             };
       } catch {
         // None yet.
@@ -66,9 +74,11 @@ export class ApiKeys {
     await this.load();
     const s = this.data[id];
     if (!s?.on) return null;
+    const base = this.baseOf(id);
+    if (!base) return null;
     const key = this.keyOf(id);
-    if (id !== 'lmstudio' && !key) return null;
-    return { base: apiService(id).base, key };
+    if (apiNeedsKey(id) && !key) return null;
+    return { base, key };
   }
 
   /** The models the panel's menu offers, as `service:model`, for every service that's set up. */
@@ -77,7 +87,7 @@ export class ApiKeys {
     const out: string[] = [];
     for (const spec of API_SERVICES) {
       const s = this.data[spec.id];
-      if (!s?.on || (spec.id !== 'lmstudio' && !this.keyOf(spec.id))) continue;
+      if (!s?.on || (apiNeedsKey(spec.id) && !this.keyOf(spec.id)) || (spec.id === 'custom' && !this.baseOf('custom'))) continue;
       const list = spec.id === 'lmstudio' ? [...new Set([...(this.lmstudio ?? []), ...s.models])] : s.models.length ? s.models : [...spec.models];
       for (const m of list) out.push(`${spec.id}:${m}`);
     }
@@ -91,7 +101,7 @@ export class ApiKeys {
       this.lmstudio = null;
       return;
     }
-    const found = await listModels('lmstudio', null).catch(() => null);
+    const found = await listModels(apiService('lmstudio').base, null).catch(() => null);
     this.lmstudio = found;
   }
 
@@ -107,13 +117,19 @@ export class ApiKeys {
         keyEnd: key ? key.slice(-4) : null,
         models: s?.models.length ? s.models : [...spec.models],
         found: spec.id === 'lmstudio' ? this.lmstudio : null,
+        base: spec.id === 'custom' ? (s?.base ?? null) : null,
       };
     });
   }
 
-  async set(id: ApiService, change: { key?: string | null; models?: string[]; on?: boolean }): Promise<void> {
+  async set(id: ApiService, change: { key?: string | null; models?: string[]; on?: boolean; base?: string | null }): Promise<void> {
     await this.load();
     const s: Stored = this.data[id] ?? { key: null, sealed: false, models: [], on: false };
+    if (change.base !== undefined && id === 'custom') {
+      const base = change.base === null ? null : cleanApiBase(change.base);
+      if (base) s.base = base;
+      else delete s.base;
+    }
     if (change.key !== undefined) {
       const key = change.key?.trim() || null;
       if (!key) {
@@ -126,8 +142,8 @@ export class ApiKeys {
         s.key = key;
         s.sealed = false;
       }
-      // A key given turns the service on; one taken away, off.
-      s.on = Boolean(key);
+      // A key given turns the service on; one taken away, off. A custom service turns on when it has an address.
+      s.on = id === 'custom' ? Boolean(s.base) : Boolean(key);
     }
     if (change.models) s.models = [...new Set(change.models.map((m) => m.trim()).filter(Boolean))].slice(0, API_MODELS_MAX);
     if (change.on !== undefined) s.on = change.on;
@@ -142,11 +158,12 @@ export class ApiKeys {
   async test(id: ApiService): Promise<{ ok: boolean; message: string }> {
     const creds = await this.credentials(id);
     const name = apiService(id).name;
-    if (!creds) return { ok: false, message: id === 'lmstudio' ? 'Activa LM Studio primero.' : 'Guarda una clave primero.' };
+    if (!creds) return { ok: false, message: id === 'lmstudio' ? 'Activa LM Studio primero.' : id === 'custom' ? 'Escribe primero la dirección del servicio.' : 'Guarda una clave primero.' };
     try {
-      const models = await listModels(id, creds.key);
+      const models = await listModels(creds.base, creds.key);
       if (id === 'lmstudio') this.lmstudio = models;
-      return { ok: true, message: id === 'lmstudio' ? `LM Studio responde · ${models.length} ${models.length === 1 ? 'modelo' : 'modelos'}` : `La clave funciona con ${name}.` };
+      const count = `${models.length} ${models.length === 1 ? 'modelo' : 'modelos'}`;
+      return { ok: true, message: id === 'lmstudio' ? `LM Studio responde · ${count}` : id === 'custom' ? `Responde · ${count}` : `La clave funciona con ${name}.` };
     } catch (error) {
       return { ok: false, message: error instanceof Error ? error.message : `${name} no respondió.` };
     }
@@ -160,14 +177,13 @@ export class ApiKeys {
   }
 }
 
-async function listModels(id: ApiService, key: string | null): Promise<string[]> {
-  const base = apiService(id).base;
+async function listModels(base: string, key: string | null): Promise<string[]> {
   const headers: Record<string, string> = key ? { authorization: `Bearer ${key}` } : {};
   // Anthropic's model list answers only to its own key header.
-  if (key && id === 'anthropic') Object.assign(headers, { 'x-api-key': key, 'anthropic-version': '2023-06-01' });
+  if (key && base.startsWith('https://api.anthropic.com')) Object.assign(headers, { 'x-api-key': key, 'anthropic-version': '2023-06-01' });
   const res = await fetch(`${base}/models`, { headers, signal: AbortSignal.timeout(TEST_MS) }).catch(() => {
     throw new Error(
-      base.startsWith('http://localhost') ? 'LM Studio no está en ejecución, o su servidor está apagado (Developer → Start Server).' : 'No se pudo conectar. Revisa tu conexión.',
+      base.startsWith('http://localhost') ? 'LM Studio no está en ejecución, o su servidor está apagado (Developer → Start Server).' : 'No se pudo conectar. Revisa la dirección y tu conexión.',
     );
   });
   if (res.status === 401 || res.status === 403) throw new Error('La clave no es válida, o no tiene permiso.');

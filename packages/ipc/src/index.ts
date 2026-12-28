@@ -24,6 +24,7 @@ import {
   ASSISTANT_FORM_MAX_FIELDS,
   ASSISTANT_DRAFT_MAX,
   ASSISTANT_ABOUT_MAX,
+  API_BASE_MAX,
   API_KEY_MAX,
   API_MODELS_MAX,
   API_SERVICE_IDS,
@@ -664,13 +665,27 @@ export interface StoreItem {
   summary: string;
   /** The store's category, `productivity/tools`. */
   category: string | null;
+  /** Its promotional picture, wide; null if it has none. */
+  banner: string | null;
   installed: boolean;
+}
+
+/** One of the store's collections on its front page. */
+export interface StoreShelf {
+  id: string;
+  title: string;
+  items: StoreItem[];
+}
+
+/** The store's front page: what it puts in the spotlight, then its collections. */
+export interface StoreFront {
+  spotlight: StoreItem[];
+  shelves: StoreShelf[];
 }
 
 /** One extension's page in Mandy's store. */
 export interface StoreDetail extends StoreItem {
   description: string;
-  banner: string | null;
   screenshots: string[];
   developer: string | null;
   website: string | null;
@@ -1838,6 +1853,8 @@ export interface ApiServiceInfo {
   models: string[];
   /** LM Studio: the models its server has, or null when it isn't running. */
   found: string[] | null;
+  /** `custom`: the OpenAI-compatible address you set, or null. */
+  base: string | null;
 }
 
 /** A model Ollama has on this computer: its name, and its size on disk in bytes. */
@@ -2368,6 +2385,7 @@ export const invokeChannels = {
         key: z.string().max(API_KEY_MAX).nullable().optional(),
         models: z.array(z.string().min(1).max(200)).max(API_MODELS_MAX).optional(),
         on: z.boolean().optional(),
+        base: z.string().max(API_BASE_MAX).nullable().optional(),
       }),
       z.object({ do: z.literal('test'), service: z.enum(API_SERVICE_IDS) }),
     ]),
@@ -2529,6 +2547,7 @@ export const invokeChannels = {
     request: z.strictObject({ query: z.string().max(200), category: storeCategory.nullable() }),
     response: z.custom<StoreItem[]>(),
   },
+  'store:front': { roles: ['home'], request: z.void(), response: z.custom<StoreFront>() },
   'store:detail': { roles: ['home'], request: z.strictObject({ id: extensionId }), response: z.custom<StoreDetail | null>() },
   /** The extensions in this page's chord's profile. */
   'store:installed': { roles: ['home'], request: z.void(), response: z.custom<StoreInstalled[]>() },
@@ -3128,7 +3147,7 @@ export interface SettingsApi {
     /** Settings → Assistant: which providers are installed and signed in; sign in; clear all chats. */
     assistant(request: { do: 'detect' } | { do: 'signIn'; provider: AssistantProvider } | { do: 'clearAll' }): Promise<AssistantProviderInfo[]>;
     apiServices(
-      request: { do: 'list' } | { do: 'set'; service: ApiService; key?: string | null; models?: string[]; on?: boolean } | { do: 'test'; service: ApiService },
+      request: { do: 'list' } | { do: 'set'; service: ApiService; key?: string | null; models?: string[]; on?: boolean; base?: string | null } | { do: 'test'; service: ApiService },
     ): Promise<{ services: ApiServiceInfo[]; test: { ok: boolean; message: string } | null }>;
     /** Settings → Agents (S18 M1d). */
     agents(request: AgentsRequest): Promise<AgentsView>;
@@ -3354,6 +3373,7 @@ export interface HomeApi {
   };
   store: {
     list(query: string, category: string | null): Promise<StoreItem[]>;
+    front(): Promise<StoreFront>;
     detail(id: string): Promise<StoreDetail | null>;
     installed(): Promise<StoreInstalled[]>;
     install(id: string): Promise<InstallResult>;
