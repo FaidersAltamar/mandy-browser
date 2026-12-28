@@ -82,10 +82,11 @@ import {
   type State,
   type LateWords,
 } from '@chord/core';
+import type { PlatformSite } from '@chord/core';
 import type { LoginSummary, SavedPrompt, PasswordImportChoices, PasswordImportResult, PasswordImportSummary, PasswordImportUndone } from '@chord/core';
 import type { AccessLine } from '@chord/core/extension-access';
 import { z } from 'zod';
-import { AntidetectPage, antidetectChannels, IdentitySettingsSchema, type AntidetectApi } from './antidetect';
+import { antidetectCommands, AntidetectPage, antidetectChannels, IdentitySettingsSchema, type AntidetectApi, type AntidetectShellApi } from './antidetect';
 
 export * from './antidetect';
 
@@ -220,7 +221,7 @@ export const RendererCommand = z.discriminatedUnion('t', [
   z.object({ t: z.literal('window.mode'), windowId: id, antidetect: z.boolean() }),
   // Its panel of profiles: dragged, paused, and *Eliminados*' Undo.
   z.object({ t: z.literal('antidetect.move'), chordId: id, beforeId: id.nullable() }),
-  z.object({ t: z.literal('antidetect.options'), options: z.strictObject({ favoritesBar: z.boolean().optional(), notes: z.boolean().optional(), locked: z.boolean().optional() }) }),
+  ...antidetectCommands,
   z.object({ t: z.literal('antidetect.pause'), chordIds: z.array(id).max(2000) }),
   z.object({ t: z.literal('antidetect.trash'), chordIds: z.array(id).max(2000), trashed: z.boolean() }),
   z.object({ t: z.literal('chord.activate'), windowId: id, chordId: id }),
@@ -1527,7 +1528,7 @@ export interface HomeSnapshot {
   /** The page is in an antidetect space: its logo. */
   antidetect: boolean;
   /** An antidetect profile's: what it shows sites, and the proxy it goes out by. Null in the normal version. */
-  profile: { device: string; proxy: string | null } | null;
+  profile: { device: string; proxy: string | null; suggestions: readonly PlatformSite[] } | null;
   /** The assistant is on in this window: Inicio's box can ask it. */
   assistant: boolean;
   /** Nothing has been brought in from another browser yet: Inicio offers to. */
@@ -3022,6 +3023,7 @@ export interface ShellApi {
     chord(chordId: string, at: { x: number; y: number }): Promise<void>;
     favorite(favoriteId: string, at: { x: number; y: number }): Promise<void>;
   };
+  antidetect: AntidetectShellApi;
   sidebar: {
     moveToChord(nodeId: string, chordId: string): Promise<void>;
     deleteFolder(nodeId: string): Promise<void>;

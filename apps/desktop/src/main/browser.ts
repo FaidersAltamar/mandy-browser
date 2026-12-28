@@ -54,6 +54,10 @@ import {
   nodeOf,
   ownRecords,
   antidetectOptions,
+  marksUsed,
+  suggestedSites,
+  tagName,
+  type AboutChange,
   antidetectTop,
   identityLabel,
   identityOf,
@@ -112,6 +116,7 @@ import type {
   NowPlaying,
   OtherBrowserId,
   PageDialogState,
+  PanelMenuItem,
   PopoverState,
   PreviewTarget,
   ReaderLook,
@@ -188,7 +193,7 @@ import { liveOf, Peeks } from './peek';
 import type { Going } from './agents/chords';
 import { noLongerShared, sharesEnded } from './agents/shares';
 import { AgentPages } from './agents/agent-pages';
-import { buildAntidetectAppMenu, buildMoreMenu, buildProfileMenu, buildTopTabMenu, type AntidetectMenuHost } from './antidetect/menu';
+import { buildAntidetectAppMenu, buildMoreMenu, buildPanelMenu, buildProfileMenu, buildTopTabMenu, type AntidetectMenuHost } from './antidetect/menu';
 import { buildAgentTabMenu, buildAppMenu, buildChordMenu, buildFavoriteMenu, buildFolderMenu, buildSplitMenu, buildTabMenu, OPTIONS_MENU_WIDTH, type AgentShareMenu, type FolderMoves } from './menu';
 import { AppLinks, type AppLinksDeps } from './app-links/broker';
 import { handedOver } from './load-gate';
@@ -269,7 +274,7 @@ export interface BrowserOptions {
   /** The profile whose session this is, if it's one made already (never makes one). */
   profileOf(session: Session): string | undefined;
   /** The antidetect mode: nothing for a normal space's pages. */
-  antidetect: Pick<Antidetect, 'connect' | 'attach' | 'start' | 'handlers'>;
+  antidetect: Pick<Antidetect, 'attach' | 'bringCookies' | 'connect' | 'copyCode' | 'copyCookies' | 'handlers' | 'hasCode' | 'saveCookies' | 'start'>;
   /** Answers permission requests; connected here once the store exists. */
   permissions: PermissionBroker;
   /** The programs links open (#712): the system's. */
@@ -3363,6 +3368,11 @@ export class Browser {
       favoritesBar: options.favoritesBar,
       toggleFavoritesBar: () => this.store.dispatch({ t: 'antidetect.options', options: { favoritesBar: !options.favoritesBar } }),
       pauseAll: () => this.yours({ t: 'antidetect.pause', chordIds: sortedChords(this.store.state).filter(isAntidetect).map((c) => c.id) }),
+      add: () => void this.options.antidetect.handlers.quick(),
+      copyCode: w && this.options.antidetect.hasCode(this.store.state.windows[w.id]?.activeChordId ?? '') ? () => void this.options.antidetect.copyCode(this.store.state.windows[w.id]?.activeChordId ?? '') : null,
+      favoriteAll: () => {
+        for (const tab of tabsInOrder(this.store.state, this.store.state.windows[w?.id ?? '']?.activeChordId ?? '')) if (this.canFavorite(tab)) this.store.dispatch({ t: 'favorite.add', favoriteId: uuidv7(), nodeId: tab.id });
+      },
       toNormal: () => w && this.store.dispatch({ t: 'window.mode', windowId: w.id, antidetect: false }),
     };
   }
@@ -3370,23 +3380,44 @@ export class Browser {
   private profileMenu(w: AppWindow, chordId: ChordId): Menu {
     const { settings } = this.store.state;
     const identity = identityOf(settings, this.store.state.chords[chordId]);
+    const { tags, groups } = marksUsed(settings);
+    const mark = (about: AboutChange) => this.store.dispatch({ t: 'antidetect.about', chordIds: [chordId], about });
     return buildProfileMenu({
       started: this.isStarted(chordId),
       pinned: Boolean(identity.about?.pinned),
       open: () => this.options.antidetect.start(w.id, chordId),
-      openInWindow: () => {
-        const windowId = this.newWindow({ from: w.id });
-        this.store.dispatch({ t: 'chord.activate', windowId, chordId });
-      },
+      openInWindow: () => this.openProfileWindow(w, chordId),
       pause: () => this.yours({ t: 'antidetect.pause', chordIds: [chordId] }, w),
       settings: (page) => this.openSettings(`identity/${chordId}/${page}`),
       duplicate: () => void this.options.antidetect.handlers.duplicate({ chordId }),
-      togglePinned: () => {
-        const { pinned, ...about } = identity.about ?? {};
-        this.store.dispatch({ t: 'settings.set', settings: { identity: { ...settings.identity, chords: { ...settings.identity.chords, [chordId]: { ...identity, about: pinned ? about : { ...about, pinned: true } } } } } });
-      },
+      togglePinned: () => mark({ pinned: identity.about?.pinned ? null : true }),
+      marks: [
+        { label: 'Etiqueta', none: 'Sin etiqueta', now: identity.about?.tag, choices: tags.map((tag) => ({ value: tag, label: tagName(tag) })), choose: (tag) => mark({ tag }), more: { label: 'Otra…', open: () => this.openSettings(`identity/${chordId}/info`) } },
+        { label: 'Estado', none: 'Sin estado', now: identity.about?.state, choices: antidetectOptions(settings).states.map((s) => ({ value: s.id, label: s.name })), choose: (state) => mark({ state }), more: { label: 'Configurar estados…', open: () => this.openSettings('identity/states') } },
+        { label: 'Mover a un grupo', none: 'Sin grupo', now: identity.about?.group, choices: groups.map((g) => ({ value: g, label: g })), choose: (group) => mark({ group }), more: { label: 'Grupo nuevo…', open: () => this.openSettings(`identity/${chordId}/info`) } },
+      ],
+      copyCode: this.options.antidetect.hasCode(chordId) ? () => void this.options.antidetect.copyCode(chordId) : null,
+      copyCookies: () => void this.options.antidetect.copyCookies(chordId),
+      saveCookies: () => void this.options.antidetect.saveCookies(chordId),
+      importCookies: () => void this.options.antidetect.bringCookies(chordId),
       trash: () => this.options.antidetect.handlers.trash({ chordIds: [chordId], trashed: true }),
     });
+  }
+
+  private openProfileWindow(from: AppWindow, chordId: ChordId): void {
+    const windowId = this.newWindow({ from: from.id });
+    this.options.antidetect.start(windowId, chordId);
+  }
+
+  /** The panel's: a profile in a window of its own, and its menus. */
+  profileWindow(contents: WebContents, chordId: string): void {
+    const w = this.windowFor(contents);
+    if (w && isAntidetect(this.store.state.chords[chordId])) this.openProfileWindow(w, chordId);
+  }
+
+  panelMenu(contents: WebContents, items: readonly PanelMenuItem[], at: Rect): Promise<string | null> {
+    const w = this.windowFor(contents);
+    return new Promise((resolve) => (w ? w.popupMenu(buildPanelMenu(items, resolve), at) : resolve(null)));
   }
 
   private topTabMenu(w: AppWindow, tab: TabNode): Menu {
@@ -5308,7 +5339,7 @@ export class Browser {
       interface: state.settings.interface,
       chord: chord ? { id: chord.id, name: chord.name, icon: chord.icon } : null,
       antidetect: isAntidetect(chord),
-      profile: chord && isAntidetect(chord) ? { device: identityLabel(identityOf(state.settings, chord)), proxy: chord.proxy ? proxyLabel(chord.proxy) : null } : null,
+      profile: chord && isAntidetect(chord) ? { device: identityLabel(identityOf(state.settings, chord)), proxy: chord.proxy ? proxyLabel(chord.proxy) : null, suggestions: suggestedSites(identityOf(state.settings, chord).about?.platform) } : null,
       assistant: Boolean(w && this.assistant?.offersSelection(w.id)),
       importHint: !isAntidetect(chord) && Object.keys(state.imports).length === 0 && tabs <= 3,
       agents: !isAntidetect(chord) && state.settings.agentsEnabled,

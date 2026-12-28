@@ -481,6 +481,13 @@ export class Persistence {
     return response.assistant?.removed ?? [];
   }
 
+  /** The pages visited in a profile go for good. */
+  async clearHistory(profileId: string, chordId: string): Promise<void> {
+    await this.flushEvents();
+    const response = await this.request({ type: 'history.clear', profileId, chordId });
+    if (!response.ok) throw new Error(response.error);
+  }
+
   /** This computer's id, for an export's header and stamps (made the first time it's asked for). */
   async device(): Promise<string> {
     const response = await this.request({ type: 'device' });

@@ -7,6 +7,7 @@ import { api } from '../home/api';
 import styles from '../home/Home.module.css';
 import { Sites } from '../home/Home';
 import { ChordMark } from '../shared/ChordMark';
+import { Favicon } from '../shared/Favicon';
 
 export function AntidetectHome({ snapshot, appearance }: { snapshot: HomeSnapshot; appearance: Appearance }) {
   const [text, setText] = useState('');
@@ -45,6 +46,33 @@ export function AntidetectHome({ snapshot, appearance }: { snapshot: HomeSnapsho
             <span className={styles.noteText}>{snapshot.profile.proxy ?? 'Sin proxy propio: los sitios ven tu IP'}</span>
           </span>
         </div>
+      )}
+      {snapshot.profile && (
+        <section aria-labelledby="suggestions-title" className={styles.sitesSection}>
+          <h2 id="suggestions-title" className={styles.sectionTitle}>
+            Sugerencias
+          </h2>
+          <ul className={styles.sites}>
+            {snapshot.profile.suggestions.map((site) => (
+              <li key={site.url}>
+                <a
+                  className={styles.site}
+                  href={site.url}
+                  title={site.url}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    void api.home.go(site.url);
+                  }}
+                >
+                  <span className={styles.siteIcon}>
+                    <Favicon url={site.url} title={site.title} favicon={null} appearance={appearance} />
+                  </span>
+                  <span className={styles.siteName}>{site.title}</span>
+                </a>
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
       <Sites sites={sites} appearance={appearance} />
     </main>

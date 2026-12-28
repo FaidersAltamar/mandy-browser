@@ -64,7 +64,7 @@ import {
   cleanDownloadRules,
   cleanChordActing,
 } from './model';
-import { antidetectOptions, cleanIdentitySettings, cleanOptions, createSpaces, identityOf, isAntidetectProfile, isTrashed, type AntidetectOptions, type NewSpace } from './antidetect';
+import { antidetectOptions, changeAbout, cleanIdentitySettings, cleanOptions, createSpaces, identityOf, isAntidetectProfile, isTrashed, renameSpaces, type AboutChange, type AntidetectOptions, type NewSpace } from './antidetect';
 import { routeFor, routeKey } from './links';
 import { emptyMergeUndo, type MergePart, type MergeUndo } from './merge';
 import { isTabUrl } from './records';
@@ -218,6 +218,8 @@ export type Command =
   /** Their tabs' pages close, keeping where each one was; a window showing one shows it paused. */
   | { t: 'antidetect.options'; options: Partial<AntidetectOptions> }
   | { t: 'antidetect.pause'; chordIds: readonly ChordId[] }
+  | { t: 'antidetect.about'; chordIds: readonly ChordId[]; about: AboutChange }
+  | { t: 'antidetect.rename'; names: Readonly<Record<ChordId, string>> }
   /** To *Eliminados*, with everything they keep, or back from it. */
   | { t: 'antidetect.trash'; chordIds: readonly ChordId[]; trashed: boolean }
   /** The panel's own order: before another profile (whose group it joins), or last. */
@@ -2506,6 +2508,14 @@ function run(draft: Draft<State>, cmd: Command, ctx: Context, effects: Effect[])
 
     case 'antidetect.options':
       draft.settings.identity.options = cleanOptions({ ...antidetectOptions(draft.settings), ...cmd.options });
+      return;
+
+    case 'antidetect.about':
+      changeAbout(draft, cmd.chordIds, cmd.about);
+      return;
+
+    case 'antidetect.rename':
+      renameSpaces(draft, cmd.names);
       return;
 
     case 'antidetect.pause':

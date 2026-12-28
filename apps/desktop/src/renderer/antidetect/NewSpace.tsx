@@ -37,7 +37,7 @@ export function NewSpace({ snapshot, host, onClose }: { snapshot: SettingsSnapsh
     setFailed(null);
     const result = await api.antidetect
       .create([{ name, color, identity: { ...every, on: true, preset: system, seed: generateSeed(), ...(start ? { about: { start } } : {}) }, proxy: typed.proxy, login: typed.login, saved: proxy.on && saved ? saved.id : null, cookies: cookieBytes(cookies) }])
-      .catch((): CreateSpacesResult => ({ ids: [], cookies: null, problem: 'No se pudo crear el perfil.' }));
+      .catch((): CreateSpacesResult => ({ ids: [], cookies: null, unread: 0, problem: 'No se pudo crear el perfil.' }));
     setBusy(false);
     if (result.problem) setFailed(result.problem);
     else if (cookieBytes(cookies)) setDone(result);

@@ -1,8 +1,8 @@
 /** Cookies you brought (core's antidetect/cookies.ts), set in a space's own session. What's in them is never logged. */
-import { BaseWindow, dialog, type Session } from 'electron';
-import { writeFile } from 'node:fs/promises';
+import { BaseWindow, clipboard, dialog, type Session } from 'electron';
+import { readFile, stat, writeFile } from 'node:fs/promises';
 import { parseCookies, type ImportedCookie } from '@chord/core';
-import type { CookiesResult } from '@chord/ipc';
+import { MAX_COOKIE_BYTES, type CookiesResult } from '@chord/ipc';
 
 /** One as Electron takes it. Chromium refuses a cookie for any site without Secure, so that one is left unsaid. */
 function details(c: ImportedCookie): Electron.CookiesSetDetails {
@@ -46,4 +46,25 @@ export async function exportCookies(ses: Pick<Session, 'cookies'>, name: string)
   // Whoever has them is signed in as you: readable by this user only.
   await writeFile(chosen.filePath, JSON.stringify(cookies, null, 2), { mode: 0o600 });
   return cookies.length;
+}
+
+/** The same, copied. */
+export async function copyCookies(ses: Pick<Session, 'cookies'>): Promise<number> {
+  const cookies = await ses.cookies.get({});
+  clipboard.writeText(JSON.stringify(cookies, null, 2));
+  return cookies.length;
+}
+
+/** From a file you choose. `chosen` false: none was. */
+export async function importCookieFile(ses: Pick<Session, 'cookies'>): Promise<{ chosen: boolean; result: CookiesResult }> {
+  const parent = BaseWindow.getFocusedWindow();
+  const options: Electron.OpenDialogOptions = { title: 'Importar cookies', properties: ['openFile'], filters: [{ name: 'Cookies', extensions: ['json', 'txt'] }] };
+  const { canceled, filePaths } = parent ? await dialog.showOpenDialog(parent, options) : await dialog.showOpenDialog(options);
+  if (canceled || !filePaths[0]) return { chosen: false, result: null };
+  try {
+    if ((await stat(filePaths[0])).size > MAX_COOKIE_BYTES) return { chosen: true, result: null };
+    return { chosen: true, result: await importCookies(ses, await readFile(filePaths[0])) };
+  } catch {
+    return { chosen: true, result: null };
+  }
 }

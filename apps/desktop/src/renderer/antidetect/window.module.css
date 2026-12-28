@@ -270,6 +270,13 @@
   padding-inline: var(--space-2);
 }
 
+.panelBody {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-block-size: 0;
+}
+
 .panelHead {
   display: flex;
   flex: none;
@@ -294,6 +301,25 @@
   font: var(--text-small);
 }
 
+.push {
+  flex: 1;
+}
+
+.link {
+  block-size: var(--size-hit-min);
+  padding-inline: var(--space-2);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-fg-muted);
+  font: var(--text-small);
+}
+
+.link:hover {
+  background: var(--color-item-hover);
+  color: var(--color-fg);
+}
+
 .search {
   box-sizing: border-box;
   flex: none;
@@ -311,14 +337,6 @@
 
 .search:focus-visible {
   box-shadow: 0 0 0 var(--size-focus-ring) var(--color-focus-ring);
-}
-
-.filters {
-  display: flex;
-  flex: none;
-  flex-direction: column;
-  gap: var(--space-1);
-  padding-block-end: var(--space-2);
 }
 
 .check {
@@ -339,10 +357,31 @@
 }
 
 .group {
+  display: flex;
+  gap: var(--space-1);
+  align-items: center;
+  box-sizing: border-box;
+  inline-size: 100%;
   margin: var(--space-2) 0 var(--space-1);
-  padding-inline: var(--space-2);
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: transparent;
   color: var(--color-fg-subtle);
   font: var(--text-small);
+  text-align: start;
+}
+
+button.group:hover {
+  background: var(--color-item-hover);
+  color: var(--color-fg);
+}
+
+.groupName {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .total {
@@ -367,6 +406,11 @@
   box-shadow:
     inset 0 0 0 var(--size-hairline) var(--color-divider),
     var(--shadow-raised);
+}
+
+.card[data-picked] {
+  background: var(--color-item-active-bg);
+  box-shadow: inset 0 0 0 var(--size-focus-ring) var(--color-accent);
 }
 
 .card[data-over]::after {
@@ -400,6 +444,7 @@
 .cardText {
   display: flex;
   flex-direction: column;
+  flex: 1;
   min-inline-size: 0;
 }
 
@@ -421,6 +466,7 @@
 
 /* Its settings show with the pointer or the keyboard on its card. */
 .card:not(:hover) .cardTool[data-quiet]:not(:focus-visible) {
+  inline-size: 0;
   opacity: 0;
 }
 
@@ -431,6 +477,60 @@
   align-items: center;
   justify-content: space-between;
   block-size: var(--size-footer);
+}
+
+.tool {
+  display: flex;
+  flex: none;
+  gap: var(--space-1);
+  align-items: center;
+  block-size: var(--size-icon-button);
+  padding-inline: var(--space-2);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: var(--color-item-hover);
+  color: var(--color-fg);
+  font: var(--text-small);
+}
+
+.tool:disabled {
+  opacity: 0.4;
+}
+
+.tool:hover:not(:disabled) {
+  background: var(--color-item-active-bg);
+}
+
+.form {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  padding: var(--space-2);
+  border-radius: var(--radius-md);
+  background: var(--color-item-hover);
+}
+
+.form .check {
+  margin-block-end: var(--space-2);
+  padding-inline: 0;
+}
+
+.check .search {
+  margin-block-end: 0;
+}
+
+.example {
+  margin: 0 0 var(--space-2);
+  overflow: hidden;
+  color: var(--color-fg-muted);
+  font: var(--text-small);
+  text-overflow: ellipsis;
+}
+
+.formEnd {
+  display: flex;
+  gap: var(--space-2);
+  justify-content: flex-end;
 }
 
 .add {

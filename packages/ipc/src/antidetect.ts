@@ -8,8 +8,12 @@ import {
   MAX_BLOCKED,
   MEDIA_LIMITS,
   MAX_GROUP,
+  MAX_LABEL,
   MAX_NOTES,
   MAX_NEW_SPACES,
+  MAX_STATES,
+  PROFILE_ORDERS,
+  STATE_COLORS,
   PROXY_LOGIN_MAX,
   type Host,
   type Identity,
@@ -38,7 +42,18 @@ const IdentitySchema = z.strictObject({
       location: z.strictObject({ latitude: z.number(), longitude: z.number() }).optional(),
     })
     .optional(),
-  about: z.strictObject({ group: z.string().max(MAX_GROUP).optional(), notes: z.string().max(MAX_NOTES).optional(), start: z.string().max(2000).optional(), pinned: z.boolean().optional(), trashed: z.number().optional() }).optional(),
+  about: z
+    .strictObject({
+      group: z.string().max(MAX_GROUP).optional(),
+      notes: z.string().max(MAX_NOTES).optional(),
+      start: z.string().max(2000).optional(),
+      tag: z.string().max(MAX_LABEL).optional(),
+      state: z.string().max(64).optional(),
+      platform: z.string().max(20).optional(),
+      pinned: z.boolean().optional(),
+      trashed: z.number().optional(),
+    })
+    .optional(),
 });
 /** One of the antidetect side's pages in Settings: `identity/bulk`, or a space's (`identity/<id>/<page>`). */
 export const AntidetectPage = z.templateLiteral(['identity/', z.string().regex(/^[\w-]{1,100}(\/[a-z]{1,20})?$/)]);
@@ -46,7 +61,16 @@ export const IdentitySettingsSchema = z.strictObject({
   every: IdentitySchema,
   chords: z.record(z.string().min(1).max(100), IdentitySchema),
   options: z
-    .strictObject({ favoritesBar: z.boolean(), notes: z.boolean(), locked: z.boolean(), media: z.enum(MEDIA_LIMITS), blocked: z.array(z.string().max(300)).max(MAX_BLOCKED) })
+    .strictObject({
+      favoritesBar: z.boolean(),
+      notes: z.boolean(),
+      locked: z.boolean(),
+      media: z.enum(MEDIA_LIMITS),
+      blocked: z.array(z.string().max(300)).max(MAX_BLOCKED),
+      order: z.enum(PROFILE_ORDERS),
+      states: z.array(z.strictObject({ id: z.string().max(64), name: z.string().max(MAX_LABEL), color: z.enum(STATE_COLORS) })).max(MAX_STATES),
+      folded: z.array(z.string().max(100)).max(500),
+    })
     .optional(),
 });
 
@@ -73,7 +97,8 @@ export type NewSpaceRequest = z.infer<typeof NewSpaceSchema>;
 
 /** Cookies set and left out; null when the file is neither JSON nor cookies.txt. */
 export type CookiesResult = { added: number; skipped: number } | null;
-export type CreateSpacesResult = { ids: string[]; cookies: CookiesResult; problem: string | null };
+/** `unread`: how many brought cookies that couldn't be read. */
+export type CreateSpacesResult = { ids: string[]; cookies: CookiesResult; unread: number; problem: string | null };
 export type ProxyTest = { ok: true; place: Place | null; ms: number } | { ok: false; message: string };
 
 /** An antidetect space as its editor shows it: what a page made now would be told. */
@@ -119,6 +144,43 @@ export interface AntidetectEvent {
   what: string;
 }
 
+/** A page a profile has been to. */
+export interface VisitedPage {
+  url: string;
+  title: string;
+  at: number;
+}
+
+/** A native menu the panel asks for. One with no id and no submenu is a line. */
+export interface PanelMenuItem {
+  id?: string;
+  label?: string;
+  checked?: boolean;
+  enabled?: boolean;
+  submenu?: PanelMenuItem[];
+}
+const MenuItem: z.ZodType<PanelMenuItem, PanelMenuItem> = z.lazy(() =>
+  z.strictObject({ id: z.string().max(200).optional(), label: z.string().max(200).optional(), checked: z.boolean().optional(), enabled: z.boolean().optional(), submenu: z.array(MenuItem).max(600).optional() }),
+);
+
+/** What the panel changes of its profiles; null takes it away. */
+const label = (max: number) => z.string().max(max).nullable().optional();
+/** The panel's own commands, in the shell's table. */
+export const antidetectCommands = [
+  z.object({
+    t: z.literal('antidetect.options'),
+    options: z.strictObject({
+      favoritesBar: z.boolean().optional(),
+      notes: z.boolean().optional(),
+      locked: z.boolean().optional(),
+      order: z.enum(PROFILE_ORDERS).optional(),
+      folded: z.array(z.string().max(100)).max(500).optional(),
+    }),
+  }),
+  z.object({ t: z.literal('antidetect.about'), chordIds: z.array(z.string().min(1).max(64)).max(2000), about: z.strictObject({ group: label(MAX_GROUP), tag: label(MAX_LABEL), state: label(64), pinned: z.boolean().nullable().optional() }) }),
+  z.object({ t: z.literal('antidetect.rename'), names: z.record(z.string().min(1).max(64), z.string().max(64)) }),
+] as const;
+
 /** Taken whole by the table in index.ts. */
 export const antidetectChannels = {
   'antidetect:create': {
@@ -152,8 +214,33 @@ export const antidetectChannels = {
   /** A new profile like it, with another device's seed and no cookies. */
   'antidetect:duplicate': { roles: ['internal'], request: z.strictObject({ chordId: id }), response: z.void() },
   /** Their pages close, their tabs stay. */
-  'antidetect:pause': { roles: ['internal'], request: z.strictObject({ chordIds: z.array(id).max(2000) }), response: z.void() },
-  'antidetect:trash': { roles: ['internal'], request: z.strictObject({ chordIds: z.array(id).max(2000), trashed: z.boolean() }), response: z.void() },
+  'antidetect:pause': { roles: ['internal', 'shell'], request: z.strictObject({ chordIds: z.array(id).max(2000) }), response: z.void() },
+  'antidetect:trash': { roles: ['internal', 'shell'], request: z.strictObject({ chordIds: z.array(id).max(2000), trashed: z.boolean() }), response: z.void() },
+  /** A profile made at once, as every new one is, and the window goes to it. */
+  'antidetect:quick': { roles: ['shell'], request: z.void(), response: z.void() },
+  /** The profile in a window of its own. */
+  'antidetect:window': { roles: ['shell'], request: z.strictObject({ chordId: id }), response: z.void() },
+  /** Below this rect, or at this point; the id of what was chosen, or null. */
+  'antidetect:menu': {
+    roles: ['shell'],
+    request: z.strictObject({ items: z.array(MenuItem).max(100), at: z.strictObject({ x: z.number(), y: z.number(), width: z.number(), height: z.number() }) }),
+    response: z.string().nullable(),
+  },
+  /** Null takes the key away. Never given back. */
+  'antidetect:twoFactor': { roles: ['internal'], request: z.strictObject({ chordId: id, key: z.string().max(1000).nullable() }), response: z.strictObject({ problem: z.string().nullable() }) },
+  /** The 2FA code now, and when it changes; null with no key. */
+  'antidetect:code': { roles: ['internal'], request: z.strictObject({ chordId: id }), response: z.strictObject({ code: z.string(), until: z.number() }).nullable() },
+  /** The newest pages it's been to, or those that match. */
+  'antidetect:history': { roles: ['internal'], request: z.strictObject({ chordId: id, query: z.string().max(1000) }), response: z.custom<VisitedPage[]>() },
+  'antidetect:clearHistory': { roles: ['internal'], request: z.strictObject({ chordId: id }), response: z.void() },
+  /** One of its pages again, in a tab of the profile. */
+  'antidetect:visit': { roles: ['internal'], request: z.strictObject({ chordId: id, url: z.string().max(10_000) }), response: z.void() },
+  /** The spreadsheet to fill in, saved where you choose; whether it was. */
+  'antidetect:template': { roles: ['internal'], request: z.strictObject({ sheet: Cookies }), response: z.boolean(), maxBinaryBytes: MAX_COOKIE_BYTES },
+  /** Mandy as you sign in to the computer. `available`: it can be here. */
+  'antidetect:atLogin': { roles: ['internal'], request: z.strictObject({ open: z.boolean().nullable() }), response: z.strictObject({ open: z.boolean(), available: z.boolean() }) },
+  /** Every profile's cache goes and Mandy starts again, once its pages may close. */
+  'antidetect:recover': { roles: ['internal'], request: z.void(), response: z.void() },
   /** Every profile's cache. */
   'antidetect:clearCaches': { roles: ['internal'], request: z.void(), response: z.void() },
   'antidetect:cookies': { roles: ['internal'], request: z.strictObject({ chordId: id, cookies: Cookies }), response: z.custom<CookiesResult>(), maxBinaryBytes: MAX_COOKIE_BYTES },
@@ -182,6 +269,24 @@ export interface AntidetectApi {
   pause(chordIds: string[]): Promise<void>;
   trash(chordIds: string[], trashed: boolean): Promise<void>;
   clearCaches(): Promise<void>;
+  twoFactor(chordId: string, key: string | null): Promise<{ problem: string | null }>;
+  code(chordId: string): Promise<{ code: string; until: number } | null>;
+  history(chordId: string, query: string): Promise<VisitedPage[]>;
+  clearHistory(chordId: string): Promise<void>;
+  visit(chordId: string, url: string): Promise<void>;
+  saveTemplate(sheet: Uint8Array): Promise<boolean>;
+  /** Null only asks. */
+  atLogin(open: boolean | null): Promise<{ open: boolean; available: boolean }>;
+  recover(): Promise<void>;
+}
+
+/** What the window's panel is given (preload/shell.ts). */
+export interface AntidetectShellApi {
+  quick(): Promise<void>;
+  openWindow(chordId: string): Promise<void>;
+  menu(items: PanelMenuItem[], at: { x: number; y: number; width: number; height: number }): Promise<string | null>;
+  pause(chordIds: string[]): Promise<void>;
+  trash(chordIds: string[]): Promise<void>;
 }
 
 /** Compile-time: what the page builds with core's types is what the channels take. */

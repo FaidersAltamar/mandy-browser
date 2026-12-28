@@ -1,4 +1,4 @@
-import { cleanIdentity } from '@chord/core';
+import { cleanIdentity, cleanStates, DEFAULT_ANTIDETECT_OPTIONS } from '@chord/core';
 import { describe, expect, it } from 'vitest';
 import { listProfiles } from '../../../src/renderer/antidetect/order';
 
@@ -31,5 +31,15 @@ describe('the profiles’ list', () => {
       [true, '', ['a']],
       [false, '', ['b', 'c']],
     ]);
+  });
+
+  it('orders by tag and by state, those with none last, and finds by either', () => {
+    const states = [{ id: 'x', name: 'Listo', color: 'blue' }, { id: 'y', name: 'En uso', color: 'green' }];
+    const marked = { identity: { ...settings.identity, options: { ...DEFAULT_ANTIDETECT_OPTIONS, states: cleanStates(states) }, chords: { a: cleanIdentity({ about: { tag: 'waiting', state: 'y' } }), c: cleanIdentity({ about: { tag: 'ads', state: 'x' } }) } } };
+    const ids = (order: 'tag' | 'state' | 'mine', search = '') => listProfiles(profiles, marked, { order, search }).flatMap((g) => g.profiles.map((p) => p.id));
+    expect(ids('tag')).toEqual(['c', 'a', 'b']);
+    expect(ids('state')).toEqual(['c', 'a', 'b']);
+    expect(ids('mine', 'anunciando')).toEqual(['c']);
+    expect(ids('mine', 'en uso')).toEqual(['a']);
   });
 });

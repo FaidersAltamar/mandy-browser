@@ -7,14 +7,16 @@
  * Each does nothing for a normal space.
  */
 import { randomUUID } from 'node:crypto';
+import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { app, screen, session as sessions, type AuthInfo, type AuthenticationResponseDetails, type Session, type WebContents } from 'electron';
+import { app, BaseWindow, clipboard, dialog, screen, session as sessions, type AuthInfo, type AuthenticationResponseDetails, type Session, type WebContents } from 'electron';
 import {
   antidetectOptions,
   antidetectProfileId,
   generateSeed,
   isTrashed,
   numberedNames,
+  platformStart,
   sortedChords,
   TRASH_DAYS,
   identityOf,
@@ -36,16 +38,17 @@ import {
   type ResolvedIdentity,
   type State,
 } from '@chord/core';
-import type { AntidetectEvent, AntidetectView, CookiesResult, CreateSpacesResult, InvokeRequest, ProxyTest, RendererCommand, SavedProxy } from '@chord/ipc';
+import type { AntidetectEvent, AntidetectView, CookiesResult, CreateSpacesResult, InvokeRequest, ProxyTest, RendererCommand, SavedProxy, VisitedPage } from '@chord/ipc';
 import { askPlace, PLACE_SERVICES, ProxyProblem } from './ask';
 import { ActivityLog, doneBetween } from './activity';
-import { exportCookies, importCookies } from './cookies';
+import { copyCookies, exportCookies, importCookieFile, importCookies } from './cookies';
 import { antidetectProfileOf, Fingerprint, markAntidetect } from './fingerprint';
 import { ModeIcon } from './icon';
 import { antidetectLook } from './look';
 import { Places } from './places';
 import { ProxyBook, type BookedProxy } from './proxy-book';
 import { addressOf, ProxyLogins } from './proxy-logins';
+import { TwoFactorKeys } from './two-factor-keys';
 
 /** What it asks of the browser, once there is one. */
 interface AntidetectBrowser {
@@ -71,7 +74,15 @@ interface AntidetectDeps {
   proxyReady(session: Session): Promise<void> | null;
   /** A session the settings' proxy is never given to (proxy.ts' exempt). */
   apart(create: () => Session): Session;
+  /** A profile's own history: the newest pages, or those that match. */
+  history(profileId: ProfileId, query: string): Promise<VisitedPage[]>;
+  clearHistory(profileId: ProfileId, chordId: string): Promise<void>;
+  /** Mandy again, once its pages may close. */
+  restart(): void;
 }
+
+/** Those the wizard offers, in turn, so neighbors in the list are told apart. */
+const PROFILE_COLORS = ['harbor', 'lagoon', 'dusk', 'aurora', 'ember', 'citrus', 'meadow'];
 
 export class Antidetect {
   private browser: AntidetectBrowser | null = null;
@@ -79,6 +90,7 @@ export class Antidetect {
   private readonly fingerprint = new Fingerprint();
   private readonly logins = new ProxyLogins(join(app.getPath('userData'), 'Antidetect', 'proxy-logins.json'));
   private readonly book = new ProxyBook(join(app.getPath('userData'), 'Antidetect', 'saved-proxies'));
+  private readonly twoFactor = new TwoFactorKeys(join(app.getPath('userData'), 'Antidetect', 'two-factor.json'));
   private readonly activity = new ActivityLog(join(app.getPath('userData'), 'Antidetect', 'activity.json'));
   private readonly profiles = new WeakMap<Session, ProfileId>();
   private shown = false;
@@ -95,7 +107,9 @@ export class Antidetect {
   connect(browser: AntidetectBrowser): void {
     this.browser = browser;
     const { chords, deletedChords } = browser.state();
-    this.logins.keepOnly(new Set([...Object.values(chords), ...deletedChords.map((d) => d.chord)].map((c) => c.profileId)));
+    const kept = new Set([...Object.values(chords), ...deletedChords.map((d) => d.chord)].map((c) => c.profileId));
+    this.logins.keepOnly(kept);
+    this.twoFactor.keepOnly(kept);
     // Once the browser is made: a change can't be made while it's being.
     setImmediate(() => this.emptyTrash());
   }
@@ -169,7 +183,8 @@ export class Antidetect {
       const was = before.windows[windowId];
       const chord = state.chords[activeChordId];
       if (!was || was.activeChordId === activeChordId || !chord || !isAntidetect(chord)) continue;
-      const start = identityOf(state.settings, chord).about?.start;
+      const about = identityOf(state.settings, chord).about;
+      const start = about?.start ?? platformStart(about?.platform);
       // Once this change is done: a command can't be sent from inside another.
       if (start && nodesOfChord(state, chord.id).every((n) => n.kind !== 'tab')) setImmediate(() => this.browser!.state().windows[windowId]?.activeChordId === chord.id && this.browser!.dispatch({ t: 'tab.open', windowId, url: start }));
     }
@@ -236,6 +251,60 @@ export class Antidetect {
       if (what === 'cache') await ses.clearCache();
       else await ses.clearData(extensions.length > 0 ? { excludeOrigins: extensions } : {});
       this.activity.add({ chordId, name: chord.name, what: what === 'cache' ? 'Caché borrada' : 'Cookies y datos borrados' });
+    },
+    quick: async (): Promise<void> => {
+      const { every } = this.browser!.state().settings.identity;
+      const spaces = this.spaces();
+      const [name] = numberedNames('Perfil', 1, spaces.map((c) => c.name));
+      const { ids, problem } = await this.create([{ name: name!, color: PROFILE_COLORS[spaces.length % PROFILE_COLORS.length]!, identity: { ...every, on: true, seed: generateSeed() }, proxy: null, login: null, saved: null, cookies: null }]);
+      if (problem) this.browser!.toast(problem);
+      else this.browser!.toast(`“${name}” está listo`, { t: 'antidetect.trash', chordIds: ids, trashed: true });
+    },
+    twoFactor: ({ chordId, key }: InvokeRequest<'antidetect:twoFactor'>): { problem: string | null } => {
+      const chord = this.spaceOf(chordId);
+      if (!chord) return { problem: 'Ese perfil ya no existe.' };
+      const problem = this.twoFactor.set(chord.profileId, key);
+      if (!problem) this.activity.add({ chordId, name: chord.name, what: key === null ? 'Clave 2FA quitada' : 'Clave 2FA guardada' });
+      return { problem };
+    },
+    code: ({ chordId }: InvokeRequest<'antidetect:code'>): Promise<{ code: string; until: number } | null> => {
+      const chord = this.spaceOf(chordId);
+      return chord ? this.twoFactor.code(chord.profileId) : Promise.resolve(null);
+    },
+    history: ({ chordId, query }: InvokeRequest<'antidetect:history'>): Promise<VisitedPage[]> => {
+      const chord = this.spaceOf(chordId);
+      return chord ? this.deps.history(chord.profileId, query) : Promise.resolve([]);
+    },
+    clearHistory: async ({ chordId }: InvokeRequest<'antidetect:clearHistory'>): Promise<void> => {
+      const chord = this.spaceOf(chordId);
+      if (!chord) return;
+      await this.deps.clearHistory(chord.profileId, chordId);
+      this.activity.add({ chordId, name: chord.name, what: 'Historial de navegación borrado' });
+    },
+    visit: ({ chordId, url }: InvokeRequest<'antidetect:visit'>): void => {
+      const window = this.browser!.window();
+      if (!window || !this.spaceOf(chordId) || !/^https?:/i.test(url)) return;
+      this.browser!.dispatch({ t: 'chord.activate', windowId: window.id, chordId });
+      this.browser!.dispatch({ t: 'tab.open', windowId: window.id, url });
+      window.show();
+    },
+    template: async ({ sheet }: InvokeRequest<'antidetect:template'>): Promise<boolean> => {
+      const parent = BaseWindow.getFocusedWindow();
+      const options = { title: 'Guardar plantilla', defaultPath: 'Perfiles.xlsx', filters: [{ name: 'Excel', extensions: ['xlsx'] }] };
+      const { canceled, filePath } = parent ? await dialog.showSaveDialog(parent, options) : await dialog.showSaveDialog(options);
+      if (canceled || !filePath) return false;
+      await writeFile(filePath, sheet);
+      return true;
+    },
+    atLogin: ({ open }: InvokeRequest<'antidetect:atLogin'>): { open: boolean; available: boolean } => {
+      // A development build would put Electron itself there.
+      const available = app.isPackaged && process.platform !== 'linux';
+      if (available && open !== null) app.setLoginItemSettings({ openAtLogin: open });
+      return { open: available && app.getLoginItemSettings().openAtLogin, available };
+    },
+    recover: async (): Promise<void> => {
+      await this.handlers.clearCaches();
+      this.deps.restart();
     },
     clearCaches: async (): Promise<void> => {
       for (const chord of this.spaces()) await this.browser!.profileSession(chord.profileId).clearCache();
@@ -320,6 +389,41 @@ export class Antidetect {
     if (last) browser.dispatch({ t: 'tab.activate', windowId, nodeId: last.id });
   }
 
+  /* ---------- What a profile's menu does ---------- */
+
+  hasCode(chordId: string): boolean {
+    const chord = this.spaceOf(chordId);
+    return chord !== null && this.twoFactor.has(chord.profileId);
+  }
+
+  async copyCode(chordId: string): Promise<void> {
+    const now = await this.handlers.code({ chordId });
+    if (now) clipboard.writeText(now.code);
+    this.browser!.toast(now ? 'Código 2FA copiado' : 'No se pudo abrir la clave 2FA de este perfil');
+  }
+
+  async copyCookies(chordId: string): Promise<void> {
+    const chord = this.spaceOf(chordId);
+    if (!chord) return;
+    const count = await copyCookies(this.browser!.profileSession(chord.profileId));
+    this.activity.add({ chordId, name: chord.name, what: `Cookies copiadas: ${count}` });
+    this.browser!.toast(`Cookies copiadas: ${count}`);
+  }
+
+  async saveCookies(chordId: string): Promise<void> {
+    const count = await this.handlers.export({ chordId }).catch(() => -1);
+    if (count !== null) this.browser!.toast(count < 0 ? 'No se pudo guardar el archivo' : `Cookies guardadas: ${count}`);
+  }
+
+  async bringCookies(chordId: string): Promise<void> {
+    const chord = this.spaceOf(chordId);
+    if (!chord) return;
+    const { chosen, result } = await importCookieFile(this.browser!.profileSession(chord.profileId));
+    if (!chosen) return;
+    if (result) this.activity.add({ chordId, name: chord.name, what: `Cookies importadas: ${result.added}` });
+    this.browser!.toast(result ? `Cookies importadas: ${result.added}` : 'Ese archivo no tiene cookies que Mandy sepa leer');
+  }
+
   private spaces(): Chord[] {
     return sortedChords(this.browser!.state()).filter(isAntidetect);
   }
@@ -349,12 +453,12 @@ export class Antidetect {
     const browser = this.browser!;
     const book = this.book.all();
     // Never made without its proxy: it would go out with this computer's address.
-    if (wanted.some((w) => w.saved && !book.some((p) => p.id === w.saved))) return { ids: [], cookies: null, problem: 'Ese proxy ya no está guardado.' };
+    if (wanted.some((w) => w.saved && !book.some((p) => p.id === w.saved))) return { ids: [], cookies: null, unread: 0, problem: 'Ese proxy ya no está guardado.' };
     const asked = wanted.map((w) => {
       const saved = book.find((p) => p.id === w.saved);
       return saved ? { ...w, proxy: saved.proxy, login: saved.login } : w;
     });
-    const none = (problem: string): CreateSpacesResult => ({ ids: [], cookies: null, problem });
+    const none = (problem: string): CreateSpacesResult => ({ ids: [], cookies: null, unread: 0, problem });
     for (const { proxy, login } of asked) {
       const problem = proxyLoginProblem(proxy, login);
       if (problem) return none(problem);
@@ -371,12 +475,15 @@ export class Antidetect {
     const ids = spaces.map((s) => s.id).filter((id) => browser.state().chords[id]);
     if (ids.length === 0) return none('No se pudo crear el espacio.');
     let cookies: CookiesResult = null;
+    let unread = 0;
     for (const [i, space] of spaces.entries()) {
       const bytes = asked[i]!.cookies;
-      if (bytes && ids.includes(space.id)) cookies = await importCookies(browser.profileSession(space.profileId), bytes);
+      if (!bytes || !ids.includes(space.id)) continue;
+      cookies = await importCookies(browser.profileSession(space.profileId), bytes);
+      if (!cookies) unread++;
     }
     if (spaces.length === 1) window?.show();
-    return { ids, cookies, problem: null };
+    return { ids, cookies, unread, problem: null };
   }
 
   /** Asks through a space's own proxy; never when it goes straight out (this computer's address is no one's business). */

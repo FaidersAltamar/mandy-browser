@@ -371,6 +371,10 @@
   align-items: center;
 }
 
+.button svg {
+  vertical-align: middle;
+}
+
 .shield {
   display: flex;
   gap: var(--space-1);
@@ -419,4 +423,65 @@
   .card[aria-checked='true'] {
     border-color: Highlight;
   }
+}
+
+.marks {
+  display: flex;
+  flex: none;
+  gap: var(--space-2);
+  align-items: center;
+  margin-inline-start: auto;
+}
+
+/* ---------- States, 2FA, history, a spreadsheet's rows ---------- */
+
+.row {
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+  padding: var(--space-2) var(--space-4);
+}
+
+.row + .row {
+  border-block-start: var(--size-hairline) solid var(--color-divider);
+}
+
+.rowText {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-inline-size: 0;
+}
+
+.rowText > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.page {
+  flex: 1;
+  min-inline-size: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-fg);
+  text-align: start;
+}
+
+.page:hover .fieldLabel {
+  text-decoration: underline;
+}
+
+.templates {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  padding: var(--space-4);
+}
+
+.code {
+  color: var(--color-fg);
+  font: var(--text-heading);
+  font-variant-numeric: tabular-nums;
 }

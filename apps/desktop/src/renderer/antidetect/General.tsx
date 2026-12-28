@@ -2,7 +2,7 @@
 import { antidetectOptions, blockedHost, DEFAULT_ANTIDETECT_OPTIONS, MAX_BLOCKED, type AntidetectOptions, type ColorScheme, type MediaLimit } from '@chord/core';
 import type { SettingsSnapshot } from '@chord/ipc';
 import { X } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { api } from '../settings/api';
 import { Row, SectionHeader, Segmented, Switch } from '../settings/controls';
 import settings from '../settings/Settings.module.css';
@@ -29,6 +29,9 @@ export function GeneralPage({ snapshot }: { snapshot: SettingsSnapshot }) {
     });
   const [site, setSite] = useState('');
   const [said, setSaid] = useState('');
+  const [login, setLogin] = useState<{ open: boolean; available: boolean } | null>(null);
+  const [sure, setSure] = useState(false);
+  useEffect(() => void api.antidetect.atLogin(null).then(setLogin, () => undefined), []);
   const host = blockedHost(site);
   const add = () => {
     if (!host) return;
@@ -116,6 +119,15 @@ export function GeneralPage({ snapshot }: { snapshot: SettingsSnapshot }) {
           }
         />
         <Row
+          label="Recuperar rendimiento"
+          description="Vuelve a crear la caché de todos los perfiles y reinicia Mandy. Las sesiones y las pestañas se conservan."
+          control={
+            <button type="button" className={styles.button} onBlur={() => setSure(false)} onClick={() => (sure ? void api.antidetect.recover().catch(() => undefined) : setSure(true))}>
+              {sure ? 'Confirmar: reiniciar' : 'Recuperar'}
+            </button>
+          }
+        />
+        <Row
           label="Ahorro inteligente de memoria"
           description="Las pestañas que no miras durante una hora liberan su memoria. Vale también para la versión normal."
           control={<Switch label="Ahorro inteligente de memoria" checked={sleepTabs} onChange={(on) => void api.settings.set({ sleepTabs: on })} />}
@@ -133,6 +145,11 @@ export function GeneralPage({ snapshot }: { snapshot: SettingsSnapshot }) {
 
       <h2 className={settings.groupTitle}>Preferencias de uso</h2>
       <div className={settings.group}>
+        <Row
+          label="Abrir al iniciar el ordenador"
+          description={login?.available === false ? 'Solo funciona en la aplicación instalada, no en la de desarrollo.' : 'Mandy se abre cuando inicias sesión en el equipo.'}
+          control={<Switch label="Abrir al iniciar el ordenador" checked={login?.open ?? false} disabled={!login?.available} onChange={(open) => void api.antidetect.atLogin(open).then(setLogin, () => undefined)} />}
+        />
         {flag('favoritesBar', 'Barra de favoritos', 'Debajo de la dirección, con los favoritos del perfil abierto.')}
         {flag('notes', 'Notas en la lista de perfiles', 'La primera línea de la nota de cada perfil, debajo de su nombre.')}
         {flag('locked', 'Proteger organización', 'Los perfiles no se pueden arrastrar en la lista.')}

@@ -380,7 +380,20 @@ const adBlockingServer = app.isPackaged ? undefined : process.env['CHORD_AD_BLOC
  * What a page's first load waits for in its session: its proxy being set, its chord's ad-blocking rules being on (#189), and
  * its extensions having their content scripts (#714).
  */
-const antidetect = new Antidetect({ proxyReady: (ses) => proxies.ready(ses), apart: (create) => proxies.exempt(create) });
+const antidetect = new Antidetect({
+  proxyReady: (ses) => proxies.ready(ses),
+  apart: (create) => proxies.exempt(create),
+  history: async (profileId, query) => (await persistence!.search(query, null, profileId)).history.map((h) => ({ url: h.url, title: h.title, at: h.lastVisitAt })),
+  clearHistory: (profileId, chordId) => persistence!.clearHistory(profileId, chordId),
+  restart: () => {
+    const again = () => {
+      if (!browser!.mayQuit(again)) return;
+      startAgainWith([], { argv: process.argv, as: updates.startAgain(), relaunch: (options) => app.relaunch(options) });
+      app.quit();
+    };
+    again();
+  },
+});
 const pageReady = pageGate<Session>({
   proxy: (ses) => proxies.ready(ses),
   rules: (ses) => adBlocking.pending(ses),
@@ -789,6 +802,17 @@ function registerIpc(): void {
   handle('antidetect:pause', antidetect.handlers.pause);
   handle('antidetect:trash', antidetect.handlers.trash);
   handle('antidetect:clearCaches', antidetect.handlers.clearCaches);
+  handle('antidetect:quick', antidetect.handlers.quick);
+  handle('antidetect:window', ({ chordId }, sender) => browser!.profileWindow(sender, chordId));
+  handle('antidetect:menu', ({ items, at }, sender) => browser!.panelMenu(sender, items, at));
+  handle('antidetect:twoFactor', antidetect.handlers.twoFactor);
+  handle('antidetect:code', antidetect.handlers.code);
+  handle('antidetect:history', antidetect.handlers.history);
+  handle('antidetect:clearHistory', antidetect.handlers.clearHistory);
+  handle('antidetect:visit', antidetect.handlers.visit);
+  handle('antidetect:template', antidetect.handlers.template);
+  handle('antidetect:atLogin', antidetect.handlers.atLogin);
+  handle('antidetect:recover', antidetect.handlers.recover);
   handle('settings:chordProxy', ({ chordId, proxy }) => browser!.setChordProxy(chordId, proxy));
   handle('settings:defaultBrowser', () => defaultBrowserStatus());
   handle('settings:updateStatus', () => updates.status());

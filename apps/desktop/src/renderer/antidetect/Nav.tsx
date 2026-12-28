@@ -1,7 +1,7 @@
 /** The antidetect settings' pages: the profiles and what's for all of them, then the chosen profile's own settings. */
 import { isAntidetect, isTrashed } from '@chord/core';
 import type { SettingsSnapshot } from '@chord/ipc';
-import { Cable, Cookie, History, IdCard, Info, Layers, MonitorCog, Network, NotebookPen, Plus, SlidersHorizontal, Trash2, Users } from 'lucide-react';
+import { Activity, Cable, CircleDot, Cookie, FileSpreadsheet, History, IdCard, Info, Layers, MonitorCog, Network, NotebookPen, Plus, SlidersHorizontal, Trash2, Users } from 'lucide-react';
 import settings from '../settings/Settings.module.css';
 import styles from './antidetect.module.css';
 import { ModeLogo } from './ModeLogo';
@@ -11,6 +11,7 @@ export const PROFILE_PAGES = [
   { id: 'proxy', label: 'Conexión y proxy', icon: Cable },
   { id: 'device', label: 'Parámetros del dispositivo', icon: MonitorCog },
   { id: 'cookies', label: 'Gestionar cookies', icon: Cookie },
+  { id: 'history', label: 'Historial de navegación', icon: History },
   { id: 'notes', label: 'Anotaciones', icon: NotebookPen },
 ] as const;
 export type ProfilePage = (typeof PROFILE_PAGES)[number]['id'];
@@ -19,8 +20,10 @@ const PAGES = [
   { id: '', label: 'Perfiles', icon: Users },
   { id: 'new', label: 'Añadir nuevo', icon: Plus },
   { id: 'bulk', label: 'Crear varios', icon: Layers },
+  { id: 'import', label: 'Importar en masa', icon: FileSpreadsheet },
+  { id: 'states', label: 'Estados de perfil', icon: CircleDot },
   { id: 'proxies', label: 'Gestionar proxies', icon: Network },
-  { id: 'activity', label: 'Historial de actividad', icon: History },
+  { id: 'activity', label: 'Historial de actividad', icon: Activity },
   { id: 'deleted', label: 'Eliminados', icon: Trash2 },
   { id: 'general', label: 'Configuración general', icon: SlidersHorizontal },
   { id: 'about', label: 'Acerca de', icon: Info },

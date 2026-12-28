@@ -39,6 +39,13 @@ const api: ShellApi = {
     chord: (chordId, at) => invoke('menu:chord', { chordId, x: at.x, y: at.y }),
     favorite: (favoriteId, at) => invoke('menu:favorite', { favoriteId, x: at.x, y: at.y }),
   },
+  antidetect: {
+    quick: () => invoke('antidetect:quick', undefined),
+    openWindow: (chordId) => invoke('antidetect:window', { chordId }),
+    menu: (items, at) => invoke('antidetect:menu', { items, at }),
+    pause: (chordIds) => invoke('antidetect:pause', { chordIds }),
+    trash: (chordIds) => invoke('antidetect:trash', { chordIds, trashed: true }),
+  },
   sidebar: {
     moveToChord: (nodeId, chordId) => invoke('sidebar:moveToChord', { nodeId, chordId }),
     deleteFolder: (nodeId) => invoke('sidebar:deleteFolder', { nodeId }),

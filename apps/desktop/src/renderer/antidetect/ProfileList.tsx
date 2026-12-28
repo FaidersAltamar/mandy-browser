@@ -1,12 +1,12 @@
 /** The profiles, by group: each opens, or has its settings changed; several chosen are moved to a group or deleted at once. */
-import { identityLabel, identityOf, isAntidetect, isTrashed, MAX_GROUP, proxyLabel, type Identity } from '@chord/core';
+import { antidetectOptions, identityLabel, identityOf, isAntidetect, isTrashed, MAX_GROUP, proxyLabel, type Identity } from '@chord/core';
 import type { SettingsSnapshot } from '@chord/ipc';
 import { useState } from 'react';
 import { api } from '../settings/api';
 import { SectionHeader } from '../settings/controls';
 import settings from '../settings/Settings.module.css';
 import styles from './antidetect.module.css';
-import { Avatar } from './look';
+import { Avatar, StateDot, TagMark } from './look';
 import { listProfiles, ORDERS, type Order } from './order';
 import { Select, withAbout } from './profile/shared';
 
@@ -14,7 +14,7 @@ export function ProfileList({ snapshot, onView }: { snapshot: SettingsSnapshot; 
   const all = snapshot.settings.identity;
   const profiles = snapshot.chords.filter((c) => isAntidetect(c) && !isTrashed(snapshot.settings, c));
   const [search, setSearch] = useState('');
-  const [order, setOrder] = useState<Order>('mine');
+  const [order, setOrder] = useState<Order>(antidetectOptions(snapshot.settings).order);
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
   const [group, setGroup] = useState('');
   const [sure, setSure] = useState(false);
@@ -97,6 +97,7 @@ export function ProfileList({ snapshot, onView }: { snapshot: SettingsSnapshot; 
                       {identityLabel(identityOf(snapshot.settings, p))} · {p.proxy ? proxyLabel(p.proxy) : 'Sin proxy propio'}
                     </span>
                   </span>
+                  <Marks snapshot={snapshot} chord={p} />
                 </button>
                 {running.has(p.id) && (
                   <button type="button" className={styles.button} aria-label={`Pausar ${p.name}`} onClick={() => void api.antidetect.pause([p.id])}>
@@ -116,6 +117,23 @@ export function ProfileList({ snapshot, onView }: { snapshot: SettingsSnapshot; 
         Los SharedWorker se bloquean en estos perfiles, porque mostrarían tu dispositivo real: si un sitio falla, puede ser por eso. El historial, las descargas, el archivo y los favoritos de cada perfil son solo suyos.
       </p>
     </>
+  );
+}
+
+/** Its state and its tag, as the panel shows them. */
+function Marks({ snapshot, chord }: { snapshot: SettingsSnapshot; chord: SettingsSnapshot['chords'][number] }) {
+  const { tag, state } = identityOf(snapshot.settings, chord).about ?? {};
+  const own = antidetectOptions(snapshot.settings).states.find((s) => s.id === state);
+  return (
+    <span className={styles.marks}>
+      {own && (
+        <>
+          <StateDot color={own.color} />
+          <span className={styles.fieldNote}>{own.name}</span>
+        </>
+      )}
+      {tag && <TagMark tag={tag} theme={chord.theme} />}
+    </span>
   );
 }
 

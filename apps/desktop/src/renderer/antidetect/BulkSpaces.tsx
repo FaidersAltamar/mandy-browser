@@ -29,7 +29,7 @@ export function BulkSpaces({ snapshot, host, onClose }: { snapshot: SettingsSnap
     const names = numberedNames(name, count, profiles.map((c) => c.name));
     const result = await api.antidetect
       .create(names.map((own, i) => ({ name: own, color: color ?? colorAt(profiles.length + i), identity: { ...every, on: true, preset: system, seed: generateSeed() }, proxy: proxies[i]?.proxy ?? null, login: proxies[i]?.login ?? null, saved: null, cookies: null })))
-      .catch((): CreateSpacesResult => ({ ids: [], cookies: null, problem: 'No se pudieron crear los perfiles.' }));
+      .catch((): CreateSpacesResult => ({ ids: [], cookies: null, unread: 0, problem: 'No se pudieron crear los perfiles.' }));
     setBusy(false);
     if (result.problem) setFailed(result.problem);
     else onClose();

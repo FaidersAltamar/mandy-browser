@@ -3,10 +3,15 @@
  * bars, its panel, what every profile's pages are kept from loading, and which of Mandy's actions it doesn't have.
  */
 import type { ActionId } from '../shortcuts';
+import { cleanStates, type ProfileState } from './labels';
 
 export const MEDIA_LIMITS = ['none', 'video', 'all'] as const;
 /** `video`: videos and sound don't load; `all`: images neither. For a proxy or a phone that's paid by the megabyte. */
 export type MediaLimit = (typeof MEDIA_LIMITS)[number];
+
+/** How the panel lists the profiles. */
+export const PROFILE_ORDERS = ['mine', 'newest', 'oldest', 'az', 'za', 'tag', 'state'] as const;
+export type ProfileOrder = (typeof PROFILE_ORDERS)[number];
 
 export interface AntidetectOptions {
   favoritesBar: boolean;
@@ -17,9 +22,14 @@ export interface AntidetectOptions {
   media: MediaLimit;
   /** Sites no profile opens, by host: each with its subdomains. */
   blocked: string[];
+  order: ProfileOrder;
+  /** The states a profile can be in (labels.ts): none, until you set them up. */
+  states: ProfileState[];
+  /** The groups shown closed in the panel, by name. */
+  folded: string[];
 }
 
-export const DEFAULT_ANTIDETECT_OPTIONS: AntidetectOptions = { favoritesBar: true, notes: false, locked: false, media: 'none', blocked: [] };
+export const DEFAULT_ANTIDETECT_OPTIONS: AntidetectOptions = { favoritesBar: true, notes: false, locked: false, media: 'none', blocked: [], order: 'mine', states: [], folded: [] };
 export const MAX_BLOCKED = 500;
 
 const HOST = /^(?=.{1,253}$)([a-z\d]([a-z\d-]*[a-z\d])?\.)+[a-z\d-]{2,}$/;
@@ -46,6 +56,9 @@ export function cleanOptions(value: unknown): AntidetectOptions {
     locked: flag('locked'),
     media: MEDIA_LIMITS.find((m) => m === v['media']) ?? base.media,
     blocked: [...new Set(blocked)].slice(0, MAX_BLOCKED),
+    order: PROFILE_ORDERS.find((o) => o === v['order']) ?? base.order,
+    states: cleanStates(v['states']),
+    folded: Array.isArray(v['folded']) ? [...new Set(v['folded'].filter((g): g is string => typeof g === 'string' && g.length <= 100))].slice(0, 500) : [],
   };
 }
 

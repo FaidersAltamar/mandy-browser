@@ -8,6 +8,7 @@
  */
 import { chromeBrands, machinesFor, MACHINES, screenHolding, SYSTEM_AGENTS, SYSTEM_NAMES, SYSTEMS, type Brand, type Host, type Machine, type SystemId } from './devices';
 import { languagesFor, languageTag, validTimezone, type Place } from './place';
+import { platformOf, tagOf } from './labels';
 import { cleanOptions, DEFAULT_ANTIDETECT_OPTIONS, type AntidetectOptions } from './options';
 import { isAntidetectProfile } from './profile';
 
@@ -34,6 +35,12 @@ export interface SpaceNotes {
   notes?: string;
   /** What opens in it when it has no tabs. */
   start?: string;
+  /** One of TAGS' ids, or your own words (labels.ts). */
+  tag?: string;
+  /** One of the states you set up, by id. */
+  state?: string;
+  /** One of PLATFORMS' ids. */
+  platform?: string;
   /** Listed before the others. */
   pinned?: boolean;
   /** When it went to *Eliminados*: it's in no list until it's put back, or gone for good TRASH_DAYS later. */
@@ -276,6 +283,11 @@ function cleanAbout(value: unknown): SpaceNotes | undefined {
   if (typeof v['notes'] === 'string' && v['notes'].trim()) out.notes = v['notes'].slice(0, MAX_NOTES);
   const start = typeof v['start'] === 'string' ? startPage(v['start']) : null;
   if (start) out.start = start;
+  const tag = typeof v['tag'] === 'string' ? tagOf(v['tag']) : null;
+  if (tag) out.tag = tag;
+  if (typeof v['state'] === 'string' && /^[\w-]{1,64}$/.test(v['state'])) out.state = v['state'];
+  const platform = typeof v['platform'] === 'string' ? platformOf(v['platform']) : null;
+  if (platform) out.platform = platform.id;
   if (v['pinned'] === true) out.pinned = true;
   if (typeof v['trashed'] === 'number' && Number.isFinite(v['trashed']) && v['trashed'] > 0) out.trashed = v['trashed'];
   return Object.keys(out).length > 0 ? out : undefined;

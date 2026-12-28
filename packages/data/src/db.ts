@@ -698,6 +698,14 @@ export class ChordDatabase {
     return Number(result.lastInsertRowid);
   }
 
+  /** Every page visited in a profile, and its chord's learned picks. */
+  clearHistory(profile: string, chordId: string): void {
+    this.transaction(() => {
+      this.sql('DELETE FROM history_url WHERE profile_id = ?').run(profile);
+      this.sql('DELETE FROM palette_choice WHERE chord_id = ?').run(chordId);
+    });
+  }
+
   /**
    * History pages matching every typed word as a prefix (FTS5, best bm25
    * first), and the chord's picks for text starting with what was typed.

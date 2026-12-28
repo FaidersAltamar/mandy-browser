@@ -4,13 +4,13 @@
  */
 import { antidetectOptions, favoritesFor, isInternalUrl, sortedFavorites, tabsInOrder, type Chord, type LiveTab, type State, type TabNode } from '@chord/core';
 import type { Appearance } from '@chord/tokens';
-import { EllipsisVertical, House, Lock, Globe, PanelLeft, PanelLeftClose, Plus, Settings, Star, StarOff, Volume2, VolumeX, X } from 'lucide-react';
+import { AppWindow, EllipsisVertical, House, Lock, Globe, PanelLeft, PanelLeftClose, Plus, Settings, Star, StarOff, Volume2, VolumeX, X } from 'lucide-react';
 import { useEffect, useRef, useState, type DragEvent, type ReactNode } from 'react';
 import { Favicon } from '../shared/Favicon';
 import { displayHost, pageTitle } from '../shared/site';
 import { api } from '../shell/api';
 import { ProfilePanel } from './Panel';
-import { ModeButton, newAntidetectSpace, startProfile } from './ShellParts';
+import { ModeButton, addProfile, startProfile } from './ShellParts';
 import styles from './window.module.css';
 
 const ICON = { size: 16, strokeWidth: 1.75, 'aria-hidden': true } as const;
@@ -253,6 +253,9 @@ export function AntidetectWindow({ state, windowId, chord, active, collapsed, ap
           {part.extensions}
           {part.downloads}
           {collapsed && part.toasts}
+          <button type="button" className={styles.icon} aria-label="Abrir este perfil en otra ventana" title="Abrir este perfil en otra ventana" onClick={() => void api.antidetect.openWindow(chord.id)}>
+            <AppWindow {...ICON} />
+          </button>
           <button type="button" className={styles.icon} aria-label="Opciones" aria-haspopup="menu" title="Opciones" onClick={(e) => onOptions(e.currentTarget)}>
             <EllipsisVertical {...ICON} />
           </button>
@@ -261,9 +264,8 @@ export function AntidetectWindow({ state, windowId, chord, active, collapsed, ap
       </div>
       {!collapsed && (
         <nav className={styles.panel} data-region="sidebar" aria-label="Perfiles">
-          <ProfilePanel state={state} windowId={windowId} chordId={chord.id} appearance={appearance} />
-          {part.toasts}
-          <footer className={styles.foot}>
+          <ProfilePanel state={state} windowId={windowId} chordId={chord.id} toasts={part.toasts}>
+            <footer className={styles.foot}>
             <ModeButton
               antidetect
               any
@@ -275,7 +277,7 @@ export function AntidetectWindow({ state, windowId, chord, active, collapsed, ap
                 })
               }
             />
-            <button type="button" className={styles.add} onClick={newAntidetectSpace}>
+            <button type="button" className={styles.add} aria-haspopup="menu" onClick={(e) => void addProfile(e.currentTarget)}>
               <Plus {...ICON} />
               Añadir nuevo
             </button>
@@ -283,7 +285,8 @@ export function AntidetectWindow({ state, windowId, chord, active, collapsed, ap
             <button type="button" className={styles.icon} aria-label="Configuración general" title="Configuración general" onClick={() => void api.settings.open('identity/general')}>
               <Settings {...ICON} />
             </button>
-          </footer>
+            </footer>
+          </ProfilePanel>
           {part.resize}
         </nav>
       )}

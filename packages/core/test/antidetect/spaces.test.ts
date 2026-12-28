@@ -252,4 +252,17 @@ describe('what an antidetect space keeps for itself', () => {
     expect(passwordsOnIn(passwords, a, {})).toBe(false);
     expect(passwordsOnIn(passwords, t.box.state.chords['c1']!, {})).toBe(true);
   });
+
+  it('several are marked and renamed at once, and a normal space never', () => {
+    const t = setup();
+    for (const name of ['one', 'two']) t.create(name, true);
+    const about = (id: string) => identityOf(t.box.state.settings, t.box.state.chords[id]).about;
+    t.run({ t: 'antidetect.about', chordIds: ['s-one', 's-two', 'c1', 'gone'], about: { group: 'Ventas', tag: 'ads' } });
+    expect([about('s-one'), about('s-two')]).toEqual([{ group: 'Ventas', tag: 'ads' }, { group: 'Ventas', tag: 'ads' }]);
+    expect(t.box.state.settings.identity.chords['c1']).toBeUndefined();
+    t.run({ t: 'antidetect.about', chordIds: ['s-one'], about: { group: null } });
+    expect([about('s-one'), about('s-two')]).toEqual([{ tag: 'ads' }, { group: 'Ventas', tag: 'ads' }]);
+    t.run({ t: 'antidetect.rename', names: { 's-one': 'Tienda #1', 's-two': '  ', c1: 'Otro' } });
+    expect(['s-one', 's-two', 'c1'].map((id) => t.box.state.chords[id]!.name)).toEqual(['Tienda #1', 'two', 'Personal']);
+  });
 });

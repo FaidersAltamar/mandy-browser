@@ -8,3 +8,5 @@ export * from './cookies';
 export * from './proxy-line';
 export * from './create';
 export * from './options';
+export * from './labels';
+export * from './edit';

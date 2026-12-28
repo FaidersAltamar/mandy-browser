@@ -4,6 +4,7 @@
  */
 import { NORMAL_ONLY, SHORTCUTS, type ActionId } from '@chord/core';
 import { Menu, type BaseWindow, type MenuItemConstructorOptions } from 'electron';
+import type { PanelMenuItem } from '@chord/ipc';
 import { acceleratorsFor, NOT_BUILT } from '../menu';
 import { platform } from '../platform';
 
@@ -20,6 +21,10 @@ export interface AntidetectMenuHost {
   favoritesBar: boolean;
   toggleFavoritesBar(): void;
   pauseAll(): void;
+  add(): void;
+  /** Null: the open profile has no key. */
+  copyCode: (() => void) | null;
+  favoriteAll(): void;
   toNormal(): void;
 }
 
@@ -49,18 +54,26 @@ function items(host: AntidetectMenuHost) {
         .map((accelerator): Item => ({ label: s.id, accelerator, visible: false, click: (_item, window) => host.run(s.id, window) })),
     );
   const profiles: Item[] = [
-    { label: 'Añadir perfil…', click: () => host.settings('new') },
+    { label: 'Perfil nuevo', click: () => host.add() },
+    { label: 'Creación guiada…', click: () => host.settings('new') },
     { label: 'Crear varios…', click: () => host.settings('bulk') },
+    { label: 'Importar de una hoja de cálculo…', click: () => host.settings('import') },
+    LINE,
+    item('Perfil siguiente', 'chord.next'),
+    item('Perfil anterior', 'chord.previous'),
     { label: 'Todos los perfiles', click: () => host.settings('') },
     LINE,
     { label: 'Configurar perfil', click: () => host.profile('info') },
     { label: 'Conexión y proxy', click: () => host.profile('proxy') },
     { label: 'Gestionar cookies', click: () => host.profile('cookies') },
+    { label: 'Historial de navegación', click: () => host.profile('history') },
+    { label: 'Copiar código 2FA', enabled: host.copyCode !== null, click: () => host.copyCode?.() },
     LINE,
     { label: 'Pausar todos los perfiles', click: () => host.pauseAll() },
     LINE,
     { label: 'Gestionar proxies', click: () => host.settings('proxies') },
     { label: 'Historial de actividad', click: () => host.settings('activity') },
+    { label: 'Estados de perfil', click: () => host.settings('states') },
     { label: 'Eliminados', click: () => host.settings('deleted') },
   ];
   const favorites: Item = { label: 'Barra de favoritos', type: 'checkbox', checked: host.favoritesBar, click: () => host.toggleFavoritesBar() };
@@ -90,6 +103,7 @@ export function buildMoreMenu(host: AntidetectMenuHost): Menu {
     { label: 'Gestionar proxies', click: () => host.settings('proxies') },
     { label: 'Historial de actividad', click: () => host.settings('activity') },
     { label: 'Configurar perfil', click: () => host.profile('info') },
+    { label: 'Copiar código 2FA', enabled: host.copyCode !== null, click: () => host.copyCode?.() },
     LINE,
     { label: 'Configuración general', click: () => host.settings('general') },
     normal,
@@ -105,6 +119,7 @@ export function buildAntidetectAppMenu(host: AntidetectMenuHost): Menu {
     item('Fijar o dejar de fijar pestaña', 'tab.pin'),
     item('Silenciar o reactivar sonido de la pestaña', 'tab.mute'),
     item('Añadir a favoritos', 'tab.favorite'),
+    { label: 'Añadir todas las pestañas a favoritos', click: () => host.favoriteAll() },
     LINE,
     item('Editar dirección', 'address.edit'),
     item('Copiar dirección de la página', 'address.copy'),
@@ -186,8 +201,24 @@ export interface ProfileMenuHost {
   settings(page: string): void;
   duplicate(): void;
   togglePinned(): void;
+  /** What it can be marked with, and what it is. */
+  marks: { label: string; none: string; now: string | undefined; choices: { value: string; label: string }[]; choose(value: string | null): void; more: { label: string; open(): void } }[];
+  copyCode: (() => void) | null;
+  copyCookies(): void;
+  saveCookies(): void;
+  importCookies(): void;
   trash(): void;
 }
+
+const marksOf = ({ label, none, now, choices, choose, more }: ProfileMenuHost['marks'][number]): Item => ({
+  label,
+  submenu: [
+    { label: none, type: 'radio', checked: !choices.some((c) => c.value === now), click: () => choose(null) },
+    ...choices.map((c): Item => ({ label: c.label, type: 'radio', checked: c.value === now, click: () => choose(c.value) })),
+    LINE,
+    { label: more.label, click: () => more.open() },
+  ],
+});
 
 export const buildProfileMenu = (host: ProfileMenuHost): Menu =>
   Menu.buildFromTemplate([
@@ -196,8 +227,12 @@ export const buildProfileMenu = (host: ProfileMenuHost): Menu =>
     LINE,
     { label: 'Configurar perfil', click: () => host.settings('info') },
     { label: 'Conexión y proxy', click: () => host.settings('proxy') },
-    { label: 'Gestionar cookies', click: () => host.settings('cookies') },
+    { label: 'Cookies', submenu: [{ label: 'Copiar cookies', click: () => host.copyCookies() }, { label: 'Guardar cookies…', click: () => host.saveCookies() }, { label: 'Importar cookies…', click: () => host.importCookies() }, LINE, { label: 'Gestionar cookies', click: () => host.settings('cookies') }] },
+    { label: 'Historial de navegación', click: () => host.settings('history') },
+    { label: 'Copiar código 2FA', enabled: host.copyCode !== null, click: () => host.copyCode?.() },
     { label: 'Agregar nota rápida', click: () => host.settings('notes') },
+    LINE,
+    ...host.marks.map(marksOf),
     LINE,
     { label: host.pinned ? 'Desfijar' : 'Fijar', click: () => host.togglePinned() },
     { label: 'Duplicar', click: () => host.duplicate() },
@@ -234,3 +269,17 @@ export const buildTopTabMenu = (host: TabMenuHost): Menu =>
     { label: 'Cerrar las demás', enabled: host.closeOthers !== null, click: () => host.closeOthers?.() },
     { label: 'Cerrar las de la derecha', enabled: host.closeRight !== null, click: () => host.closeRight?.() },
   ]);
+
+/** A menu the panel asked for; `chosen` is told once, with null when it closed on nothing. */
+export function buildPanelMenu(items: readonly PanelMenuItem[], chosen: (id: string | null) => void): Menu {
+  const made = (item: PanelMenuItem): Item => {
+    if (item.submenu) return { label: item.label ?? '', enabled: item.enabled ?? true, submenu: item.submenu.map(made) };
+    const { id } = item;
+    if (id === undefined) return LINE;
+    return { label: item.label ?? '', enabled: item.enabled ?? true, ...(item.checked === undefined ? {} : { type: 'checkbox', checked: item.checked }), click: () => chosen(id) };
+  };
+  const menu = Menu.buildFromTemplate(items.map(made));
+  // It closes before its click is told.
+  menu.once('menu-will-close', () => setTimeout(() => chosen(null), 250));
+  return menu;
+}

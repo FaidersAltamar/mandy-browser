@@ -5,7 +5,7 @@
 import { readFileSync } from 'node:fs';
 import { mkdir, rename, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
-import { identityOf, isAntidetect, isTrashed, proxyLabel, type Chord, type State } from '@chord/core';
+import { antidetectOptions, identityOf, isAntidetect, isTrashed, proxyLabel, tagName, type Chord, type State } from '@chord/core';
 import type { AntidetectEvent } from '@chord/ipc';
 
 const KEPT = 1000;
@@ -35,6 +35,8 @@ export function doneBetween(before: State, after: State): Done[] {
     const { about: note = {}, ...device } = identityOf(after.settings, chord);
     if (JSON.stringify(deviceWas) !== JSON.stringify(device)) say(chord, 'Dispositivo cambiado');
     if (noteWas.group !== note.group) say(chord, note.group ? `Movido al grupo “${note.group}”` : 'Sacado de su grupo');
+    if (noteWas.tag !== note.tag) say(chord, note.tag ? `Etiqueta: ${tagName(note.tag)}` : 'Sin etiqueta');
+    if (noteWas.state !== note.state) say(chord, `Estado: ${antidetectOptions(after.settings).states.find((s) => s.id === note.state)?.name ?? 'ninguno'}`);
     if (noteWas.notes !== note.notes) say(chord, 'Anotaciones cambiadas');
   }
   for (const chord of Object.values(before.chords)) if (isAntidetect(chord) && !after.chords[chord.id]) say(chord, 'Eliminado para siempre');

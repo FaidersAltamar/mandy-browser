@@ -7,6 +7,28 @@ import styles from './shell.module.css';
 /** A new antidetect space is made step by step, in Settings. */
 export const newAntidetectSpace = () => void api.settings.open('identity/new');
 
+/** *Añadir nuevo*: at once, or one of the ways Settings has. */
+export async function addProfile(button: HTMLElement): Promise<void> {
+  const chosen = await api.antidetect.menu(
+    [
+      { id: 'quick', label: 'Perfil nuevo' },
+      {},
+      { id: 'new', label: 'Creación guiada…' },
+      { id: 'bulk', label: 'Crear varios…' },
+      { id: 'import', label: 'Importar de una hoja de cálculo…' },
+    ],
+    under(button),
+  );
+  if (chosen === 'quick') await api.antidetect.quick();
+  else if (chosen) await api.settings.open(`identity/${chosen}`);
+}
+
+/** Where a button's menu goes, in the shell's units. */
+export function under(button: HTMLElement): { x: number; y: number; width: number; height: number } {
+  const { left, top, height } = button.getBoundingClientRect();
+  return { x: left, y: top, width: 0, height };
+}
+
 /** `any`: there's an antidetect space to go to; without one, the button makes the first. */
 export function ModeButton({ antidetect, any, onSwitch }: { antidetect: boolean; any: boolean; onSwitch(to: boolean): void }) {
   return (
