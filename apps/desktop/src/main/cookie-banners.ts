@@ -4,7 +4,7 @@
  * button that says no: never one that accepts, agrees or allows. Watches the page for 15 seconds (banners come late),
  * and stops at the first one it turns down. Runs in an isolated world of its own: the page can't see or call it.
  */
-export const COOKIE_WORLD = 4440;
+export const COOKIE_WORLD = 4540;
 
 /** Consent tools whose frame is a page of their own (Sourcepoint, Google's Funding Choices…): the script runs in those frames too. */
 export const CONSENT_FRAME = /(privacy-mgmt\.com|sourcepoint|consensu\.org|cmp\.|consent\.|fundingchoicesmessages\.google\.com)/i;

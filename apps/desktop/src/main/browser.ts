@@ -79,6 +79,7 @@ import {
   bookmarksHtml,
   downloadExtensions,
   DOWNLOAD_RULES_MAX,
+  extensionKey,
 } from '@chord/core';
 import type { ArchiveEntry, HistoryEvent, NavState } from '@chord/data';
 import { GesturePhases } from './gesture-phases';
@@ -131,6 +132,8 @@ import {
 } from 'electron';
 import { CONSENT_FRAME, COOKIE_SCRIPT, COOKIE_WORLD } from './cookie-banners';
 import { DevMode, isDevSite } from './dev-mode';
+import { STORE_RESET_SCRIPT, STORE_WORLD, storeButtonScript } from './store-button';
+import { extensionIdFrom } from './extensions/crx';
 import type { LiveFolders } from './live-folders';
 import { appName, installWebApp, mandyBundle, WEB_APPS_DIR } from './web-apps';
 import { AutoPip } from './auto-pip';
@@ -741,6 +744,7 @@ export class Browser {
           this.media.attach(contents, nodeId);
           this.devMode.watch(contents);
           this.turnDownCookies(contents, nodeId);
+          this.offerStoreInstall(contents, nodeId);
         }
         options.passwordDetector.attachPage(contents);
         this.tabOfPage.set(contents, nodeId);
@@ -4046,6 +4050,36 @@ export class Browser {
       if (isMainFrame || !allowed(contents.getURL())) return;
       const frame = webFrameMain.fromId(processId, routingId);
       if (frame && CONSENT_FRAME.test(frame.url)) void frame.executeJavaScript(COOKIE_SCRIPT).catch(() => undefined);
+    });
+  }
+
+  /** The Web Store's extension pages: Añadir a Mandy in place of its greyed-out Add to Chrome (store-button.ts). */
+  private offerStoreInstall(contents: WebContents, nodeId: NodeId): void {
+    let offered = false;
+    const run = () => {
+      if (contents.isDestroyed()) return;
+      const url = contents.getURL();
+      const id = extensionIdFrom(url);
+      if (!id) {
+        if (offered) void contents.executeJavaScriptInIsolatedWorld(STORE_WORLD, [{ code: STORE_RESET_SCRIPT }]).catch(() => undefined);
+        offered = false;
+        return;
+      }
+      offered = true;
+      const state = this.store.state;
+      const profileId = state.chords[nodeOf(state, nodeId)?.chordId ?? '']?.profileId ?? 'default';
+      const installed = state.extensions[extensionKey(profileId, id)] !== undefined;
+      void contents
+        .executeJavaScriptInIsolatedWorld(STORE_WORLD, [{ code: STORE_RESET_SCRIPT }, { code: storeButtonScript(installed) }])
+        .then((clicked: unknown) => {
+          if (typeof clicked !== 'string' || contents.isDestroyed() || extensionIdFrom(clicked) !== extensionIdFrom(contents.getURL())) return;
+          void this.extensions.install(profileId, clicked, this.windowFor(contents)?.id).then(run);
+        })
+        .catch(() => undefined);
+    };
+    contents.on('did-finish-load', run);
+    contents.on('did-navigate-in-page', (_event, _url, isMainFrame) => {
+      if (isMainFrame) run();
     });
   }
 

@@ -5,7 +5,7 @@
  */
 
 /** Mandy's isolated world for the picker. */
-export const POINT_WORLD = 4430;
+export const POINT_WORLD = 4530;
 /** How long the picker waits for a pick. */
 export const POINT_MS = 5 * 60_000;
 const TEXT_MAX = 2_000;

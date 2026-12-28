@@ -6,7 +6,7 @@
 import type { AssistantToolSpec } from '@chord/core';
 
 /** Mandy's isolated world for translation (the assistant reads in 4400, reader view in 4410). */
-export const TRANSLATE_WORLD = 4420;
+export const TRANSLATE_WORLD = 4520;
 /** The most of a page that's translated: nodes, and characters in all. */
 const NODES_MAX = 2500;
 const CHARS_MAX = 40_000;

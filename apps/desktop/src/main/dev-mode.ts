@@ -9,7 +9,7 @@ import { networkInterfaces } from 'node:os';
 import type { MenuItemConstructorOptions, WebContents } from 'electron';
 import { withDebugger } from './debugger-queue';
 
-const STYLES_WORLD = 4450;
+const STYLES_WORLD = 4550;
 
 type Device = 'none' | 'phone' | 'tablet' | 'laptop';
 type Scheme = 'system' | 'light' | 'dark';
