@@ -1,11 +1,11 @@
 /**
  * Settings → Extensions (ARCHITECTURE.md §12): open Mandy's extension store,
- * add an extension by its link, see what's installed, open an extension's options, and
+ * add an extension by its link or from your computer, see what's installed, open an extension's options, and
  * remove one. Removing asks a second time in place, never in a dialog.
  */
 import { DEFAULT_SETTINGS, type ExtensionButtons } from '@chord/core';
 import type { ExtensionInfo, SettingsSnapshot } from '@chord/ipc';
-import { Puzzle, RefreshCw, Store } from 'lucide-react';
+import { FileArchive, FolderOpen, HardDrive, Puzzle, RefreshCw, Store } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
 import { api } from './api';
 import { Row, SectionHeader, Segmented } from './controls';
@@ -56,6 +56,39 @@ function AddExtension() {
   );
 }
 
+/** Desde tu computadora: the extension's folder (as Chrome's "Load unpacked"), or its .zip or .crx. */
+function AddFromComputer() {
+  const [status, setStatus] = useState<Status>({ kind: 'idle' });
+  const choose = async (kind: 'folder' | 'file') => {
+    if (status.kind === 'busy') return;
+    setStatus({ kind: 'busy', text: 'Instalando…' });
+    const result = await api.extensions.installLocal(kind).catch(() => ({ ok: false as const, error: 'No se pudo instalar esa extensión.', canceled: undefined }));
+    if (result.ok) setStatus({ kind: 'done', text: `Se instaló ${result.name}.` });
+    else if (result.canceled) setStatus({ kind: 'idle' });
+    else setStatus({ kind: 'error', text: result.error });
+  };
+  return (
+    <div className={styles.localCard}>
+      <HardDrive size={20} aria-hidden />
+      <p>
+        <strong>Desde tu computadora</strong>
+        Instala una extensión que tengas descargada: su carpeta (la que tiene manifest.json) o su archivo .zip o .crx.
+      </p>
+      <div className={styles.localActions}>
+        <button type="button" className={styles.secondary} disabled={status.kind === 'busy'} onClick={() => void choose('folder')}>
+          <FolderOpen size={14} strokeWidth={2} aria-hidden /> Carpeta
+        </button>
+        <button type="button" className={styles.secondary} disabled={status.kind === 'busy'} onClick={() => void choose('file')}>
+          <FileArchive size={14} strokeWidth={2} aria-hidden /> Archivo .zip o .crx
+        </button>
+      </div>
+      <p className={styles.localStatus} data-kind={status.kind} role="status">
+        {status.kind === 'idle' ? '' : status.text}
+      </p>
+    </div>
+  );
+}
+
 /** *November 28*, and the year when it's another one. */
 const dayOf = (at: number) => new Date(at).toLocaleDateString('es', { month: 'long', day: 'numeric', ...(new Date(at).getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }) });
 
@@ -89,7 +122,7 @@ function ExtensionRow({ extension }: { extension: ExtensionInfo }) {
         <span className={settingsStyles.rowLabel}>
           {extension.name}
           <span className={styles.version}>{extension.version}</span>
-          {extension.source === 'unpacked' && <span className={styles.tag}>Sin empaquetar</span>}
+          {extension.source === 'unpacked' && <span className={styles.tag}>Manual</span>}
           {!extension.loaded && <span className={styles.tag}>No se cargó</span>}
         </span>
         {extension.description && <span className={`${settingsStyles.rowDescription} ${styles.description}`}>{extension.description}</span>}
@@ -187,6 +220,7 @@ export function ExtensionsSection({ snapshot }: { snapshot: SettingsSnapshot }) 
       </div>
       <AddExtension />
       <p className={styles.hint}>¿Ya tienes el enlace o el ID de una extensión? Pégalo aquí arriba.</p>
+      <AddFromComputer />
 
       <div className={styles.listHead}>
         <h2 className={settingsStyles.groupTitle}>Instaladas</h2>

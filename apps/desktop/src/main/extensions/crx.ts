@@ -127,6 +127,38 @@ export function verifyCrx3(crx: Buffer, expectedId: string, { publisherKeyHash =
   return { archive, publicKey: developerKey };
 }
 
+/**
+ * A package from your own computer (installed by hand): a ZIP, or a CRX of any version, whoever signed it. Its
+ * signatures aren't checked (you chose the file, as with Chrome's developer mode); the developer's key, when the CRX
+ * carries one that matches its ID, keeps that ID.
+ */
+export function localPackage(file: Buffer): { archive: Buffer; publicKey: Buffer | null } {
+  if (file.length < 4 || file.toString('latin1', 0, 4) !== 'Cr24') return { archive: file, publicKey: null };
+  if (file.length < 16) throw new Error('El archivo .crx está incompleto.');
+  const version = file.readUInt32LE(4);
+  if (version === 2) {
+    const keyLength = file.readUInt32LE(8);
+    const signatureLength = file.readUInt32LE(12);
+    const start = 16 + keyLength + signatureLength;
+    if (start > file.length) throw new Error('El archivo .crx está incompleto.');
+    return { archive: file.subarray(start), publicKey: Buffer.from(file.subarray(16, 16 + keyLength)) };
+  }
+  if (version !== 3) throw new Error(`Ese .crx es de la versión ${version}, que Mandy no conoce.`);
+  const headerSize = file.readUInt32LE(8);
+  if (12 + headerSize > file.length) throw new Error('El archivo .crx está incompleto.');
+  const header = file.subarray(12, 12 + headerSize);
+  const archive = file.subarray(12 + headerSize);
+  const fields = protoFields(header);
+  const signedHeader = fields.find((f) => f.field === 10000)?.bytes;
+  const idBytes = signedHeader ? protoFields(signedHeader).find((f) => f.field === 1)?.bytes : undefined;
+  const id = idBytes?.length === 16 ? hexToId(idBytes.toString('hex')) : null;
+  for (const proof of fields.filter((f) => f.field === 2 || f.field === 3)) {
+    const spki = protoFields(proof.bytes).find((p) => p.field === 1)?.bytes;
+    if (spki && id && idFromKey(spki) === id) return { archive, publicKey: Buffer.from(spki) };
+  }
+  return { archive, publicKey: null };
+}
+
 export interface ExtractLimits {
   maxFiles: number;
   /** Total uncompressed bytes. */

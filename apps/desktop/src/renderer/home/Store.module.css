@@ -395,6 +395,7 @@
 }
 
 .spotlight {
+  isolation: isolate;
   background: var(--brand-deep);
   box-shadow: var(--shadow-lift);
 }
@@ -730,7 +731,9 @@
   background: var(--color-surface-raised);
 }
 
+/* Its buttons stack over its own hit area, and under the page's sticky navigation. */
 .card {
+  isolation: isolate;
   transition:
     translate var(--duration-fade-base) var(--ease-standard),
     box-shadow var(--duration-fade-base) var(--ease-standard),
@@ -1262,6 +1265,7 @@
 }
 
 .installedCard {
+  isolation: isolate;
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
@@ -1411,6 +1415,77 @@
 .trustNote strong {
   color: var(--color-fg);
   font: var(--text-label);
+}
+
+/* Desde tu computadora: an extension's folder, or its .zip or .crx. */
+.fromComputer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3) var(--space-4);
+  align-items: center;
+  align-self: stretch;
+  margin-block-start: var(--space-4);
+  padding: var(--space-4) var(--space-6);
+  border: var(--size-hairline) dashed var(--color-divider);
+  border-radius: var(--radius-lg);
+  color: var(--color-fg-muted);
+  text-align: start;
+}
+
+.fromComputerIcon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  inline-size: 2.75rem;
+  block-size: 2.75rem;
+  border-radius: var(--radius-md);
+  background: color-mix(in oklab, var(--brand-bright) 12%, transparent);
+  color: var(--brand-bright);
+}
+
+.fromComputerText {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-inline-size: 14rem;
+  margin: 0;
+  font: var(--text-small);
+}
+
+.fromComputer strong {
+  color: var(--color-fg);
+  font: var(--text-label);
+}
+
+.fromComputerActions {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.fromComputerActions button:disabled {
+  cursor: progress;
+  opacity: 0.6;
+}
+
+.fromComputerStatus {
+  flex-basis: 100%;
+  margin: 0;
+  font: var(--text-small);
+}
+
+.fromComputerStatus:empty {
+  display: none;
+}
+
+.fromComputerStatus[data-kind='done'] {
+  color: var(--brand-bright);
+}
+
+.fromComputerStatus[data-kind='error'] {
+  color: var(--color-danger);
 }
 
 /* ---------- Detail ---------- */

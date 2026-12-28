@@ -748,6 +748,12 @@ function registerIpc(): void {
     const profileId = (chordId ? state.chords[chordId]?.profileId : undefined) ?? 'default';
     return browser!.extensions.install(profileId, input, browser!.windowFor(sender) ? w?.id : undefined);
   });
+  handle('extensions:installLocal', ({ kind }, sender) => {
+    const w = browser!.lastBrowserWindow();
+    const state = browser!.store.state;
+    const chordId = w ? state.windows[w.id]?.activeChordId : undefined;
+    return browser!.installLocal(sender, (chordId ? state.chords[chordId]?.profileId : undefined) ?? 'default', kind);
+  });
   handle('extensions:remove', ({ profileId, id }) => browser!.extensions.remove(profileId, id));
   handle('extensions:options', ({ profileId, id }) => browser!.extensions.openOptions(profileId, id));
   handle('extensions:review', ({ profileId, id }, sender) => browser!.extensions.held.review(profileId, id, browser!.windowFor(sender)?.id));
@@ -1067,6 +1073,7 @@ function registerIpc(): void {
   handle('store:detail', ({ id }, sender) => browser!.storeDetail(sender, id));
   handle('store:installed', (_request, sender) => browser!.storeInstalled(sender));
   handle('store:install', ({ id }, sender) => browser!.storeInstall(sender, id));
+  handle('store:installLocal', ({ kind }, sender) => browser!.storeInstallLocal(sender, kind));
   handle('store:remove', ({ id }, sender) => browser!.storeRemove(sender, id));
   handle('store:options', ({ id }, sender) => browser!.storeOptions(sender, id));
   handle('store:openOriginal', ({ id }, sender) => browser!.storeOpenOriginal(sender, id));

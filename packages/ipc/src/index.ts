@@ -2553,6 +2553,8 @@ export const invokeChannels = {
   'store:installed': { roles: ['home'], request: z.void(), response: z.custom<StoreInstalled[]>() },
   /** Into this page's chord's profile, asking first in its window (what it can do, as Chrome does). */
   'store:install': { roles: ['home'], request: z.strictObject({ id: extensionId }), response: z.custom<InstallResult>() },
+  /** Desde tu computadora: main asks for the extension's folder, or its .zip or .crx, and installs it into the page's chord's profile. */
+  'store:installLocal': { roles: ['home'], request: z.strictObject({ kind: z.enum(['folder', 'file']) }), response: z.custom<InstallResult>() },
   'store:remove': { roles: ['home'], request: z.strictObject({ id: extensionId }), response: z.void() },
   'store:options': { roles: ['home'], request: z.strictObject({ id: extensionId }), response: z.void() },
   /** The Chrome Web Store's own page for one, in this tab. */
@@ -2643,6 +2645,8 @@ export const invokeChannels = {
   'dock:store': { roles: ['dock'], request: z.void(), response: z.void() },
   /** Install from the Chrome Web Store: an extension ID or a store page's address. Into the profile of the caller's chord. */
   'extensions:install': { roles: ['shell', 'internal'], request: z.strictObject({ input: z.string().min(1).max(2048) }), response: z.custom<InstallResult>() },
+  /** Settings → Extensions → from your computer: as store:installLocal, into the last-used window's chord's profile. */
+  'extensions:installLocal': { roles: ['internal'], request: z.strictObject({ kind: z.enum(['folder', 'file']) }), response: z.custom<InstallResult>() },
   'extensions:remove': { roles: ['internal'], request: z.strictObject({ profileId: id, id: extensionId }), response: z.void() },
   /** Open an extension's options page in a new tab of the last-used window. */
   'extensions:options': { roles: ['internal'], request: z.strictObject({ profileId: id, id: extensionId }), response: z.void() },
@@ -3190,6 +3194,8 @@ export interface SettingsApi {
   };
   extensions: {
     install(input: string): Promise<InstallResult>;
+    /** An extension from your computer: its folder, or its .zip or .crx, chosen in a dialog. */
+    installLocal(kind: 'folder' | 'file'): Promise<InstallResult>;
     remove(profileId: string, id: string): Promise<void>;
     options(profileId: string, id: string): Promise<void>;
     review(profileId: string, id: string): Promise<void>;
@@ -3414,6 +3420,8 @@ export interface HomeApi {
     detail(id: string): Promise<StoreDetail | null>;
     installed(): Promise<StoreInstalled[]>;
     install(id: string): Promise<InstallResult>;
+    /** An extension from your computer: its folder, or its .zip or .crx, chosen in a dialog. */
+    installLocal(kind: 'folder' | 'file'): Promise<InstallResult>;
     remove(id: string): Promise<void>;
     options(id: string): Promise<void>;
     openOriginal(id: string): Promise<void>;

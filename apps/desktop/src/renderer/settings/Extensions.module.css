@@ -194,3 +194,82 @@
   color: var(--color-fg);
   font: var(--text-label);
 }
+
+/* Desde tu computadora: a folder, or a .zip or .crx. */
+.localCard {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-3);
+  align-items: center;
+  margin-block: var(--space-4) var(--space-1);
+  padding: var(--space-3) var(--space-4);
+  border: var(--size-hairline) dashed var(--color-divider);
+  border-radius: var(--radius-md);
+  color: var(--color-fg-muted);
+}
+
+.localCard p {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-inline-size: 12rem;
+  margin: 0;
+  font: var(--text-small);
+}
+
+.localCard strong {
+  color: var(--color-fg);
+  font: var(--text-label);
+}
+
+.localActions {
+  display: flex;
+  flex: none;
+  gap: var(--space-2);
+}
+
+.secondary {
+  display: inline-flex;
+  flex: none;
+  gap: var(--space-1);
+  align-items: center;
+  block-size: var(--size-icon-button);
+  padding-inline: var(--space-3);
+  border: var(--size-hairline) solid var(--color-divider);
+  border-radius: var(--radius-sm);
+  background: var(--color-item-hover);
+  color: var(--color-fg);
+  font: var(--text-label);
+  white-space: nowrap;
+  transition:
+    background-color var(--duration-fade-fast) var(--ease-standard),
+    opacity var(--duration-fade-fast) var(--ease-standard);
+}
+
+.secondary:disabled {
+  opacity: 0.4;
+}
+
+.secondary:hover:not(:disabled) {
+  background: var(--color-item-active-bg);
+}
+
+.localStatus {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--color-fg-muted);
+  font: var(--text-small);
+}
+
+.localStatus:empty {
+  display: none;
+}
+
+.localStatus[data-kind='error'] {
+  color: var(--color-danger);
+}
+
+.localStatus[data-kind='done'] {
+  color: var(--color-accent);
+}

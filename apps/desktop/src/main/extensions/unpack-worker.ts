@@ -11,10 +11,10 @@
  */
 import { GIVEN_KEY } from '@chord/core/extension-given-key';
 import { createHash } from 'node:crypto';
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { parentPort, workerData } from 'node:worker_threads';
-import { extractZip, verifyCrx3, type ExtractLimits } from './crx';
+import { extractZip, localPackage, verifyCrx3, type ExtractLimits } from './crx';
 
 export interface UnpackJob {
   /** The downloaded package (its memory is handed to the worker, not copied). */
@@ -31,12 +31,15 @@ export interface UnpackJob {
   publisherKeyHash?: string;
   /** Tests only: smaller limits than a real package gets. */
   limits?: ExtractLimits;
+  /** A package from your own computer (a .zip or a .crx you chose): not the store's, so `id`, `version` and `sha256` aren't checked. */
+  local?: true;
 }
 
 export type UnpackReply = { ok: true; files: number } | { ok: false; error: string };
 
 /** The whole job, also callable in-process (benchmarks); the worker is the only caller in the app. */
 export async function unpack(job: UnpackJob): Promise<UnpackReply> {
+  if (job.local) return unpackLocal(job);
   const crx = Buffer.from(job.crx.buffer, job.crx.byteOffset, job.crx.byteLength);
   let created = false;
   try {
@@ -64,6 +67,51 @@ export async function unpack(job: UnpackJob): Promise<UnpackReply> {
   } catch (error) {
     if (created) await rm(job.dest, { recursive: true, force: true, maxRetries: 3 }).catch(() => undefined);
     return { ok: false, error: error instanceof Error ? error.message : String(error) };
+  }
+}
+
+/**
+ * A package of your own, unpacked to `dest`: the folder with its manifest.json, whether that's the archive's top or the
+ * one folder in it (a zipped folder). With the developer's key from a CRX in its manifest, it keeps its ID.
+ */
+async function unpackLocal(job: UnpackJob): Promise<UnpackReply> {
+  const file = Buffer.from(job.crx.buffer, job.crx.byteOffset, job.crx.byteLength);
+  const scratch = `${job.dest}.unzip`;
+  try {
+    const { archive, publicKey } = localPackage(file);
+    await rm(scratch, { recursive: true, force: true });
+    await rm(job.dest, { recursive: true, force: true });
+    await mkdir(scratch, { recursive: true });
+    let files: number;
+    try {
+      files = extractZip(archive, scratch, job.limits);
+    } catch (error) {
+      const why = error instanceof Error ? error.message : String(error);
+      throw new Error(why === 'Not a ZIP archive' ? 'Ese archivo no es una extensión: elige un .zip o un .crx.' : why, { cause: error });
+    }
+    const top = (await readdir(scratch, { withFileTypes: true })).filter((d) => !d.name.startsWith('.') && d.name !== '__MACOSX');
+    const inner = top.length === 1 && top[0]!.isDirectory() ? join(scratch, top[0]!.name) : null;
+    const hasManifest = async (dir: string) => (await readdir(dir)).includes('manifest.json');
+    const root = (await hasManifest(scratch)) ? scratch : inner && (await hasManifest(inner)) ? inner : null;
+    if (!root) throw new Error('El paquete no tiene manifest.json: no es una extensión de Chrome.');
+    await rename(root, job.dest);
+    const manifestPath = join(job.dest, 'manifest.json');
+    let manifest: Record<string, unknown>;
+    try {
+      manifest = JSON.parse((await readFile(manifestPath, 'utf8')).replace(/^\s+/, '')) as Record<string, unknown>;
+    } catch {
+      throw new Error('El manifest.json del paquete no se puede leer.');
+    }
+    if (typeof manifest.name !== 'string' || typeof manifest.version !== 'string') throw new Error('Al manifest.json del paquete le faltan el nombre o la versión.');
+    if (publicKey && typeof manifest.key !== 'string') manifest.key = publicKey.toString('base64');
+    delete manifest[GIVEN_KEY];
+    await writeFile(manifestPath, JSON.stringify(manifest, null, 2));
+    return { ok: true, files };
+  } catch (error) {
+    await rm(job.dest, { recursive: true, force: true, maxRetries: 3 }).catch(() => undefined);
+    return { ok: false, error: error instanceof Error ? error.message : String(error) };
+  } finally {
+    await rm(scratch, { recursive: true, force: true, maxRetries: 3 }).catch(() => undefined);
   }
 }
 

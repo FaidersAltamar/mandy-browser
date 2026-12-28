@@ -5160,6 +5160,27 @@ export class Browser {
       .map(({ id, name, version, description, icon, hasOptions, source }) => ({ id, name, version, description, icon, hasOptions, source }));
   }
 
+  /**
+   * Installed by hand from your computer: you choose the extension's folder, or its .zip or .crx, in a dialog over the
+   * window that asked (Settings', or the store's). Into `profileId`; a toast in `windowId`'s window says how it went.
+   */
+  async installLocal(contents: WebContents, profileId: string, kind: 'folder' | 'file', windowId?: WindowId): Promise<InstallResult> {
+    const parent = this.settingsWindow && contents === this.settingsWindow.view.webContents ? this.settingsWindow.window : (this.windowFor(contents)?.window ?? null);
+    const options: Electron.OpenDialogOptions =
+      kind === 'folder'
+        ? { title: 'Elige la carpeta de la extensión (la que tiene manifest.json)', buttonLabel: 'Instalar', properties: ['openDirectory'] }
+        : { title: 'Elige el archivo de la extensión', buttonLabel: 'Instalar', filters: [{ name: 'Extensiones de Chrome (.zip, .crx)', extensions: ['zip', 'crx'] }], properties: ['openFile'] };
+    const chosen = parent && !parent.isDestroyed() ? await dialog.showOpenDialog(parent, options) : await dialog.showOpenDialog(options);
+    const path = chosen.filePaths[0];
+    if (chosen.canceled || !path) return { ok: false, error: '', canceled: true };
+    return this.extensions.installLocal(profileId, path, windowId);
+  }
+
+  /** The store's "Desde tu computadora": into its chord's profile, the toast in its window. */
+  storeInstallLocal(contents: WebContents, kind: 'folder' | 'file'): Promise<InstallResult> {
+    return this.installLocal(contents, this.homeProfile(contents), kind, this.windowFor(contents)?.id);
+  }
+
   /** Asks first, in the page's window (extensions/index.ts), as Chrome does. */
   storeInstall(contents: WebContents, id: string): Promise<InstallResult> {
     return this.extensions.install(this.homeProfile(contents), id, this.windowFor(contents)?.id);

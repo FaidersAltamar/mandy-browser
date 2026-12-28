@@ -26,8 +26,8 @@ import type { ExtensionAction, ExtensionInfo, ExtensionsBarState, InstallResult,
 import { BaseWindow, BrowserWindow, Menu, nativeImage, type ContextMenuParams, type MenuItemConstructorOptions, type Session, type WebContents } from 'electron';
 import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { cp, readdir, rm } from 'node:fs/promises';
-import { isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { cp, readdir, readFile, rm, stat } from 'node:fs/promises';
+import { basename, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { send } from '../ipc';
 import { onlyOwnLoads } from '../own-loads';
 import type { AppWindow } from '../window';
@@ -243,6 +243,9 @@ export function extensionFolder(root: string, profileId: string, id: string, ver
     if (!existsSync(path) && !taken(path)) return path;
   }
 }
+
+/** Far bigger than any real extension: a file past it isn't one. */
+const LOCAL_PACKAGE_MAX_BYTES = 512 * 1024 * 1024;
 
 export class Extensions {
   private readonly hosts = new Map<string, ExtensionHost>();
@@ -1499,6 +1502,57 @@ export class Extensions {
     };
     this.deps.dispatch({ t: 'extension.record', extension: record });
     return record;
+  }
+
+  /**
+   * Installed by hand, from your computer: a folder with its manifest.json loads from where it is (Chrome's "Load
+   * unpacked", so changes to its files show on a reload); a .zip or a .crx is unpacked into Mandy's own folder first,
+   * so the file itself can go. Nothing of it is checked against the store: you chose it.
+   */
+  async installLocal(profileId: string, path: string, windowId?: WindowId): Promise<InstallResult> {
+    if (isPrivateProfile(profileId)) return { ok: false, error: 'No se pueden agregar extensiones en una ventana privada.' };
+    let result: InstallResult;
+    try {
+      const info = await stat(path);
+      const record = info.isDirectory() ? await this.loadFolder(profileId, path) : await this.loadPackage(profileId, path, info.size);
+      result = { ok: true, name: record.name };
+    } catch (error) {
+      result = { ok: false, error: error instanceof Error ? error.message : String(error) };
+    }
+    this.reconcile();
+    this.sync();
+    this.deps.changed();
+    if (windowId) this.deps.toast(windowId, result.ok ? `Se agregó ${result.name}` : `No se pudo agregar la extensión: ${result.error}`);
+    return result;
+  }
+
+  private async loadFolder(profileId: string, folder: string): Promise<InstalledExtension> {
+    if (!existsSync(join(folder, 'manifest.json'))) throw new Error('Esa carpeta no tiene manifest.json: elige la carpeta de la extensión.');
+    return this.loadUnpacked(profileId, folder);
+  }
+
+  /** A .zip or .crx, unpacked off main to `<root>/<profile>/local/<name>_<n>` (removeOrphanFolders clears it once it's removed). */
+  private async loadPackage(profileId: string, file: string, size: number): Promise<InstalledExtension> {
+    if (!/\.(zip|crx)$/i.test(file)) throw new Error('Elige un archivo .zip o .crx, o la carpeta de la extensión.');
+    if (size > LOCAL_PACKAGE_MAX_BYTES) throw new Error('Ese archivo es demasiado grande para ser una extensión.');
+    const data = await readFile(file);
+    const name = basename(file).replace(/\.(zip|crx)$/i, '').replace(/[^\w.-]+/g, '-').slice(0, 40) || 'extension';
+    const base = join(this.deps.root, profileFolderName(profileId), 'local');
+    let dest = join(base, `${name}_0`);
+    for (let n = 1; existsSync(dest) || this.unpacking.has(dest); n++) dest = join(base, `${name}_${n}`);
+    await this.cleanup;
+    this.unpacking.add(dest);
+    try {
+      await unpackInWorker(this.deps.unpackWorkerPath, { crx: data, id: '', version: '', dest, local: true });
+    } finally {
+      this.unpacking.delete(dest);
+    }
+    try {
+      return await this.loadUnpacked(profileId, dest);
+    } catch (error) {
+      await this.removeFolder(dest);
+      throw error;
+    }
   }
 
   /**

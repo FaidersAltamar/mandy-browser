@@ -41,6 +41,7 @@ const api: HomeApi = {
     detail: (id) => invoke('store:detail', { id }),
     installed: () => invoke('store:installed'),
     install: (id) => invoke('store:install', { id }),
+    installLocal: (kind) => invoke('store:installLocal', { kind }),
     remove: (id) => invoke('store:remove', { id }),
     options: (id) => invoke('store:options', { id }),
     openOriginal: (id) => invoke('store:openOriginal', { id }),

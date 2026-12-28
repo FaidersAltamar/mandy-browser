@@ -2,10 +2,10 @@
  * Mandy's extension store (chord://home#extensiones): the Chrome Web Store's extensions, found and installed from here.
  * Main reads the store (extension-store.ts); installing downloads from the store, checks the package and asks you first,
  * in this window. Addresses: #extensiones, #extensiones/categoria/<cat>, #extensiones/buscar/<text>,
- * #extensiones/instaladas, #extensiones/<id>.
+ * #extensiones/instaladas, #extensiones/<id>. An extension you already have on your computer installs from here too.
  */
 import type { StoreDetail, StoreFront, StoreInstalled, StoreItem } from '@chord/ipc';
-import { ArrowUpDown, ChevronLeft, ChevronRight, Eye, Puzzle, RotateCw, Search, Settings2, ShieldCheck, Sparkles, Trash2, X, Zap } from 'lucide-react';
+import { ArrowUpDown, ChevronLeft, ChevronRight, Eye, FileArchive, FolderOpen, HardDrive, Puzzle, RotateCw, Search, Settings2, ShieldCheck, Sparkles, Trash2, X, Zap } from 'lucide-react';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { api } from './api';
 import styles from './Store.module.css';
@@ -203,7 +203,10 @@ export function StoreView() {
         <>
           <Hero front={front} searchBox={searchBox(true)} onSuggest={search} />
           {front === 'failed' ? (
-            <Offline onRetry={() => setFrontTry((t) => t + 1)} />
+            <>
+              <Offline onRetry={() => setFrontTry((t) => t + 1)} />
+              <FromComputer />
+            </>
           ) : (
             <>
               <Spotlight items={front ? front.spotlight.map(mark) : null} installing={installing} onOpen={open} />
@@ -222,6 +225,7 @@ export function StoreView() {
                 ))
               )}
               <TrustNote />
+              <FromComputer />
             </>
           )}
         </>
@@ -550,6 +554,43 @@ function Offline({ onRetry }: { onRetry(): void }) {
   );
 }
 
+/** Desde tu computadora: the extension's folder (the one with manifest.json), or its .zip or .crx, without the store. */
+function FromComputer() {
+  const [status, setStatus] = useState<{ kind: 'idle' | 'busy' | 'done' | 'error'; text: string }>({ kind: 'idle', text: '' });
+  const choose = async (kind: 'folder' | 'file') => {
+    if (status.kind === 'busy') return;
+    setStatus({ kind: 'busy', text: 'Instalando…' });
+    const result = await api.store.installLocal(kind).catch(() => ({ ok: false as const, error: 'No se pudo instalar esa extensión.', canceled: undefined }));
+    if (result.ok) setStatus({ kind: 'done', text: `Se instaló ${result.name}. Ya está en Instaladas.` });
+    else if (result.canceled) setStatus({ kind: 'idle', text: '' });
+    else setStatus({ kind: 'error', text: result.error });
+  };
+  return (
+    <aside className={styles.fromComputer}>
+      <span className={styles.fromComputerIcon} aria-hidden>
+        <HardDrive size={22} strokeWidth={1.75} />
+      </span>
+      <p className={styles.fromComputerText}>
+        <strong>¿La tienes en tu computadora?</strong>
+        Instala una extensión descargada: elige su carpeta (la que tiene manifest.json) o su archivo .zip o .crx.
+      </p>
+      <div className={styles.fromComputerActions}>
+        <button type="button" className={styles.quiet} disabled={status.kind === 'busy'} onClick={() => void choose('folder')}>
+          <FolderOpen size={14} strokeWidth={1.75} aria-hidden />
+          Carpeta
+        </button>
+        <button type="button" className={styles.quiet} disabled={status.kind === 'busy'} onClick={() => void choose('file')}>
+          <FileArchive size={14} strokeWidth={1.75} aria-hidden />
+          Archivo .zip o .crx
+        </button>
+      </div>
+      <p className={styles.fromComputerStatus} data-kind={status.kind} role="status">
+        {status.text}
+      </p>
+    </aside>
+  );
+}
+
 function TrustNote() {
   return (
     <aside className={styles.trustNote}>
@@ -576,6 +617,7 @@ function Installed({ list, onOpen, onDiscover }: { list: StoreInstalled[]; onOpe
           <Sparkles size={16} strokeWidth={2} aria-hidden />
           Descubrir extensiones
         </button>
+        <FromComputer />
       </div>
     );
   return (
@@ -591,7 +633,7 @@ function Installed({ list, onOpen, onDiscover }: { list: StoreInstalled[]; onOpe
               <Icon src={e.icon} size={48} />
               <span className={styles.cardText}>
                 <span className={styles.cardName}>{e.name}</span>
-                <span className={styles.version}>{e.source === 'store' ? `Versión ${e.version}` : 'Sin empaquetar'}</span>
+                <span className={styles.version}>{e.source === 'store' ? `Versión ${e.version}` : `Instalada manualmente · ${e.version}`}</span>
               </span>
             </button>
             {e.description && <p className={styles.summary}>{e.description}</p>}
@@ -624,6 +666,7 @@ function Installed({ list, onOpen, onDiscover }: { list: StoreInstalled[]; onOpe
           </li>
         ))}
       </ul>
+      <FromComputer />
     </section>
   );
 }

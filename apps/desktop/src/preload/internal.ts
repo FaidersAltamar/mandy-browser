@@ -57,6 +57,7 @@ const api: SettingsApi = {
   },
   extensions: {
     install: (input) => invoke('extensions:install', { input }),
+    installLocal: (kind) => invoke('extensions:installLocal', { kind }),
     remove: (profileId, id) => invoke('extensions:remove', { profileId, id }),
     options: (profileId, id) => invoke('extensions:options', { profileId, id }),
     review: (profileId, id) => invoke('extensions:review', { profileId, id }),
