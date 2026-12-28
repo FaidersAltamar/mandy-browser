@@ -10,11 +10,14 @@ import {
   chordsFor,
   chordsWithCounts,
   firstGrapheme,
+  identityLabel,
+  isAntidetect,
   keycapFor,
   lineIconId,
   type ActionId,
   type Chord,
   type ChordThemeSpec,
+  type Identity,
   type ShortcutOverrides,
   type State,
 } from '@chord/core';
@@ -22,7 +25,7 @@ import type { ProxyFailingChord, SystemInfo } from '@chord/ipc';
 import { createChordTheme, presetStops, type PresetId } from '@chord/tokens';
 import { pointerIntersection } from '@dnd-kit/collision';
 import { useDroppable } from '@dnd-kit/react';
-import { ChevronDown, Download, EyeOff, FolderPlus, KeyRound, Layers, Network, Palette, Plus, SquarePlus, VenetianMask, X } from 'lucide-react';
+import { ChevronDown, Download, EyeOff, Fingerprint, FolderPlus, KeyRound, Layers, Network, Palette, Plus, SquarePlus, VenetianMask, X } from 'lucide-react';
 import { motion, useIsPresent, type MotionValue, type Transition } from 'motion/react';
 import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode, type Ref } from 'react';
 import { useRestoreFocus, useRoving } from '../shared/a11y';
@@ -42,11 +45,13 @@ const PRESET_ORDER: PresetId[] = ['mandy', 'dusk', 'seaGlass', 'citrus', 'aurora
 
 const sameStops = (a: ChordThemeSpec['stops'], b: ChordThemeSpec['stops']) => a.length === b.length && a.every((s, i) => s.l === b[i]!.l && s.c === b[i]!.c && s.h === b[i]!.h);
 
-export function newChordLook(chords: Chord[]): {
+/** A new chord's icon and colors. An antidetect one is always dark, in slate and teal, so it's never taken for a normal one. */
+export function newChordLook(chords: Chord[], antidetect = false): {
   icon: string;
   theme: ChordThemeSpec;
 } {
   const icon = ICONS.find((i) => !chords.some((c) => c.icon === i)) ?? ICONS[chords.length % ICONS.length]!;
+  if (antidetect) return { icon, theme: { stops: presetStops('harbor'), grain: 0.2, appearance: 'dark' } };
   const preset = PRESET_ORDER.find((p) => !chords.some((c) => sameStops(c.theme.stops, presetStops(p)))) ?? PRESET_ORDER[chords.length % PRESET_ORDER.length]!;
   return {
     icon,
@@ -221,10 +226,13 @@ export function ChordHeader({
   info,
   edit,
   onDone,
+  identity,
   pinnedCount = 0,
 }: {
   chord: Chord | undefined;
   info: SystemInfo;
+  /** The device it shows (an antidetect space's). */
+  identity: Identity;
   /** Rows at Pinned's top level: with any, the header can put Pinned away. */
   pinnedCount?: number;
   /** Started from outside (a new chord, the chord menu). */
@@ -319,7 +327,12 @@ export function ChordHeader({
           {chord?.name ?? ''}
         </span>
       )}
-      {chord && chord.profileId !== DEFAULT_PROFILE && (
+      {chord && isAntidetect(chord) && (
+        <button type="button" className={styles.identitySign} aria-label="Identidad de este espacio" title={`Antidetect: ${identityLabel(identity)}`} onClick={() => void api.settings.open('identity')}>
+          <Fingerprint size={12} strokeWidth={2} aria-hidden />
+        </button>
+      )}
+      {chord && chord.profileId !== DEFAULT_PROFILE && !isAntidetect(chord) && (
         <span className={styles.signIns} role="img" aria-label="Tiene sus propios inicios de sesión" title="Tiene sus propios inicios de sesión">
           <KeyRound size={12} strokeWidth={2} aria-hidden />
         </span>

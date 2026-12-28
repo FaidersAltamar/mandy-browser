@@ -13,6 +13,7 @@ import {
   agentActions,
   PRESSURE_SLEEP_AFTER_MS,
   SLEEP_AFTER_MS,
+  isAntidetectProfile,
   isPrivateProfile,
   isPrivateWindow,
   privateWindowOf,
@@ -126,6 +127,7 @@ import { osKeys, testKeys } from './passwords/keys';
 import { PasswordService } from './passwords/service';
 import { PasswordTransfers } from './passwords/transfer';
 import { createPasswordDetector } from './passwords/detector';
+import { markAntidetect } from './fingerprint';
 import { proxies } from './proxy';
 import { Quitting } from './quit';
 import { pageGate } from './page-gate';
@@ -1360,6 +1362,7 @@ if (!app.requestSingleInstanceLock()) {
         });
         // Once its proxy is in use: a dictionary download inside the proxy's check fails for the run (#464 r3).
         applySpellcheckWhenReady(ses, spellingSettings, proxies.ready(ses));
+        if (isAntidetectProfile(profileId)) markAntidetect(ses, profileId);
         profiles.set(profileId, ses);
       }
       return ses;

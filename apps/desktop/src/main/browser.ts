@@ -52,7 +52,9 @@ import {
   openedTab,
   uuidv7,
   nodeOf,
-  identityForChord,
+  identityOf,
+  isAntidetect,
+  chordsLike,
   nodeList,
   patchTouchesNode,
   type ActionId,
@@ -138,7 +140,7 @@ import {
 } from 'electron';
 import { CONSENT_FRAME, COOKIE_SCRIPT, COOKIE_WORLD } from './cookie-banners';
 import { DevMode, isDevSite } from './dev-mode';
-import { Fingerprint } from './fingerprint';
+import { antidetectProfileOf, Fingerprint } from './fingerprint';
 import { isWebStoreUrl, STORE_BANNER_SCRIPT, STORE_WORLD, storeHashFor } from './store-banner';
 import type { ExtensionStore } from './extension-store';
 import { extensionIdFrom } from './extensions/crx';
@@ -757,8 +759,12 @@ export class Browser {
           // Now-playing cards are for your tabs only: an agent's tab never fetches artwork outside the Fetch hold.
           this.media.attach(contents, nodeId);
           this.devMode.watch(contents);
-          // Antidetección: a spoofed device for a space whose identity is on, before its first page's scripts run.
-          this.fingerprint.attach(contents, identityForChord(this.store.state.settings, nodeOf(this.store.state, nodeId)?.chordId ?? null));
+          // An antidetect space's page (in its session, whatever shows it): its device, before its first page's scripts run.
+          const antidetect = antidetectProfileOf(contents);
+          if (antidetect) {
+            const chord = Object.values(this.store.state.chords).find((c) => c.profileId === antidetect);
+            this.fingerprint.attach(contents, identityOf(this.store.state.settings, chord ?? { id: '', profileId: antidetect }));
+          }
           this.turnDownCookies(contents, nodeId);
           this.offerStoreInstall(contents);
         }
@@ -4284,7 +4290,9 @@ export class Browser {
     const chord = this.store.state.chords[chordId];
     // A private window's chord has nothing to change: no name, colors, sign-ins or delete.
     if (!w || !chord || chord.private) return;
-    const onlyChord = sortedChords(this.store.state).length < 2;
+    const antidetect = isAntidetect(chord);
+    // The last antidetect one can go; the last normal one can't.
+    const onlyChord = !antidetect && chordsLike(this.store.state, chord).length < 2;
     w.popupMenu(
       buildChordMenu({
         rename: () => {
@@ -4301,7 +4309,8 @@ export class Browser {
           // Appearance, with the chord's colors open on the wheel.
           this.openSettings('appearance/colors');
         },
-        separateSignIns: chord.profileId !== DEFAULT_PROFILE,
+        // An antidetect space's are always its own.
+        separateSignIns: antidetect ? null : chord.profileId !== DEFAULT_PROFILE,
         toggleSeparateSignIns: () => this.toggleSeparateSignIns(w, chordId),
         ownProxy: chord.proxy ? proxyLabel(chord.proxy) : null,
         sameProxyAsAll: () => this.setChordProxy(chordId, null, w),
@@ -4516,7 +4525,7 @@ export class Browser {
    */
   setSeparateSignIns(chordId: string, separate: boolean, w = this.lastNormalWindow()): void {
     const chord = this.store.state.chords[chordId];
-    if (!chord || chord.private || (chord.profileId !== DEFAULT_PROFILE) === separate) return;
+    if (!chord || chord.private || isAntidetect(chord) || (chord.profileId !== DEFAULT_PROFILE) === separate) return;
     const previous = chord.profileId;
     const ownProxy = chord.proxy ?? null;
     const change: Command = { t: 'chord.profile', chordId, profileId: separate ? uuidv7() : DEFAULT_PROFILE };
@@ -4564,7 +4573,8 @@ export class Browser {
         : proxy
           ? `“${chord.name}” ahora usa su propio proxy.`
           : `“${chord.name}” vuelve a usar el proxy de todos los espacios.`,
-      action: { label: 'Deshacer', command: { t: 'chord.proxy', chordId, ...previous } },
+      // An antidetect space's sign-ins never changed: only the proxy goes back.
+      action: { label: 'Deshacer', command: isAntidetect(chord) ? { t: 'chord.proxy', chordId, proxy: previous.proxy } : { t: 'chord.proxy', chordId, ...previous } },
     });
   }
 
@@ -4991,7 +5001,7 @@ export class Browser {
       case 'chord.delete': {
         const chordId = this.store.state.windows[w.id]?.activeChordId;
         // Your chords only: an agent's (S18) never counts toward the one that must stay.
-        if (chordId && sortedChords(this.store.state).length > 1) this.deleteChord(w, chordId);
+        if (chordId && (isAntidetect(this.store.state.chords[chordId]) || chordsLike(this.store.state, this.store.state.chords[chordId]).length > 1)) this.deleteChord(w, chordId);
         return true;
       }
       case 'assistant.toggle':

@@ -17,7 +17,7 @@
  * folder only if it is an absolute path.
  */
 import { randomBytes } from 'node:crypto';
-import { sortedChords, type AgentAllowance, type Command, type Grant, type ProfileId, type State, type WindowId } from '@chord/core';
+import { isAntidetect, sortedChords, type AgentAllowance, type Command, type Grant, type ProfileId, type State, type WindowId } from '@chord/core';
 import type { AgentConnectCard } from '@chord/ipc';
 import { sameProgram, type ProcessInfo } from './parent';
 
@@ -210,7 +210,9 @@ export class ConnectCards {
           this.deps.changed();
           if (answer === 'deny' || !answeredIn) return resolve({ grant: 'deny', profileId: null });
           const state = this.deps.store.state;
-          const profileId = state.chords[state.windows[answeredIn]?.activeChordId ?? '']?.profileId ?? null;
+          const chord = state.chords[state.windows[answeredIn]?.activeChordId ?? ''];
+          // Never an antidetect space's sign-ins (an agent's tabs show this computer): your first normal space's.
+          const profileId = (isAntidetect(chord) ? sortedChords(state)[0] : chord)?.profileId ?? null;
           if (answer === 'always' && profileId) {
             // Kept only with the program that started it (looked up by now, or as soon as it is). With none to keep it
             // by, nothing is kept and it's let in this once (the card stops offering Always allow once it knows).

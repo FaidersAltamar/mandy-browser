@@ -3,7 +3,7 @@
  * differs from the default (DESIGN.md §6.8). Changes apply at once,
  * everywhere: the window behind this one re-themes as you pick.
  */
-import { DEFAULT_PROFILE, DEFAULT_SETTINGS, chordIconText, keycapFor, SEARCH_ENGINES, searchEngine, type ArchiveAfter, type MotionSettings, type NewTabPage } from '@chord/core';
+import { DEFAULT_PROFILE, DEFAULT_SETTINGS, isAntidetect, chordIconText, keycapFor, SEARCH_ENGINES, searchEngine, type ArchiveAfter, type MotionSettings, type NewTabPage } from '@chord/core';
 import type { AboutInfo, DefaultBrowserStatus, SettingsSnapshot, SystemInfo, UpdateStatus } from '@chord/ipc';
 import { ArrowDownUp, AudioLines, Asterisk, Blend, Check, EyeOff, Fingerprint, Info, Keyboard, KeyRound, Palette, Puzzle, ShieldCheck, SlidersHorizontal, Sparkles, X } from 'lucide-react';
 import { ChordMark } from '../shared/ChordMark';
@@ -159,7 +159,8 @@ function SignIns({ snapshot }: { snapshot: SettingsSnapshot }) {
             />
           }
         />
-        {chords.map((chord) => {
+        {/* An antidetect space's sign-ins are always its own: nothing to choose. */}
+        {chords.filter((c) => !isAntidetect(c)).map((chord) => {
           const separate = chord.profileId !== DEFAULT_PROFILE;
           return (
             <Row

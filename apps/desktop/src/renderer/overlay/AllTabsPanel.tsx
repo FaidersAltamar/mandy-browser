@@ -2,7 +2,7 @@
  * All tabs (Zigzag's ⇧⌘\, here ⌘⇧A as Chrome's tab search): every chord at once, a column each with its pinned and
  * unpinned tabs. Type to filter, click (or Enter for the first) to go there, drag a tab onto another chord to move it.
  */
-import { activeTabId, children, sortedChords, type ChordId, type NodeId, type State, type TabNode } from '@chord/core';
+import { activeTabId, children, chordsFor, type ChordId, type NodeId, type State, type TabNode } from '@chord/core';
 import type { Appearance } from '@chord/tokens';
 import { Pin, X } from 'lucide-react';
 import { motion, type Transition } from 'motion/react';
@@ -51,7 +51,7 @@ export function AllTabsPanel({
   const win = state.windows[windowId];
   const shown = activeTabId(state, windowId);
   const columns = useMemo(() => {
-    const chords = win?.private ? [state.chords[win.activeChordId]].filter((c) => c !== undefined) : sortedChords(state);
+    const chords = chordsFor(state, windowId);
     const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
     const matches = (t: TabNode) => {
       if (!words.length) return true;
@@ -59,7 +59,7 @@ export function AllTabsPanel({
       return words.every((w) => text.includes(w));
     };
     return chords.map((chord) => ({ chord, tabs: tabsOf(state, chord.id).filter(matches) }));
-  }, [state, win, query]);
+  }, [state, windowId, query]);
   const total = columns.reduce((n, c) => n + c.tabs.length, 0);
 
   const go = (nodeId: NodeId) => {

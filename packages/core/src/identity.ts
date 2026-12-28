@@ -8,6 +8,15 @@
  * cores, screen and GPU are its own, so an identity never travels to another.
  */
 
+/**
+ * An antidetect space's sign-ins (ARCHITECTURE.md §9, *Identidad*). Its profile's name is what makes a space antidetect:
+ * every page in that session is one of its, whatever shows it (a tab, Peek, a mini window), so none is missed, and it
+ * stays one wherever the space goes (saved, synced). Never anyone else's sign-ins: such a space can't come to share
+ * them, nor another space take its (reducer.ts).
+ */
+export const antidetectProfileId = (id: string): string => `anti-${id}`;
+export const isAntidetectProfile = (profileId: string): boolean => profileId.startsWith('anti-');
+
 /** The fingerprint vectors a space can spoof; each is on only when it's in `vectors`. */
 export const FINGERPRINT_VECTORS = ['ua', 'timezone', 'locale', 'hardware', 'screen', 'webgl', 'noise', 'fonts'] as const;
 export type FingerprintVector = (typeof FINGERPRINT_VECTORS)[number];
@@ -22,7 +31,7 @@ export interface Identity {
   vectors: FingerprintVector[];
 }
 
-/** Identities live per computer: a default for every space, and overrides by space. */
+/** Identities live per computer: what new antidetect spaces start from, and each antidetect space's own. */
 export interface IdentitySettings {
   every: Identity;
   chords: Record<string, Identity>;
@@ -406,10 +415,24 @@ export function resolveIdentity(identity: Identity, chromeVersion: string = CHRO
   };
 }
 
-/** The identity a space uses: its own override, or the default for every space. */
-export function identityForChord(settings: { identity?: IdentitySettings }, chordId: string | null): Identity {
-  const all = settings.identity ?? DEFAULT_IDENTITY_SETTINGS;
-  return (chordId && all.chords[chordId]) || all.every;
+/** A seed from an id, the same on every computer. */
+export function seedOf(id: string): string {
+  return [id, `${id}~`].map((s) => (hashSeed(s) >>> 0).toString(16).padStart(8, '0')).join('');
+}
+
+/** A new antidetect space's identity: what new ones start from, with a seed of its own. */
+export function identityForNew(settings: { identity: IdentitySettings }, profileId: string): Identity {
+  const { every } = settings.identity;
+  return { ...every, vectors: [...every.vectors], on: true, seed: seedOf(profileId) };
+}
+
+/**
+ * The identity a space shows. A normal one always shows this computer. An antidetect one never does: one that came
+ * from another computer, with no identity saved here, gets its own from its sign-ins' id.
+ */
+export function identityOf(settings: { identity: IdentitySettings }, chord: { id: string; profileId: string } | null | undefined): Identity {
+  if (!chord || !isAntidetectProfile(chord.profileId)) return newIdentity();
+  return { ...(settings.identity.chords[chord.id] ?? newIdentity(seedOf(chord.profileId))), on: true };
 }
 
 /** A short label for a space's identity, for menus and Settings' rows. */
@@ -478,7 +501,14 @@ export function fingerprintScript(r: ResolvedIdentity): string {
   // Wrapped so it runs once, in the page's world, and never breaks the page.
   return `(() => { try {
   const C = ${cfg};
-  const def = (obj, prop, get) => { try { Object.defineProperty(obj, prop, { get, configurable: true, enumerable: true }); } catch {} };
+  // What's replaced is the browser's own function behind a proxy: its name, its length, its errors, and (asked for its
+  // source) the browser's own text, so nothing about it says it was touched.
+  const real = new WeakMap();
+  const fake = (fn, apply) => { const p = new Proxy(fn, { apply }); real.set(p, fn); return p; };
+  const over = (proto, name, apply) => { try { if (proto && typeof proto[name] === 'function') proto[name] = fake(proto[name], apply); } catch {} };
+  // A value's getter: the browser's own runs first, so asked of the wrong object it fails as it would have.
+  const def = (obj, prop, get) => { try { const d = Object.getOwnPropertyDescriptor(obj, prop); if (!d || !d.get) return; Object.defineProperty(obj, prop, { ...d, get: fake(d.get, (t, self, args) => { const was = Reflect.apply(t, self, args); return get(self, was); }) }); } catch {} };
+  over(Function.prototype, 'toString', (t, self, args) => Reflect.apply(t, real.get(self) ?? self, args));
 
   const worker = typeof WorkerNavigator !== 'undefined' && typeof Navigator === 'undefined';
   const N = worker ? WorkerNavigator.prototype : Navigator.prototype;
@@ -489,29 +519,32 @@ export function fingerprintScript(r: ResolvedIdentity): string {
   if (C.platform != null) def(N, 'platform', () => C.platform);
   if (langs) { def(N, 'languages', () => langs); def(N, 'language', () => langs[0]); }
   if (C.hardwareConcurrency != null) def(N, 'hardwareConcurrency', () => C.hardwareConcurrency);
-  if (C.deviceMemory != null && 'deviceMemory' in N) def(N, 'deviceMemory', () => C.deviceMemory);
+  if (C.deviceMemory != null) def(N, 'deviceMemory', () => C.deviceMemory);
   // A page's agent and client hints are the browser's own (setUserAgentOverride); a service worker's aren't reached by it.
   if (worker && C.ua != null) {
     def(N, 'userAgent', () => C.ua); def(N, 'appVersion', () => C.ua.replace(/^Mozilla\\//, ''));
     if (C.metadata && self.NavigatorUAData) { const U = NavigatorUAData.prototype, M = C.metadata; const low = () => ({ brands: M.brands.map((b) => ({ ...b })), mobile: M.mobile, platform: M.platform });
-      def(U, 'brands', () => low().brands); def(U, 'mobile', () => M.mobile); def(U, 'platform', () => M.platform); U.toJSON = function toJSON() { return low(); };
-      U.getHighEntropyValues = function getHighEntropyValues(hints) { const all = { architecture: M.architecture, bitness: M.bitness, formFactors: [M.mobile ? 'Mobile' : 'Desktop'], fullVersionList: M.fullVersionList.map((b) => ({ ...b })), model: M.model, platformVersion: M.platformVersion, uaFullVersion: M.fullVersion, wow64: M.wow64 };
-        const out = low(); for (const h of hints) if (h in all) out[h] = all[h]; return Promise.resolve(out); }; }
+      def(U, 'brands', () => low().brands); def(U, 'mobile', () => M.mobile); def(U, 'platform', () => M.platform); over(U, 'toJSON', () => low());
+      over(U, 'getHighEntropyValues', (t, self, [hints]) => { const all = { architecture: M.architecture, bitness: M.bitness, formFactors: [M.mobile ? 'Mobile' : 'Desktop'], fullVersionList: M.fullVersionList.map((b) => ({ ...b })), model: M.model, platformVersion: M.platformVersion, uaFullVersion: M.fullVersion, wow64: M.wow64 };
+        const out = low(); for (const h of hints) if (h in all) out[h] = all[h]; return Promise.resolve(out); }); }
   }
+
+  // The voices installed are the system's own, by name: another system has none of them. None, as before they've loaded.
+  if (C.platform != null && C.platform !== 'MacIntel' && typeof SpeechSynthesis !== 'undefined') over(SpeechSynthesis.prototype, 'getVoices', () => []);
 
   if (C.screen && typeof Screen !== 'undefined') {
     const sc = C.screen;
     def(Screen.prototype, 'width', () => sc.width); def(Screen.prototype, 'height', () => sc.height);
     def(Screen.prototype, 'availWidth', () => sc.width); def(Screen.prototype, 'availHeight', () => sc.height);
     def(Screen.prototype, 'colorDepth', () => sc.colorDepth); def(Screen.prototype, 'pixelDepth', () => sc.colorDepth);
-    try { def(window, 'devicePixelRatio', () => sc.dpr); } catch {}
+    def(self, 'devicePixelRatio', () => sc.dpr);
   }
 
   if (C.webgl) {
-    const patch = (proto) => { if (!proto) return; const gp = proto.getParameter; if (!gp) return;
-      proto.getParameter = function(p) { if (p === 37445) return C.webgl.vendor; if (p === 37446) return C.webgl.renderer; return gp.call(this, p); }; };
-    try { patch(self.WebGLRenderingContext && WebGLRenderingContext.prototype); } catch {}
-    try { patch(self.WebGL2RenderingContext && WebGL2RenderingContext.prototype); } catch {}
+    // Null stays null: without its extension asked for, the browser names no card.
+    for (const K of [self.WebGLRenderingContext, self.WebGL2RenderingContext]) over(K && K.prototype, 'getParameter', (t, self, args) => { const was = Reflect.apply(t, self, args); return was == null ? was : args[0] === 37445 ? C.webgl.vendor : args[0] === 37446 ? C.webgl.renderer : was; });
+    // WebGPU names this computer's card too, with limits that can't be another's: no adapter, as where it isn't supported.
+    over(self.GPU && GPU.prototype, 'requestAdapter', () => Promise.resolve(null));
   }
 
   if (C.noise) {
@@ -521,27 +554,28 @@ export function fingerprintScript(r: ResolvedIdentity): string {
     // One step of one color in about one pixel of 32, and only in what's drawn (a clear pixel stays clear).
     const farble = (img, x0, y0) => { const a = img.data, w = img.width; for (let i = 0, p = 0; i < a.length; i += 4, p++) { if (a[i + 3] !== 255) continue;
       const h = at(Math.imul(y0 + ((p / w) | 0), 65537) + x0 + (p % w)); if (h & 31) continue; const c = i + ((h >>> 5) % 3); a[c] += a[c] === 255 || (a[c] > 0 && (h & 1024)) ? -1 : 1; } return img; };
-    for (const K of [self.CanvasRenderingContext2D, self.OffscreenCanvasRenderingContext2D]) { if (!K) continue; const read = K.prototype.getImageData; reads.push([K, read]);
-      K.prototype.getImageData = function(x, y, w, h, ...rest) { const img = read.call(this, x, y, w, h, ...rest); try { farble(img, (w < 0 ? x + w : x) | 0, (h < 0 ? y + h : y) | 0); } catch {} return img; }; }
+    for (const K of [self.CanvasRenderingContext2D, self.OffscreenCanvasRenderingContext2D]) { if (!K) continue; reads.push([K, K.prototype.getImageData]);
+      over(K.prototype, 'getImageData', (t, self, args) => { const img = Reflect.apply(t, self, args); try { const [x, y, w, h] = args; farble(img, (w < 0 ? x + w : x) | 0, (h < 0 ? y + h : y) | 0); } catch {} return img; }); }
     // Saved from a copy: the page's own canvas is never drawn on. One that can't be read fails as it would have.
     const copy = (c) => { try { if (!c.width || !c.height) return c; const off = self.OffscreenCanvas && c instanceof OffscreenCanvas; const to = off ? new OffscreenCanvas(c.width, c.height) : document.createElement('canvas'); to.width = c.width; to.height = c.height; const x = to.getContext('2d'); x.drawImage(c, 0, 0);
       const read = reads.find(([K]) => x instanceof K)[1]; x.putImageData(farble(read.call(x, 0, 0, c.width, c.height), 0, 0), 0, 0); return to; } catch { return c; } };
-    try { const url = HTMLCanvasElement.prototype.toDataURL; HTMLCanvasElement.prototype.toDataURL = function(...args) { return url.apply(copy(this), args); }; } catch {}
-    try { const blob = HTMLCanvasElement.prototype.toBlob; HTMLCanvasElement.prototype.toBlob = function(...args) { return blob.apply(copy(this), args); }; } catch {}
-    try { const blob = OffscreenCanvas.prototype.convertToBlob; OffscreenCanvas.prototype.convertToBlob = function(...args) { return blob.apply(copy(this), args); }; } catch {}
+    const saved = (t, self, args) => Reflect.apply(t, copy(self), args);
+    if (self.HTMLCanvasElement) { over(HTMLCanvasElement.prototype, 'toDataURL', saved); over(HTMLCanvasElement.prototype, 'toBlob', saved); }
+    if (self.OffscreenCanvas) over(OffscreenCanvas.prototype, 'convertToBlob', saved);
     // A sound's samples, once for each channel: far below what's heard.
-    try { const get = AudioBuffer.prototype.getChannelData, from = AudioBuffer.prototype.copyFromChannel, done = new WeakMap();
+    if (self.AudioBuffer) { const get = AudioBuffer.prototype.getChannelData, done = new WeakMap();
       const own = (b, ch) => { const d = get.call(b, ch); let seen = done.get(b); if (!seen) done.set(b, (seen = new Set())); if (!seen.has(ch)) { seen.add(ch); for (let i = 0; i < d.length; i += 7) d[i] *= 1 + (at(i) / 4294967296 - 0.5) * 1e-5; } return d; };
-      AudioBuffer.prototype.getChannelData = function(ch) { return own(this, ch); };
-      AudioBuffer.prototype.copyFromChannel = function(to, ch, ...rest) { try { own(this, ch); } catch {} return from.call(this, to, ch, ...rest); }; } catch {}
-    try { const gcd = AnalyserNode.prototype.getFloatFrequencyData; AnalyserNode.prototype.getFloatFrequencyData = function(a) { gcd.call(this, a); for (let i = 0; i < a.length; i += 50) a[i] += (at(i) / 4294967296 - 0.5) * 1e-4; }; } catch {}
+      over(AudioBuffer.prototype, 'getChannelData', (t, self, args) => { try { own(self, args[0]); } catch {} return Reflect.apply(t, self, args); });
+      over(AudioBuffer.prototype, 'copyFromChannel', (t, self, args) => { try { own(self, args[1]); } catch {} return Reflect.apply(t, self, args); }); }
+    if (self.AnalyserNode) over(AnalyserNode.prototype, 'getFloatFrequencyData', (t, self, args) => { Reflect.apply(t, self, args); const a = args[0]; for (let i = 0; i < a.length; i += 50) a[i] += (at(i) / 4294967296 - 0.5) * 1e-4; });
   }
 
-  if (C.fonts) {
+  if (C.fonts && self.TextMetrics) {
     // Font enumeration measures text width; an imperceptible, text-stable sub-pixel jitter defeats it without moving layout.
-    for (const K of [self.CanvasRenderingContext2D, self.OffscreenCanvasRenderingContext2D]) try { const mt = K.prototype.measureText; K.prototype.measureText = function(t) {
-      const m = mt.call(this, t); try { let hs = C.seed >>> 0; const str = String(t) + (this.font || ''); for (let i = 0; i < str.length; i++) { hs = Math.imul(hs ^ str.charCodeAt(i), 0x01000193) >>> 0; }
-        const w = m.width + ((hs / 4294967296) - 0.5) * 0.0002; def(m, 'width', () => w); } catch {} return m; }; } catch {}
+    const shift = new WeakMap();
+    def(TextMetrics.prototype, 'width', (m, was) => was + (shift.get(m) ?? 0));
+    for (const K of [self.CanvasRenderingContext2D, self.OffscreenCanvasRenderingContext2D]) over(K && K.prototype, 'measureText', (t, self, args) => { const m = Reflect.apply(t, self, args);
+      let hs = C.seed >>> 0; const str = String(args[0]) + (self.font || ''); for (let i = 0; i < str.length; i++) hs = Math.imul(hs ^ str.charCodeAt(i), 0x01000193) >>> 0; shift.set(m, (hs / 4294967296 - 0.5) * 0.0002); return m; });
   }
 } catch {} })();`;
 }

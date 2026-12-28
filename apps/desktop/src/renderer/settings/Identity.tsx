@@ -1,12 +1,13 @@
 /**
- * Settings → Identidad (Antidetección; ARCHITECTURE.md §9, *Identidad*). Beside
- * the proxy, a space can show a coherent device that isn't this computer: a
- * device preset's user agent and client hints, its timezone, its languages, its
+ * Settings → Identidad (Antidetección; ARCHITECTURE.md §9, *Identidad*). An
+ * antidetect space shows a coherent device that isn't this computer: a device
+ * preset's user agent and client hints, its timezone, its languages, its
  * hardware, screen and WebGL, and seed-stable noise on canvas, audio and text.
+ * Here is each one's device, and what new ones start from. A normal space
+ * always shows this computer: there's nothing to set for it.
  *
  * It's per computer (records.ts `identity: 'computer'`): a device's cores,
- * screen and GPU are its own, so an identity never travels to another. There's
- * one for every space, and each space can keep its own, as the proxy does.
+ * screen and GPU are its own, so an identity never travels to another.
  *
  * A change is for pages made from then on (main's fingerprint.ts arms a page as
  * it's made): a tab already open keeps what it had, reloaded or not.
@@ -17,7 +18,8 @@ import {
   FINGERPRINT_VECTORS,
   generateSeed,
   identityLabel,
-  newIdentity,
+  identityOf,
+  isAntidetect,
   type FingerprintVector,
   type Identity,
   type IdentitySettings,
@@ -40,13 +42,16 @@ const VECTORS: Record<FingerprintVector, { label: string; hint: string }> = {
   locale: { label: 'Idioma y región', hint: 'Los idiomas que pides y el formato de fechas y números.' },
   hardware: { label: 'Núcleos y memoria', hint: 'Cuántos núcleos de CPU y cuánta memoria dice tener el equipo.' },
   screen: { label: 'Pantalla', hint: 'El tamaño y la densidad de la pantalla, sin cambiar tu ventana.' },
-  webgl: { label: 'Tarjeta gráfica (WebGL)', hint: 'El fabricante y el modelo de GPU que reporta el dispositivo.' },
+  webgl: { label: 'Tarjeta gráfica (WebGL)', hint: 'El fabricante y el modelo de GPU que reporta el dispositivo. WebGPU se desactiva, porque mostraría la tuya.' },
   noise: { label: 'Ruido en canvas y audio', hint: 'Un ruido imperceptible y estable que rompe la huella de canvas y audio.' },
   fonts: { label: 'Fuentes', hint: 'Un micro-ajuste del ancho del texto que impide enumerar tus fuentes.' },
 };
 
-/** The preset choices: a coherent random device, or one by name. */
-const PRESET_OPTIONS = [{ id: 'random', label: 'Aleatoria (equipo coherente)' }, ...DEVICE_PRESETS.map((p) => ({ id: p.id, label: p.label }))];
+/**
+ * The preset choices: a coherent random device, or one by name. Phones and Safari aren't offered: a desktop Chromium has
+ * no touch screen and isn't WebKit, which gives them away. One already chosen stays listed.
+ */
+const PRESET_OPTIONS = [{ id: 'random', label: 'Aleatoria (equipo coherente)', offered: true }, ...DEVICE_PRESETS.map((p) => ({ id: p.id, label: p.label, offered: !p.mobile && p.brands.length > 0 }))];
 
 /** What core takes as a seed (cleanIdentity): anything shorter is still being typed, and isn't saved. */
 const SEED = /^[0-9a-f]{8,32}$/;
@@ -74,8 +79,8 @@ function SeedInput({ seed, onChange }: { seed: string; onChange(seed: string): v
   );
 }
 
-/** The editor for one identity (every space's, or a space's own). Changes save at once. */
-function IdentityEditor({ identity, onChange }: { identity: Identity; onChange(next: Identity): void }) {
+/** The editor for one identity: a space's, or (`template`) what new ones start from, which has no seed of its own. Changes save at once. */
+function IdentityEditor({ identity, onChange, template = false }: { identity: Identity; onChange(next: Identity): void; template?: boolean }) {
   const toggleVector = (vector: FingerprintVector, on: boolean) => {
     const vectors = on ? [...identity.vectors, vector] : identity.vectors.filter((v) => v !== vector);
     onChange({ ...identity, vectors: FINGERPRINT_VECTORS.filter((v) => vectors.includes(v)) });
@@ -93,7 +98,7 @@ function IdentityEditor({ identity, onChange }: { identity: Identity; onChange(n
           value={identity.preset}
           onChange={(e) => onChange({ ...identity, preset: e.target.value })}
         >
-          {PRESET_OPTIONS.map((o) => (
+          {PRESET_OPTIONS.filter((o) => o.offered || o.id === identity.preset).map((o) => (
             <option key={o.id} value={o.id}>
               {o.label}
             </option>
@@ -101,19 +106,21 @@ function IdentityEditor({ identity, onChange }: { identity: Identity; onChange(n
         </select>
       </div>
 
-      <div className={local.field}>
-        <div className={local.fieldHead}>
-          <span className={local.fieldLabel}>Semilla</span>
-          <span className={local.fieldNote}>Fija la huella de este espacio: la misma semilla da la misma huella en cada sesión. De 8 a 32 caracteres, 0-9 y a-f. Cámbiala para empezar de cero.</span>
+      {!template && (
+        <div className={local.field}>
+          <div className={local.fieldHead}>
+            <span className={local.fieldLabel}>Semilla</span>
+            <span className={local.fieldNote}>Fija la huella de este espacio: la misma semilla da la misma huella en cada sesión. De 8 a 32 caracteres, 0-9 y a-f. Cámbiala para empezar de cero.</span>
+          </div>
+          <div className={local.seedRow}>
+            {/* Keyed by the seed in use, so another one made shows. */}
+            <SeedInput key={identity.seed} seed={identity.seed} onChange={(seed) => onChange({ ...identity, seed })} />
+            <button type="button" className={local.button} onClick={() => onChange({ ...identity, seed: generateSeed() })}>
+              Generar otra
+            </button>
+          </div>
         </div>
-        <div className={local.seedRow}>
-          {/* Keyed by the seed in use, so another one made shows. */}
-          <SeedInput key={identity.seed} seed={identity.seed} onChange={(seed) => onChange({ ...identity, seed })} />
-          <button type="button" className={local.button} onClick={() => onChange({ ...identity, seed: generateSeed() })}>
-            Generar otra
-          </button>
-        </div>
-      </div>
+      )}
 
       <div className={local.field}>
         <div className={local.fieldHead}>
@@ -133,99 +140,65 @@ function IdentityEditor({ identity, onChange }: { identity: Identity; onChange(n
         </div>
       </div>
 
-      <div className={local.field}>
-        <div className={local.actions}>
-          <button type="button" className={local.button} onClick={() => void api.settings.openUrl(TEST_URL)}>
-            Probar la huella
-          </button>
-          <span className={local.fieldNote}>Abre una página que lee la huella en el espacio en el que estás.</span>
+      {!template && (
+        <div className={local.field}>
+          <div className={local.actions}>
+            <button type="button" className={local.button} onClick={() => void api.settings.openUrl(TEST_URL)}>
+              Probar la huella
+            </button>
+            <span className={local.fieldNote}>Abre una página que lee la huella en el espacio en el que estás.</span>
+          </div>
         </div>
-      </div>
+      )}
     </div>
   );
 }
 
 export function IdentitySection({ snapshot }: { snapshot: SettingsSnapshot }) {
-  const { settings, chords } = snapshot;
+  const { settings } = snapshot;
+  const chords = snapshot.chords.filter(isAntidetect);
   const identity = settings.identity;
   const [open, setOpen] = useState<string | null>(null);
   const save = (next: IdentitySettings) => void api.settings.set({ identity: next });
-
-  const setEvery = (every: Identity) => save({ ...identity, every });
-  const setChord = (id: string, value: Identity | null) => {
-    const chordsNext = { ...identity.chords };
-    if (value) chordsNext[id] = value;
-    else delete chordsNext[id];
-    save({ ...identity, chords: chordsNext });
-  };
 
   return (
     <>
       <SectionHeader
         title="Identidad"
-        description="Antidetección: muestra a los sitios un dispositivo coherente que no es esta computadora. Combínalo con un proxy por espacio en Privacidad para separar por completo cada identidad."
+        description="Los espacios antidetect tienen sus propios inicios de sesión y muestran a los sitios un dispositivo que no es esta computadora. Los espacios normales no cambian. Para que cada uno salga también por otra conexión, dale su propio proxy en Privacidad."
       />
 
-      <h2 className={styles.groupTitle}>Identidad de todos los espacios</h2>
+      <h2 className={styles.groupTitle}>Espacios antidetect</h2>
       <div className={styles.group}>
-        <Row
-          label="Falsear la identidad"
-          description={identity.every.on ? identityLabel(identity.every) : 'Desactivada: los sitios ven tu dispositivo real.'}
-          control={<Switch label="Falsear la identidad en todos los espacios" checked={identity.every.on} onChange={(on) => setEvery({ ...identity.every, on, seed: identity.every.seed === newIdentity().seed ? generateSeed() : identity.every.seed })} />}
-        />
-        {identity.every.on && <IdentityEditor identity={identity.every} onChange={setEvery} />}
-      </div>
-      <p className={styles.groupNote}>
-        Lo usan todos los espacios sin identidad propia. Los cambios se aplican a las pestañas que abras desde ahora. También cubren los marcos de otros sitios y los workers. Los compartidos (SharedWorker) se bloquean, porque mostrarían tu dispositivo real: si un sitio falla, puede ser por eso. Una huella que cambia en cada visita es, en sí misma, una señal: por eso la semilla la mantiene estable.
-      </p>
-
-      <h2 className={styles.groupTitle}>Cada espacio</h2>
-      <div className={styles.group}>
+        {chords.length === 0 && <Row label="Todavía no hay ninguno" description="Pulsa el botón de la huella, abajo en la barra lateral, para crear el primero." control={null} />}
         {chords.map((chord) => {
-          const own = identity.chords[chord.id];
+          const own = identityOf(settings, chord);
           const expanded = open === chord.id;
           return (
             <div key={chord.id} className={local.chord}>
               <Row
                 label={`${chordIconText(chord.icon)}  ${chord.name}`}
-                description={own ? (own.on ? `Propia: ${identityLabel(own)}` : 'Propia: desactivada') : 'Igual que todos los espacios'}
+                description={`${identityLabel(own)}${chord.proxy ? ' · Proxy propio' : ' · Sin proxy propio'}`}
                 control={
-                  <Switch
-                    label={`Identidad propia para ${chord.name}`}
-                    checked={Boolean(own)}
-                    onChange={(on) => {
-                      if (on) {
-                        setChord(chord.id, { ...newIdentity(generateSeed()), on: true });
-                        setOpen(chord.id);
-                      } else {
-                        setChord(chord.id, null);
-                        if (expanded) setOpen(null);
-                      }
-                    }}
-                  />
+                  <button type="button" className={local.button} aria-expanded={expanded} aria-label={`Editar la identidad de ${chord.name}`} onClick={() => setOpen(expanded ? null : chord.id)}>
+                    {expanded ? 'Listo' : 'Editar'}
+                  </button>
                 }
               />
-              {own && (
-                <>
-                  <Row
-                    label="Dispositivo que muestra"
-                    description={own.on ? identityLabel(own) : 'Desactivada: los sitios ven tu dispositivo real.'}
-                    control={
-                      <button type="button" className={styles.linkButton} aria-expanded={expanded} onClick={() => setOpen(expanded ? null : chord.id)}>
-                        {expanded ? 'Listo' : 'Ajustar…'}
-                      </button>
-                    }
-                  />
-                  {expanded && <IdentityEditor identity={own} onChange={(next) => setChord(chord.id, next)} />}
-                </>
-              )}
+              {expanded && <IdentityEditor identity={own} onChange={(next) => save({ ...identity, chords: { ...identity.chords, [chord.id]: next } })} />}
             </div>
           );
         })}
       </div>
       <p className={styles.groupNote}>
-        La identidad de un espacio es de esta computadora: no se sincroniza con tus otros equipos, porque los núcleos, la pantalla y la GPU de cada equipo son suyos.
+        Los cambios se aplican a las pestañas que abras desde ahora. También cubren los marcos de otros sitios y los workers. Los compartidos (SharedWorker) se bloquean, porque mostrarían tu dispositivo real: si un sitio falla, puede ser por eso. El historial, las descargas y los Favoritos compartidos son los mismos en los dos modos.
       </p>
+
+      <h2 className={styles.groupTitle}>Espacios antidetect nuevos</h2>
+      <div className={styles.group}>
+        <IdentityEditor template identity={identity.every} onChange={(every) => save({ ...identity, every })} />
+      </div>
+      <p className={styles.groupNote}>Con esto empieza cada espacio antidetect que crees, con una huella distinta. Los que ya tienes no cambian.</p>
     </>
   );
 }

@@ -269,8 +269,8 @@ export interface ChordMenuActions {
   rename(): void;
   changeIcon(): void;
   editColors(): void;
-  /** Whether the chord keeps its own sign-ins (a profile of its own). */
-  separateSignIns: boolean;
+  /** Whether the chord keeps its own sign-ins (a profile of its own); null when that can't be changed (an antidetect space's). */
+  separateSignIns: boolean | null;
   toggleSeparateSignIns(): void;
   /** Its own proxy in a few words (core's proxyLabel); null when it uses the proxy for every chord. */
   ownProxy: string | null;
@@ -288,7 +288,7 @@ export function buildChordMenu(a: ChordMenuActions): Menu {
     { label: 'Cambiar icono…', click: a.changeIcon },
     { label: 'Editar colores…', click: a.editColors },
     { type: 'separator' },
-    { label: 'Mantener inicios de sesión separados', type: 'checkbox', checked: a.separateSignIns, click: a.toggleSeparateSignIns },
+    ...(a.separateSignIns === null ? [] : [{ label: 'Mantener inicios de sesión separados', type: 'checkbox' as const, checked: a.separateSignIns, click: a.toggleSeparateSignIns }]),
     // Its own proxy is chosen in Settings, which says first what it means for a chord sharing sign-ins.
     {
       label: 'Proxy',

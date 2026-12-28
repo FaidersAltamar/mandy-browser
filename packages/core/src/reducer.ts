@@ -64,7 +64,7 @@ import {
   cleanDownloadRules,
   cleanChordActing,
 } from './model';
-import { cleanIdentitySettings } from './identity';
+import { antidetectProfileId, cleanIdentitySettings, identityForNew, isAntidetectProfile } from './identity';
 import { routeFor, routeKey } from './links';
 import { emptyMergeUndo, type MergePart, type MergeUndo } from './merge';
 import { isTabUrl } from './records';
@@ -78,12 +78,15 @@ import type { SyncApply, SyncGone } from './sync';
 import {
   activeTabId,
   chordsFor,
+  chordsLike,
   descendants,
   favoriteFits,
   favoritesFor,
   isAgentChord,
+  isAntidetect,
   isPrivateChord,
   isWithin,
+  lastChordRank,
   reopenableIndex,
   sortedChords,
   sortedFavorites,
@@ -208,7 +211,10 @@ export type Command =
   | { t: 'agents.letIn'; count: number }
   | { t: 'chord.theme'; chordId: ChordId; theme: Partial<ChordThemeSpec> }
   /** A new chord after the others, switched to in this window. */
-  | { t: 'chord.create'; windowId: WindowId; name: string; icon: string; theme: ChordThemeSpec }
+  /** `antidetect`: with sign-ins and a device of its own, for good. The window goes to its mode with it. */
+  | { t: 'chord.create'; windowId: WindowId; name: string; icon: string; theme: ChordThemeSpec; antidetect?: boolean }
+  /** The window goes to its last chord of the other mode, if there is one. */
+  | { t: 'window.mode'; windowId: WindowId; antidetect: boolean }
   | { t: 'chord.activate'; windowId: WindowId; chordId: ChordId }
   /** Next or previous chord in the switcher, wrapping around. */
   | { t: 'chord.cycle'; windowId: WindowId; direction: 1 | -1 }
@@ -693,9 +699,10 @@ function activate(draft: Draft<State>, windowId: WindowId, nodeId: NodeId | null
 }
 
 /** Switch a window to a chord, landing on the tab it last showed there (or its most recently used one). */
-function switchChord(draft: Draft<State>, windowId: WindowId, chordId: ChordId, ctx: Context, effects: Effect[]): void {
+function switchChord(draft: Draft<State>, windowId: WindowId, chordId: ChordId, ctx: Context, effects: Effect[], anyMode = false): void {
   const win = draft.windows[windowId];
-  if (!win || win.activeChordId === chordId || !chordsFor(draft as State, windowId).some((c) => c.id === chordId)) return;
+  const among = anyMode && !win?.private ? sortedChords(draft as State) : chordsFor(draft as State, windowId);
+  if (!win || win.activeChordId === chordId || !among.some((c) => c.id === chordId)) return;
   leave(draft, win, ctx);
   win.activeChordId = chordId;
   // Landing on a chord never takes a tab from another window.
@@ -1107,7 +1114,8 @@ function giveWay(draft: Draft<State>, chordId: ChordId, to: ChordId, ctx: Contex
 
 /** A chord another computer deleted (sync): it makes way for its neighbour, never losing what's only this computer's. Never the last one. */
 function dropChord(draft: Draft<State>, chordId: ChordId, ctx: Context, effects: Effect[], open: ReadonlySet<NodeId>): void {
-  const order = sortedChords(draft as State).filter((c) => !c.private);
+  // Its neighbour is of its own mode: an antidetect space's tabs never load with your normal sign-ins, nor the other way.
+  const order = chordsLike(draft as State, draft.chords[chordId]);
   const index = order.findIndex((c) => c.id === chordId);
   if (index < 0 || order.length < 2) return;
   const neighbor = (order[index + 1] ?? order[index - 1])!;
@@ -1375,7 +1383,8 @@ function syncIn(draft: Draft<State>, cmd: Extract<Command, { t: 'sync.apply' }>,
 
 /** `sync.replace`: this computer's own chords make way for the synced setup (joining with *Use the synced setup*), each kept for Undo. */
 function replaceChords(draft: Draft<State>, chordIds: readonly ChordId[], to: ChordId, ctx: Context, effects: Effect[]): void {
-  for (const chordId of chordIds) giveWay(draft, chordId, to, ctx, effects);
+  // An antidetect space stays: its tabs would load again with the sign-ins of the one it made way for.
+  for (const chordId of chordIds) if (!isAntidetect(draft.chords[chordId])) giveWay(draft, chordId, to, ctx, effects);
 }
 
 /* ---------- Outside agents' chords (S18) ---------- */
@@ -1477,10 +1486,11 @@ function runAgent(draft: Draft<State>, cmd: AgentCommand, ctx: Context, effects:
   switch (cmd.t) {
     case 'agent.chord.add': {
       if (draft.chords[cmd.chordId]) return;
-      const last = sortedChords(draft as State).at(-1)?.rank ?? null;
+      const last = lastChordRank(draft as State);
       draft.chords[cmd.chordId] = {
         id: cmd.chordId,
-        profileId: cmd.profileId,
+        // Never an antidetect space's sign-ins: an agent's tabs show this computer.
+        profileId: isAntidetectProfile(cmd.profileId) ? (sortedChords(draft as State)[0]?.profileId ?? DEFAULT_PROFILE) : cmd.profileId,
         name: cmd.name.slice(0, 60),
         icon: '✳',
         theme: { ...PRIVATE_CHORD_THEME, stops: PRIVATE_CHORD_THEME.stops.map((s) => ({ ...s })) },
@@ -2449,19 +2459,36 @@ function run(draft: Draft<State>, cmd: Command, ctx: Context, effects: Effect[])
     case 'chord.create': {
       const win = draft.windows[cmd.windowId];
       if (!win || win.private) return;
-      const last = sortedChords(draft as State).at(-1);
+      const last = lastChordRank(draft as State);
       const id = ctx.newId();
+      const profileId = cmd.antidetect ? antidetectProfileId(ctx.newId()) : draft.settings.separateSignIns ? ctx.newId() : DEFAULT_PROFILE;
+      if (cmd.antidetect) draft.settings.identity.chords[id] = identityForNew(draft.settings, profileId);
       draft.chords[id] = {
         id,
-        profileId: draft.settings.separateSignIns ? ctx.newId() : DEFAULT_PROFILE,
+        profileId,
         name: cmd.name.trim().slice(0, MAX_CHORD_NAME) || 'Nuevo espacio',
         icon: cmd.icon,
         theme: cmd.theme,
-        rank: generateKeyBetween(last?.rank ?? null, null),
+        rank: generateKeyBetween(last, null),
         createdAt: ctx.now,
       };
       win.activeTab[id] = null;
-      switchChord(draft, cmd.windowId, id, ctx, effects);
+      switchChord(draft, cmd.windowId, id, ctx, effects, true);
+      return;
+    }
+
+    case 'window.mode': {
+      const win = draft.windows[cmd.windowId];
+      if (!win || win.private || isAntidetect(draft.chords[win.activeChordId]) === cmd.antidetect) return;
+      // The one it was last in: the one whose tab here was used last.
+      const usedAt = (c: Chord) => {
+        const node = nodeOf(draft, win.activeTab[c.id] ?? '');
+        return node?.kind === 'tab' ? node.lastActiveAt : 0;
+      };
+      const [to] = sortedChords(draft as State)
+        .filter((c) => isAntidetect(c) === cmd.antidetect)
+        .sort((a, b) => usedAt(b) - usedAt(a));
+      if (to) switchChord(draft, cmd.windowId, to.id, ctx, effects, true);
       return;
     }
 
@@ -2498,6 +2525,8 @@ function run(draft: Draft<State>, cmd: Command, ctx: Context, effects: Effect[])
     case 'chord.profile': {
       const chord = draft.chords[cmd.chordId];
       if (!chord || chord.private || chord.profileId === cmd.profileId) return;
+      // An antidetect space's sign-ins are its own for good, and no one else's.
+      if (isAntidetect(chord) || isAntidetectProfile(cmd.profileId)) return;
       changeProfile(draft, chord, cmd.profileId, effects);
       return;
     }
@@ -2508,6 +2537,7 @@ function run(draft: Draft<State>, cmd: Command, ctx: Context, effects: Effect[])
       const proxy = cmd.proxy === null ? null : cleanProxy(cmd.proxy);
       const profileId = cmd.profileId ?? chord.profileId;
       if ((cmd.proxy !== null && !proxy) || (proxy && profileId === DEFAULT_PROFILE)) return;
+      if (profileId !== chord.profileId && (isAntidetect(chord) || isAntidetectProfile(profileId))) return;
       if (profileId !== chord.profileId) changeProfile(draft, chord, profileId, effects);
       if (proxy && !sameProxy(chord.proxy, proxy)) chord.proxy = proxy;
       else if (!proxy && chord.proxy) delete chord.proxy;
@@ -2515,12 +2545,13 @@ function run(draft: Draft<State>, cmd: Command, ctx: Context, effects: Effect[])
     }
 
     case 'chord.delete': {
-      const order = sortedChords(draft as State);
+      // Its neighbour is of its own mode; the last antidetect one goes to your first normal one, which is never deleted.
+      const order = chordsLike(draft as State, draft.chords[cmd.chordId]);
       const index = order.findIndex((c) => c.id === cmd.chordId);
-      if (index < 0 || order.length < 2) return;
-      const neighbor = (order[index + 1] ?? order[index - 1])!;
+      if (index < 0 || (order.length < 2 && !isAntidetect(order[index]))) return;
+      const neighbor = (order[index + 1] ?? order[index - 1] ?? sortedChords(draft as State)[0])!;
       for (const win of Object.values(draft.windows)) {
-        if (win.activeChordId === cmd.chordId) switchChord(draft, win.id, neighbor.id, ctx, effects);
+        if (win.activeChordId === cmd.chordId) switchChord(draft, win.id, neighbor.id, ctx, effects, true);
         delete win.activeTab[cmd.chordId];
       }
       const nodes = nodesOfChord(draft as State, cmd.chordId);
@@ -2553,7 +2584,7 @@ function run(draft: Draft<State>, cmd: Command, ctx: Context, effects: Effect[])
       for (const favorite of deleted!.favorites ?? []) {
         if (!draft.favorites[favorite.id] && favoriteFits(draft as State, favorite.url, cmd.chordId) !== 'taken') draft.favorites[favorite.id] = favorite;
       }
-      switchChord(draft, cmd.windowId, cmd.chordId, ctx, effects);
+      switchChord(draft, cmd.windowId, cmd.chordId, ctx, effects, true);
       return;
     }
 

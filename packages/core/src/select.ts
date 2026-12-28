@@ -1,4 +1,5 @@
 /** Read-only queries over State, shared by main and renderers. */
+import { isAntidetectProfile } from './identity';
 import { MAX_FAVORITES, type Chord, type ChordId, type Download, type Favorite, type NodeId, type Section, type SidebarNode, type State, type TabNode, type WindowId } from './model';
 import { childrenIndex, hasNode, nodeOf, nodesOfChord } from './nodes';
 import { placeKey } from './rank';
@@ -121,12 +122,24 @@ function siteOf(url: string): string | null {
   return placeKey(url)?.split(/[/?]/, 1)[0] ?? null;
 }
 
-/** Your chords in switcher order. A private window's own chord is never among them. */
+/** Whether a chord is an antidetect one: its own sign-ins, and a device that isn't this one. */
+export const isAntidetect = (chord: Pick<Chord, 'profileId'> | null | undefined): boolean => Boolean(chord && isAntidetectProfile(chord.profileId));
+
+/**
+ * Your chords in switcher order, the normal ones first, so the first of them (where what has no chord of its own goes)
+ * is never an antidetect one. A private window's own chord is never among them.
+ */
 export function sortedChords(state: State): Chord[] {
   return Object.values(state.chords)
     .filter((c) => !c.private && !c.agent)
-    .sort((a, b) => (a.rank < b.rank ? -1 : a.rank > b.rank ? 1 : 0));
+    .sort((a, b) => Number(isAntidetect(a)) - Number(isAntidetect(b)) || (a.rank < b.rank ? -1 : a.rank > b.rank ? 1 : 0));
 }
+
+/** The last rank of all your chords, of both modes: a new one goes after it, so no two ever share one. */
+export const lastChordRank = (state: State): string | null => sortedChords(state).reduce<string | null>((last, c) => (last === null || c.rank > last ? c.rank : last), null);
+
+/** Your chords of the same mode as this one, in order. */
+export const chordsLike = (state: State, chord: Pick<Chord, 'profileId'> | undefined): Chord[] => sortedChords(state).filter((c) => isAntidetect(c) === isAntidetect(chord));
 
 export const isPrivateWindow = (state: State, windowId: WindowId): boolean => Boolean(state.windows[windowId]?.private);
 export const isPrivateChord = (state: State, chordId: ChordId): boolean => Boolean(state.chords[chordId]?.private);
@@ -145,14 +158,14 @@ export const ownProxyChords = (state: State): string[] =>
 /** The agents' chords, oldest first. */
 export const agentChords = (state: State): Chord[] => Object.values(state.chords).filter((c) => c.agent).sort((a, b) => a.createdAt - b.createdAt);
 
-/** The chords a window can see and switch between: a private window only its own. */
+/** The chords a window can see and switch between: a private window only its own, any other those of its mode (normal or antidetect: its chord's). */
 export function chordsFor(state: State, windowId: WindowId): Chord[] {
   const win = state.windows[windowId];
   if (win?.private) {
     const own = state.chords[win.activeChordId];
     return own ? [own] : [];
   }
-  return sortedChords(state);
+  return chordsLike(state, win ? state.chords[win.activeChordId] : undefined);
 }
 
 /** The downloads a window lists: a private window's own, or everything not from a private window. */
@@ -168,7 +181,8 @@ export function downloadsFor(state: State, windowId: WindowId): Download[] {
 export function reopenableIndex(state: State, windowId: WindowId): number {
   const win = state.windows[windowId];
   if (!win) return -1;
-  return state.closed.findIndex((c) => (win.private ? c.node.chordId === win.activeChordId : !isPrivateChord(state, c.node.chordId)));
+  const anti = isAntidetect(state.chords[win.activeChordId]);
+  return state.closed.findIndex((c) => (win.private ? c.node.chordId === win.activeChordId : !isPrivateChord(state, c.node.chordId) && isAntidetect(state.chords[c.node.chordId]) === anti));
 }
 
 export function activeTabId(state: State, windowId: WindowId): NodeId | null {

@@ -232,7 +232,9 @@ export const RendererCommand = z.discriminatedUnion('t', [
   z.object({ t: z.literal('tab.mute'), nodeId: id, muted: z.boolean() }),
   z.object({ t: z.literal('download.clear'), windowId: id }),
   z.object({ t: z.literal('window.sidebar'), windowId: id, sidebar: z.enum(['docked', 'collapsed']) }),
-  z.object({ t: z.literal('chord.create'), windowId: id, name: chordName, icon: chordIcon, theme: ChordTheme }),
+  z.object({ t: z.literal('chord.create'), windowId: id, name: chordName, icon: chordIcon, theme: ChordTheme, antidetect: z.boolean().optional() }),
+  // The sidebar's Normal / Antidetect button.
+  z.object({ t: z.literal('window.mode'), windowId: id, antidetect: z.boolean() }),
   z.object({ t: z.literal('chord.activate'), windowId: id, chordId: id }),
   z.object({ t: z.literal('chord.cycle'), windowId: id, direction: z.union([z.literal(1), z.literal(-1)]) }),
   z.object({ t: z.literal('chord.goto'), windowId: id, index: z.number().int().min(0).max(8) }),
@@ -2647,7 +2649,7 @@ export const invokeChannels = {
   'action:run': { roles: ['shell', 'overlay'], request: z.object({ action: ActionId }), response: z.void() },
   // #325: a proxy toast's Settings, at the proxy it's about (a chord's own, or null: the one for every chord).
   // The footer's New menu: the current chord's colors, or Your data to import from another browser.
-  'settings:open': { roles: ['shell'], request: z.strictObject({ section: z.enum(['appearance/colors', 'data', 'assistant']) }), response: z.void() },
+  'settings:open': { roles: ['shell'], request: z.strictObject({ section: z.enum(['appearance/colors', 'data', 'assistant', 'identity']) }), response: z.void() },
   'proxy:settings': { roles: ['shell'], request: z.strictObject({ chordId: z.string().min(1).max(200).nullable() }), response: z.void() },
   // #331: the chords whose proxy isn't working, for the header's sign (then each change, as `proxy:failing` events).
   'proxy:failing': { roles: ['shell'], request: z.void(), response: z.custom<ProxyFailingChord[]>() },
@@ -3059,7 +3061,7 @@ export interface ShellApi {
   };
   /** First run's "Open links in Chord?" (DESIGN.md §8.1). */
   defaultBrowser: { status(): Promise<DefaultBrowserStatus>; make(): Promise<DefaultBrowserStatus> };
-  settings: { open(section: 'appearance/colors' | 'data' | 'assistant'): Promise<void> };
+  settings: { open(section: 'appearance/colors' | 'data' | 'assistant' | 'identity'): Promise<void> };
   /** The assistant's panel in this window (ARCHITECTURE.md §11). */
   assistant: { view(): Promise<AssistantView>; act(action: AssistantAction): Promise<void>; onState(listener: (view: AssistantView) => void): () => void };
   /** The message box's microphone. */

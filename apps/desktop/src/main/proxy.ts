@@ -41,7 +41,7 @@
  *
  * Nothing per request: Chromium applies the proxy in its network service.
  */
-import { DEFAULT_PROXY_CONFIG, proxied, proxyConfig, type ProfileId, type ProxySettings } from '@chord/core';
+import { DEFAULT_PROXY_CONFIG, isAntidetectProfile, proxied, proxyConfig, type ProfileId, type ProxySettings } from '@chord/core';
 import type { Session, WebContents } from 'electron';
 import { requestDispatcher } from './requests';
 
@@ -373,7 +373,8 @@ export class Proxies {
     const proxy = this.deps.proxyFor(tracked.owner);
     const key = JSON.stringify(proxyConfig(proxy));
     // WebRTC: strict from the moment a proxy is wanted, before it has taken; a direct one loosens it once it took (#325).
-    tracked.wantedProxied = proxied(proxy);
+    // An antidetect space's is strict always, with a proxy or without: it would give this computer's addresses away.
+    tracked.wantedProxied = proxied(proxy) || (typeof tracked.owner === 'string' && isAntidetectProfile(tracked.owner));
     if (tracked.wantedProxied) this.webrtc(ses, tracked, true);
     if (key === tracked.wanted) {
       // In place: nothing to do. Being set: its try answers. Failing: try it again now (Settings synced, or asked, or

@@ -37,10 +37,11 @@
  * **Shared workers** are taken out of the page (`fingerprintScript`): no page's
  * session attaches to one as it starts, so it would show this computer.
  *
- * A space with its identity off is never touched: its real device shows.
+ * Only antidetect spaces have one (core's `identityOf`), known by a page's session (`antidetectProfileOf`), so Peek's
+ * and a mini window's pages are covered as a tab's are. A normal space is never touched: its real device shows.
  */
-import type { WebContents } from 'electron';
-import { type Identity, fingerprintScript, resolveIdentity, type ResolvedIdentity } from '@chord/core';
+import type { Session, WebContents } from 'electron';
+import { type Identity, type ProfileId, fingerprintScript, resolveIdentity, type ResolvedIdentity } from '@chord/core';
 import { keepOwnAgent } from './google-sign-in-agent';
 
 interface Spoofed {
@@ -61,6 +62,16 @@ export function ofIdentity(contents: object, sessionId: string | undefined): boo
 const CHILDREN = ['iframe', 'worker', 'service_worker'];
 const AUTO_ATTACH = { autoAttach: true, waitForDebuggerOnStart: true, flatten: true, filter: CHILDREN.map((type) => ({ type, exclude: false })) };
 
+/** The antidetect spaces' sessions, by the profile each was made for (index.ts' profileSession). */
+const antidetectSessions = new WeakMap<Session, ProfileId>();
+
+export function markAntidetect(ses: Session, profileId: ProfileId): void {
+  antidetectSessions.set(ses, profileId);
+}
+
+/** The antidetect space's profile a page is in, whatever shows it; null for any other page. */
+export const antidetectProfileOf = (contents: WebContents): ProfileId | null => antidetectSessions.get(contents.session) ?? null;
+
 export class Fingerprint {
   private readonly pages = new Map<WebContents, Spoofed>();
 
@@ -76,6 +87,8 @@ export class Fingerprint {
     if (resolved.ua) {
       keepOwnAgent(contents, resolved.ua);
       contents.setUserAgent(resolved.ua);
+      // What the session asks for with no page (a site's icon, a download) says the same device.
+      contents.session.setUserAgent(resolved.ua, resolved.acceptLanguage ?? undefined);
     }
     const spoofed: Spoofed = { mine: false, sessions: new Map() };
     this.pages.set(contents, spoofed);

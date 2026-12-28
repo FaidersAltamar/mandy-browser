@@ -366,7 +366,7 @@ export function planImport(context: ImportContext, preview: ImportPreview, choic
 
   const groups = importGroups(preview);
   const newChords = groups.filter((g) => choices.groups[g.id] === 'new');
-  const chordRanks = generateNKeysBetween(context.chords.at(-1)?.rank ?? null, null, newChords.length);
+  const chordRanks = generateNKeysBetween(context.chords.reduce<string | null>((last, c) => (last === null || c.rank > last ? c.rank : last), null), null, newChords.length);
   for (const group of groups) {
     const target = choices.groups[group.id];
     const found = groupItems(preview, group.id);

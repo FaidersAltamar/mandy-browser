@@ -2,6 +2,8 @@ import {
   childrenShared,
   activeTabId,
   chordsFor,
+  identityOf,
+  isAntidetect,
   describeLoadError,
   downloadsFor,
   isInternalUrl,
@@ -36,6 +38,7 @@ import {
   VolumeX,
   WandSparkles,
   X,
+  Fingerprint,
 } from 'lucide-react';
 import { AssistantIcon } from '../shared/icons';
 import { AnimatePresence, motion, MotionConfig } from 'motion/react';
@@ -605,10 +608,30 @@ export function App({ info: infoSource, mirror, toasts }: { info: Live<SystemInf
     setNaming(null);
     setChordEdit({ chordId: created, field: 'name' });
   }, [naming, state.chords]);
-  const createChord = () => {
+  /** The window's mode is its chord's: antidetect spaces are apart, with sign-ins and a device of their own. */
+  const antidetect = isAntidetect(chord);
+  const createChord = (anti = antidetect) => {
     setNaming(new Set(Object.keys(mirror.get().chords)));
-    api.state.dispatch({ t: 'chord.create', windowId, name: 'Nuevo espacio', ...newChordLook(sortedChords(state)) }).catch(() => setNaming(null));
+    const look = newChordLook(sortedChords(state), anti);
+    api.state.dispatch({ t: 'chord.create', windowId, name: anti ? 'Espacio antidetect' : 'Nuevo espacio', ...look, ...(anti ? { antidetect: true } : {}) }).catch(() => setNaming(null));
   };
+  // The first time there's no antidetect space to go to: one is made.
+  const toggleMode = () => {
+    if (!antidetect && !sortedChords(state).some(isAntidetect)) createChord(true);
+    else void api.state.dispatch({ t: 'window.mode', windowId, antidetect: !antidetect });
+  };
+  const modeButton = (
+    <button
+      type="button"
+      className={styles.modeButton}
+      aria-pressed={antidetect}
+      aria-label="Modo antidetect"
+      title={antidetect ? 'Modo antidetect: volver al modo normal' : 'Modo normal: cambiar a antidetect'}
+      onClick={toggleMode}
+    >
+      <Fingerprint size={16} strokeWidth={1.75} aria-hidden />
+    </button>
+  );
 
   // The sidebar's width, live while its edge is dragged (main lays the page out to match).
   const [liveWidth, setLiveWidth] = useState<number | null>(null);
@@ -795,6 +818,7 @@ export function App({ info: infoSource, mirror, toasts }: { info: Live<SystemInf
                     <ChordHeader
                       chord={chord}
                       info={info}
+                      identity={identityOf(state.settings, chord)}
                       edit={chordEdit && chordEdit.chordId === chord?.id ? chordEdit.field : null}
                       onDone={() => setChordEdit(null)}
                       pinnedCount={chord && !chord.private ? childrenShared(state, chord.id, 'pinned', null).length : 0}
@@ -819,7 +843,7 @@ export function App({ info: infoSource, mirror, toasts }: { info: Live<SystemInf
                   return (
                     neighbor && (
                       <GhostPane key={`ghost-${id}`} x={swipe.xFor(id)}>
-                        <ChordHeader chord={neighbor} info={info} edit={null} onDone={() => {}} />
+                        <ChordHeader chord={neighbor} info={info} identity={identityOf(state.settings, neighbor)} edit={null} onDone={() => {}} />
                         <SidebarTabs
                           chordId={id}
                           state={state}
@@ -858,6 +882,7 @@ export function App({ info: infoSource, mirror, toasts }: { info: Live<SystemInf
                 pill={spring('snappy', 'chordSlide')}
                 leading={
                   <>
+                    {!isPrivate && modeButton}
                     {settingsButton}
                     {!isPrivate && archiveButton}
                     {downloadsButton}
