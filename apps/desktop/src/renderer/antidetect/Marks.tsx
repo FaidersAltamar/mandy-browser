@@ -1,5 +1,5 @@
 /** The boxes for one profile or several: its tag, its group, its name, its note, and the two ways of deleting it. */
-import { identityOf, marksUsed, MAX_GROUP, MAX_LABEL, MAX_NOTES, namesFrom, tagName, tagOf, TRASH_DAYS } from '@chord/core';
+import { identityOf, marksUsed, MAX_GROUP, MAX_LABEL, MAX_NOTE_COUNT, MAX_NOTE_TITLE, MAX_NOTES, namesFrom, tagName, tagOf, TRASH_DAYS, type ProfileNote } from '@chord/core';
 import type { SettingsSnapshot } from '@chord/ipc';
 import { useState, type ReactNode } from 'react';
 import { api } from '../settings/api';
@@ -139,28 +139,91 @@ export function RenameDialog({ chosen, onClose }: Props) {
   );
 }
 
+/** *Anotaciones*: the profile's notes, and the one being written. */
 export function NoteDialog({ snapshot, chosen, onClose }: Props) {
-  const [text, setText] = useState(() => (chosen[0] && identityOf(snapshot.settings, chosen[0]).about?.notes) ?? '');
+  const chord = chosen[0];
+  const notes = (chord && identityOf(snapshot.settings, chord).about?.notes) ?? [];
+  /** Null: the list. */
+  const [draft, setDraft] = useState<ProfileNote | null>(() => (notes.length === 0 ? newNote() : null));
+  const [sure, setSure] = useState<string | null>(null);
+  if (!chord) return null;
+  const keep = (next: ProfileNote[]) => markProfiles(snapshot, [chord], { notes: next.length > 0 ? next : undefined });
+  const can = draft !== null && Boolean(draft.title.trim() && draft.text.trim());
   const save = () => {
-    markProfiles(snapshot, chosen, { notes: text.trim() || undefined });
-    onClose();
+    if (!draft || !can) return;
+    const written = { ...draft, title: draft.title.trim(), text: draft.text.trim(), at: Date.now() };
+    keep(notes.some((n) => n.id === draft.id) ? notes.map((n) => (n.id === draft.id ? written : n)) : [...notes, written]);
+    setDraft(null);
   };
+  const full = notes.length >= MAX_NOTE_COUNT;
   return (
-    <Dialog title={`Notas de ${chosen[0]?.name ?? ''}`} note="Solo para ti: ningún sitio las ve." onClose={onClose} onSubmit={save} foot={<Buttons can label="Guardar" onClose={onClose} />}>
-      <textarea
-        className={styles.notes}
-        data-first
-        rows={8}
-        value={text}
-        maxLength={MAX_NOTES}
-        placeholder="Escribe una nota"
-        aria-label="Nota"
-        onChange={(e) => setText(e.target.value)}
-        onKeyDown={(e) => e.key === 'Enter' && (e.metaKey || e.ctrlKey) && save()}
-      />
+    <Dialog
+      title={`Anotaciones de ${chord.name}`}
+      note="Solo para ti: ningún sitio las ve."
+      onClose={onClose}
+      onSubmit={() => (draft ? save() : onClose())}
+      foot={
+        draft ? (
+          <>
+            <button type="button" className={styles.button} onClick={() => (notes.length > 0 ? setDraft(null) : onClose())}>
+              Cancelar
+            </button>
+            <button type="submit" className={styles.primary} disabled={!can}>
+              Guardar
+            </button>
+          </>
+        ) : (
+          <button type="button" className={styles.primary} disabled={full} title={full ? `Como máximo ${MAX_NOTE_COUNT}` : undefined} onClick={() => setDraft(newNote())}>
+            Añadir nota
+          </button>
+        )
+      }
+    >
+      {draft ? (
+        <>
+          <Field label="Título">
+            <input className={styles.input} data-first autoFocus value={draft.title} maxLength={MAX_NOTE_TITLE} aria-label="Título" onChange={(e) => setDraft({ ...draft, title: e.target.value })} />
+          </Field>
+          <Field label="Contenido">
+            <textarea
+              className={styles.notes}
+              rows={8}
+              value={draft.text}
+              maxLength={MAX_NOTES}
+              placeholder="Escribe una nota"
+              aria-label="Contenido"
+              onChange={(e) => setDraft({ ...draft, text: e.target.value })}
+              onKeyDown={(e) => {
+                if (e.key !== 'Enter' || !(e.metaKey || e.ctrlKey)) return;
+                e.preventDefault();
+                save();
+              }}
+            />
+          </Field>
+        </>
+      ) : notes.length === 0 ? (
+        <p className={pages.lead}>Aún no hay notas.</p>
+      ) : (
+        notes.toReversed().map((n) => (
+          <div key={n.id} className={styles.row}>
+            <span className={styles.rowText}>
+              <span className={styles.fieldLabel}>{n.title || 'Sin título'}</span>
+              <span className={pages.note}>{n.text}</span>
+              {n.at > 0 && <span className={styles.fieldNote}>{new Date(n.at).toLocaleString('es', { dateStyle: 'medium', timeStyle: 'short' })}</span>}
+            </span>
+            <button type="button" className={styles.button} onClick={() => setDraft(n)}>
+              Editar
+            </button>
+            <button type="button" className={styles.danger} onBlur={() => setSure(null)} onClick={() => (sure === n.id ? keep(notes.filter((other) => other.id !== n.id)) : setSure(n.id))}>
+              {sure === n.id ? 'Confirmar' : 'Eliminar'}
+            </button>
+          </div>
+        ))
+      )}
     </Dialog>
   );
 }
+const newNote = (): ProfileNote => ({ id: crypto.randomUUID(), title: '', text: '', at: 0 });
 
 export function TrashDialog({ chosen, onClose }: Props) {
   const remove = () => {

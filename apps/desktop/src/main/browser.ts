@@ -277,7 +277,7 @@ export interface BrowserOptions {
   /** The profile whose session this is, if it's one made already (never makes one). */
   profileOf(session: Session): string | undefined;
   /** The antidetect mode: nothing for a normal space's pages. */
-  antidetect: Pick<Antidetect, 'attach' | 'bringCookies' | 'connect' | 'copyCode' | 'copyCookies' | 'handlers' | 'hasCode' | 'saveCookies' | 'start'>;
+  antidetect: Pick<Antidetect, 'attach' | 'bringCookies' | 'connect' | 'copyCode' | 'copyCookies' | 'handlers' | 'hasCode' | 'saveCookies' | 'start' | 'canChangeIp' | 'checkProxy' | 'clearCache' | 'clearCookies'>;
   /** Answers permission requests; connected here once the store exists. */
   permissions: PermissionBroker;
   /** The programs links open (#712): the system's. */
@@ -3440,6 +3440,11 @@ export class Browser {
       pauseAll: () => this.yours({ t: 'antidetect.pause', chordIds: sortedChords(this.store.state).filter(isAntidetect).map((c) => c.id) }),
       add: (settings) => void this.options.antidetect.handlers.quick({ settings }),
       copyCode: w && this.options.antidetect.hasCode(this.store.state.windows[w.id]?.activeChordId ?? '') ? () => void this.options.antidetect.copyCode(this.store.state.windows[w.id]?.activeChordId ?? '') : null,
+      siteLook: (() => {
+        const node = nodeOf(this.store.state, activeTabId(this.store.state, w?.id ?? '') ?? '');
+        const host = node?.kind === 'tab' ? hostOf(node.url) : null;
+        return host ? () => this.showProfilePage('site', [host], w?.shell.webContents) : null;
+      })(),
       favoriteAll: () => {
         for (const tab of tabsInOrder(this.store.state, this.store.state.windows[w?.id ?? '']?.activeChordId ?? '')) if (this.canFavorite(tab)) this.store.dispatch({ t: 'favorite.add', favoriteId: uuidv7(), nodeId: tab.id });
       },
@@ -3460,6 +3465,12 @@ export class Browser {
       openInWindow: () => this.openProfileWindow(w, chordId),
       pause: () => this.yours({ t: 'antidetect.pause', chordIds: [chordId] }, w),
       settings: (page) => show(`${chordId}/${page}`),
+      rename: () => show('rename'),
+      select: () => this.showProfilePage('select', [], w.shell.webContents),
+      changeIp: this.options.antidetect.canChangeIp(chordId) ? () => show('ip') : null,
+      checkProxy: this.store.state.chords[chordId]?.proxy ? () => void this.options.antidetect.checkProxy(chordId) : null,
+      clearCache: () => void this.options.antidetect.clearCache(chordId),
+      clearCookies: () => void this.options.antidetect.clearCookies(chordId),
       note: () => show('note'),
       duplicate: () => void this.options.antidetect.handlers.duplicate({ chordId }),
       togglePinned: () => mark({ pinned: identity.about?.pinned ? null : true }),

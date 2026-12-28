@@ -170,6 +170,24 @@ export function ProxyFields({ draft, onChange, savedPassword = false }: { draft:
 
 export const placeText = (place: Place): string => `${[place.city, place.country].filter(Boolean).join(', ')} · ${place.ip} · ${place.timezone}`;
 
+/** The address a seller gives to change the proxy's IP. `savedAt`: the host of the one that's kept, whose text is never shown again. */
+export function ChangeUrlField({ value, savedAt, onChange, onForget }: { value: string; savedAt: string | null; onChange(value: string): void; onForget?(): void }) {
+  return (
+    <Field label="URL para cambiar la IP (opcional)" problem={changeUrlOf(value) === undefined ? 'Escribe una dirección que empiece por http:// o https://.' : null} note="Si tu proveedor te da una, el menú del perfil la usa en Cambiar IP. Se guarda cifrada.">
+      <div className={styles.inline}>
+        <input className={styles.input} value={value} placeholder={savedAt ? `Guardada (${savedAt})` : 'https://'} aria-label="URL para cambiar la IP" autoComplete="off" spellCheck={false} onChange={(e) => onChange(e.target.value)} />
+        {savedAt && !value && onForget && (
+          <button type="button" className={styles.button} onClick={onForget}>
+            Quitar
+          </button>
+        )}
+      </div>
+    </Field>
+  );
+}
+/** What's typed, null when it's empty; undefined when it can't be one. */
+export const changeUrlOf = (text: string): string | null | undefined => (!text.trim() ? null : /^https?:\/\/[^\s/]+\S*$/i.test(text.trim()) && text.trim().length <= 2000 ? text.trim() : undefined);
+
 /** *Probar proxy*, and what came of it. Another proxy typed since: its answer is no longer this one's, and goes. */
 export function ProxyTester({ draft }: { draft: ProxyDraft }) {
   const { proxy, login, problem } = readDraft(draft);

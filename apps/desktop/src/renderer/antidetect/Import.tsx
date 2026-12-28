@@ -55,7 +55,12 @@ export function ImportPage({ snapshot, onClose }: { snapshot: SettingsSnapshot; 
     const spaces = good.map((r, i): NewSpaceRequest => ({
       name: r.name,
       color: colorAt(had + i),
-      identity: { ...every, on: true, seed: generateSeed(), about: { ...(r.tag ? { tag: r.tag } : {}), ...(r.group ? { group: r.group } : {}), ...(r.notes ? { notes: r.notes } : {}) } },
+      identity: {
+        ...every,
+        on: true,
+        seed: generateSeed(),
+        about: { ...(r.tag ? { tag: r.tag } : {}), ...(r.group ? { group: r.group } : {}), ...(r.notes ? { notes: [{ id: crypto.randomUUID(), title: '', text: r.notes, at: Date.now() }] } : {}) },
+      },
       proxy: r.proxy?.proxy ?? null,
       login: r.proxy?.login ?? null,
       saved: null,

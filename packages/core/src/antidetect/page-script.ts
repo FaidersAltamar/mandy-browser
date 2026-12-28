@@ -24,6 +24,11 @@ export function fingerprintScript(r: ResolvedIdentity): string {
     canvas: r.canvas,
     audio: r.audio,
     fonts: r.fonts,
+    rects: r.rects,
+    media: r.media,
+    webrtc: r.webrtc,
+    ports: r.ports,
+    dnt: r.dnt,
   });
   // Wrapped so it runs once, in the page's world, and never breaks the page.
   return `(() => { try {
@@ -126,6 +131,35 @@ export function fingerprintScript(r: ResolvedIdentity): string {
     def(TextMetrics.prototype, 'width', (m, was) => was + (shift.get(m) ?? 0));
     for (const K of [self.CanvasRenderingContext2D, self.OffscreenCanvasRenderingContext2D]) over(K && K.prototype, 'measureText', (t, self, args) => { const m = Reflect.apply(t, self, args);
       let hs = C.seed >>> 0; const str = String(args[0]) + (self.font || ''); for (let i = 0; i < str.length; i++) hs = Math.imul(hs ^ str.charCodeAt(i), 0x01000193) >>> 0; shift.set(m, (hs / 4294967296 - 0.5) * 0.0002); return m; });
+  }
+
+  if (C.rects) {
+    // Far below what's seen, and by the size itself: the same box says the same each time.
+    const nudge = (b) => { try { for (const k of ['x', 'y', 'width', 'height']) if (b[k] % 1 || k === 'width' || k === 'height') { if (b[k]) b[k] += (at(Math.round(b[k] * 64)) / 4294967296 - 0.5) * 2e-4; } } catch {} return b; };
+    for (const K of [self.Element, self.Range]) { if (!K) continue;
+      over(K.prototype, 'getBoundingClientRect', (t, self, args) => nudge(Reflect.apply(t, self, args)));
+      over(K.prototype, 'getClientRects', (t, self, args) => { const all = Reflect.apply(t, self, args); for (const b of all) nudge(b); return all; }); }
+  }
+
+  if (C.dnt) def(N, 'doNotTrack', () => '1');
+  if (!C.webrtc && !worker) for (const k of ['RTCPeerConnection', 'webkitRTCPeerConnection', 'RTCDataChannel', 'RTCSessionDescription', 'RTCIceCandidate']) try { delete self[k]; } catch {}
+
+  if (C.media && self.MediaDevices && self.MediaDeviceInfo) {
+    // With no permission a site is told what kinds there are, with no name: those the profile says. With it, the ones it's to use.
+    const kinds = [['audioinput', C.media.microphones], ['videoinput', C.media.cameras], ['audiooutput', C.media.speakers]], blank = new WeakMap(), D = MediaDeviceInfo.prototype;
+    for (const k of ['deviceId', 'kind', 'label', 'groupId']) try { const d = Object.getOwnPropertyDescriptor(D, k); Object.defineProperty(D, k, { ...d, get: fake(d.get, (t, self, args) => { const b = blank.get(self); return b ? (k === 'kind' ? b : '') : Reflect.apply(t, self, args); }) }); } catch {}
+    over(D, 'toJSON', (t, self, args) => { const b = blank.get(self); return b ? { deviceId: '', kind: b, label: '', groupId: '' } : Reflect.apply(t, self, args); });
+    over(MediaDevices.prototype, 'enumerateDevices', (t, self, args) => Reflect.apply(t, self, args).then((list) => { if (list.some((d) => d.label || d.deviceId)) return list;
+      return kinds.filter(([, n]) => n > 0).map(([kind]) => { const d = Object.create(kind !== 'audiooutput' && globalThis.InputDeviceInfo ? InputDeviceInfo.prototype : D); blank.set(d, kind); return d; }); }));
+  }
+
+  // A socket to this computer from a site that isn't on it (the rest is kept back by main): it goes to a port that never answers.
+  if ((C.ports === null || C.ports.length > 0) && self.WebSocket) {
+    const own = (h) => /^(localhost|.*\\.localhost|127(\\.\\d+){3}|0\\.0\\.0\\.0|\\[::1?\\])$/.test(h), asked = new WeakMap(), W = WebSocket;
+    const kept = (url) => { try { const u = new URL(url, location.href); return !own(location.hostname) && own(u.hostname) && (C.ports === null || C.ports.includes(Number(u.port) || (/s:$/.test(u.protocol) ? 443 : 80))) ? u : null; } catch { return null; } };
+    const P = new Proxy(W, { construct: (t, args, to) => { const u = args.length ? kept(args[0]) : null; if (!u) return Reflect.construct(t, args, to); const said = u.href.replace(/^http/, 'ws'); const s = Reflect.construct(t, [said.replace(u.host, '127.0.0.1:1'), ...args.slice(1)], to); asked.set(s, said); return s; } });
+    real.set(P, W); names.add('WebSocket'); def(W.prototype, 'url', (s, was) => asked.get(s) ?? was);
+    try { Object.defineProperty(W.prototype, 'constructor', { ...Object.getOwnPropertyDescriptor(W.prototype, 'constructor'), value: P }); Object.defineProperty(self, 'WebSocket', { ...Object.getOwnPropertyDescriptor(self, 'WebSocket'), value: P }); } catch {}
   }
 } catch {} })();`;
 }

@@ -14,6 +14,8 @@ export interface BookedProxy {
   name: string;
   proxy: Extract<ProxySettings, { mode: 'server' }>;
   login: ProxyLogin | null;
+  /** Where its IP is changed (change-ip.ts). */
+  changeUrl?: string | null;
 }
 
 export class ProxyBook {

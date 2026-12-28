@@ -2,10 +2,10 @@
  * Parámetros del dispositivo: what sites are told, thing by thing. Each is hidden (another device's, chosen by the
  * seed or the proxy's place), this computer's own, or set by hand. Saved at once, for pages made from then on.
  */
-import { generateSeed, isSeed, languageTag, MACHINES, MEMORY_SIZES, SCREENS, SYSTEM_NAMES, SYSTEMS, systemOf, validTimezone, type FingerprintVector, type IdentityValues } from '@chord/core';
+import { generateSeed, isSeed, languageTag, MAX_PORTS, MACHINES, MEMORY_SIZES, SCREENS, SYSTEM_NAMES, SYSTEMS, systemOf, validTimezone, type FingerprintVector, type IdentityValues } from '@chord/core';
 import type { ReactNode } from 'react';
 import { api } from '../../settings/api';
-import { SectionHeader } from '../../settings/controls';
+import { Row, SectionHeader, Switch } from '../../settings/controls';
 import settings from '../../settings/Settings.module.css';
 import styles from '../antidetect.module.css';
 import { Select, Shield, TextValue, useIdentity, useView, withValues, withVector, type PageProps } from './shared';
@@ -32,12 +32,22 @@ const readLanguages = (text: string) => {
 const sizeText = (s: { width: number; height: number }) => `${s.width} × ${s.height}`;
 const numbers = (list: readonly number[], has: number | undefined, unit = '') => [...new Set(has ? [...list, has] : list)].sort((a, b) => a - b).map((n) => ({ value: String(n), label: `${n}${unit}` }));
 
-function Param({ label, mode, manual = true, note, onMode, children }: { label: string; mode: Mode; manual?: boolean; note: ReactNode; onMode(mode: Mode): void; children?: ReactNode }) {
+const readPorts = (text: string) => {
+  const ports = text.split(/[\s,]+/).filter(Boolean).map(Number);
+  return ports.length > 0 && ports.length <= MAX_PORTS && ports.every((p) => Number.isInteger(p) && p > 0 && p <= 65_535) ? [...new Set(ports)] : null;
+};
+const KINDS = [
+  { key: 'cameras', label: 'Cámara' },
+  { key: 'microphones', label: 'Micrófono' },
+  { key: 'speakers', label: 'Altavoces' },
+] as const;
+
+function Param({ label, mode, manual = true, modes, note, onMode, children }: { label: string; mode: Mode; manual?: boolean; modes?: { value: Mode; label: string }[]; note: ReactNode; onMode(mode: Mode): void; children?: ReactNode }) {
   return (
     <div className={styles.param} role="group" aria-label={label}>
       <span className={styles.fieldLabel}>{label}</span>
       <div className={styles.paramControls}>
-        <Select label={`${label}: modo`} value={mode} options={manual ? MODES : MODES.slice(0, 2)} onChange={(m) => onMode(m as Mode)} />
+        <Select label={`${label}: modo`} value={mode} options={modes ?? (manual ? MODES : MODES.slice(0, 2))} onChange={(m) => onMode(m as Mode)} />
         {children}
       </div>
       <Shield real={mode === 'real'}>{note}</Shield>
@@ -85,6 +95,9 @@ export function DevicePage(props: PageProps) {
   const canvas = modeOf('canvas');
   const audio = modeOf('audio');
   const fonts = modeOf('fonts');
+  const media: Mode = values.media === 'real' ? 'real' : values.media ? 'manual' : 'hide';
+  const counts = typeof values.media === 'object' ? values.media : { cameras: 1, microphones: 1, speakers: 1 };
+  const ports: Mode = values.ports === 'open' ? 'real' : values.ports ? 'manual' : 'hide';
   const zones = `zones-${chord.id}`;
   const shown = (text: string) => (unknown ? 'Sin comprobar' : text);
 
@@ -162,6 +175,52 @@ export function DevicePage(props: PageProps) {
         </Param>
         <Param label="Audio" mode={audio} manual={false} onMode={to('audio')} note={audio === 'real' ? REAL : 'Oculto con un ruido imperceptible, siempre igual en este perfil.'} />
         <Param label="Fuentes" mode={fonts} manual={false} onMode={to('fonts')} note={fonts === 'real' ? REAL : 'Un ajuste mínimo en las medidas dificulta enumerar tus fuentes.'} />
+        <Param
+          label="Dispositivos de medios"
+          mode={media}
+          onMode={(mode) => set({ media: mode === 'real' ? 'real' : mode === 'manual' ? counts : undefined })}
+          note={media === 'real' ? REAL : `${media === 'manual' ? MANUAL : 'Oculto: una cámara, un micrófono y unos altavoces, sin nombre.'} Al dar permiso a un sitio, usa los de verdad.`}
+        >
+          {media === 'manual' &&
+            KINDS.map(({ key, label }) => (
+              <label key={key} className={styles.fieldNote}>
+                <input type="checkbox" checked={counts[key] > 0} onChange={(e) => set({ media: { ...counts, [key]: e.target.checked ? 1 : 0 } })} /> {label}
+              </label>
+            ))}
+        </Param>
+        <Param
+          label="Client Rects"
+          mode={values.rects ? 'hide' : 'real'}
+          modes={[
+            { value: 'real', label: 'Real' },
+            { value: 'hide', label: 'Con ruido' },
+          ]}
+          onMode={(mode) => set({ rects: mode === 'hide' ? 'noise' : undefined })}
+          note={values.rects ? 'Un ruido imperceptible en las medidas de la página, siempre igual en este perfil.' : 'Los sitios ven las medidas reales. Es lo más creíble en la mayoría de los casos.'}
+        />
+        <Param
+          label="WebRTC"
+          mode={values.webrtc ? 'manual' : 'hide'}
+          modes={[
+            { value: 'hide', label: 'Ocultar' },
+            { value: 'manual', label: 'Desactivar' },
+          ]}
+          onMode={(mode) => set({ webrtc: mode === 'manual' ? 'off' : undefined })}
+          note={values.webrtc ? 'Los sitios no tienen WebRTC: las videollamadas no funcionan.' : 'Funciona sin mostrar nunca la IP de esta computadora.'}
+        />
+        <Param
+          label="Bloquear puertos"
+          mode={ports}
+          modes={[
+            { value: 'hide', label: 'Automático' },
+            { value: 'manual', label: 'Manual' },
+            { value: 'real', label: 'Desactivar' },
+          ]}
+          onMode={(mode) => set({ ports: mode === 'real' ? 'open' : mode === 'manual' ? [3389, 5900, 5901, 5938, 7070] : undefined })}
+          note={ports === 'real' ? 'Los sitios pueden saber qué programas tienes abiertos en esta computadora.' : ports === 'manual' ? 'Solo estos puertos de esta computadora, separados por comas.' : 'Ningún sitio puede consultar los programas abiertos en esta computadora.'}
+        >
+          {ports === 'manual' && Array.isArray(values.ports) && <TextValue wide label="Puertos bloqueados" value={values.ports.join(', ')} usable={(t) => readPorts(t) !== null} onChange={(t) => set({ ports: readPorts(t)! })} />}
+        </Param>
         <div className={styles.param}>
           <span className={styles.fieldLabel}>Semilla</span>
           <div className={styles.paramControls}>
@@ -172,6 +231,11 @@ export function DevicePage(props: PageProps) {
           </div>
           <span className={styles.fieldNote}>Fija el dispositivo y el ruido del perfil. Con otra, los sitios lo ven como un equipo nuevo.</span>
         </div>
+      </div>
+      <h2 className={settings.groupTitle}>Otros</h2>
+      <div className={settings.group}>
+        <Row label="Enviar solicitud de No rastrear" description="Pocos navegadores la envían: puede hacerte más reconocible." control={<Switch label="Enviar solicitud de No rastrear" checked={values.dnt === true} onChange={(on) => set({ dnt: on || undefined })} />} />
+        <Row label="Desactivar sonidos en las páginas" description="Las pestañas de este perfil se abren en silencio." control={<Switch label="Desactivar sonidos en las páginas" checked={values.mute === true} onChange={(on) => set({ mute: on || undefined })} />} />
       </div>
       <p className={settings.groupNote}>Usa Real solo si un sitio deja de funcionar: lo demás sigue mostrando otro dispositivo, y las diferencias se notan.</p>
 

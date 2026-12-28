@@ -42,7 +42,7 @@ function useVoices(): SpeechSynthesisVoice[] {
   return voices;
 }
 
-function Slider({ label, value, range, text, onChange }: { label: string; value: number; range: { min: number; max: number; step: number }; text: string; onChange(value: number): void }) {
+export function Slider({ label, value, range, text, onChange }: { label: string; value: number; range: { min: number; max: number; step: number }; text: string; onChange(value: number): void }) {
   return (
     <span className={local.slider}>
       <input type="range" aria-label={label} min={range.min} max={range.max} step={range.step} value={value} onChange={(e) => onChange(Number(e.target.value))} />

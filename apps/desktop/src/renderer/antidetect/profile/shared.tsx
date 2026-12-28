@@ -1,5 +1,5 @@
 /** What a profile's pages share: its identity and how it's saved, and the controls they're made of. */
-import { FINGERPRINT_VECTORS, identityOf, type FingerprintVector, type Identity, type IdentityValues, type SpaceNotes } from '@chord/core';
+import { changedAbout, FINGERPRINT_VECTORS, identityOf, type FingerprintVector, type Identity, type IdentityValues, type SpaceNotes } from '@chord/core';
 import type { AntidetectView, SettingsSnapshot } from '@chord/ipc';
 import { ShieldAlert, ShieldCheck } from 'lucide-react';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
@@ -32,7 +32,10 @@ export function withValues(identity: Identity, change: Change<IdentityValues>): 
 export function markProfiles(snapshot: SettingsSnapshot, chosen: readonly ProfileChord[], change: Change<SpaceNotes>): void {
   const { identity } = snapshot.settings;
   const chords = { ...identity.chords };
-  for (const chord of chosen) chords[chord.id] = withAbout(identityOf(snapshot.settings, chord), change);
+  for (const chord of chosen) {
+    const { about, ...rest } = identityOf(snapshot.settings, chord);
+    chords[chord.id] = withAbout(rest, changedAbout(about, change, Date.now()));
+  }
   void api.settings.set({ identity: { ...identity, chords } });
 }
 

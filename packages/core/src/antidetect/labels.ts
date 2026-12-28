@@ -85,6 +85,57 @@ export function cleanStates(value: unknown): ProfileState[] {
   return out;
 }
 
+/** A day as it's kept: `2027-01-31`. */
+export function isDay(value: unknown): value is string {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const at = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(at.getTime()) && at.toISOString().startsWith(value);
+}
+/** This computer's day. */
+export function dayKey(at: number | Date): string {
+  const d = new Date(at);
+  return [String(d.getFullYear()).padStart(4, '0'), ...[d.getMonth() + 1, d.getDate()].map((n) => String(n).padStart(2, '0'))].join('-');
+}
+export const MAX_REMARK = 200;
+/** Whether a profile should have left its state by now. One in no state has no day to keep. */
+export function dueOf(about: { state?: string; due?: string } | undefined, states: readonly ProfileState[], now: number): 'late' | 'today' | null {
+  if (!about?.due || !states.some((s) => s.id === about.state)) return null;
+  const today = dayKey(now);
+  return about.due < today ? 'late' : about.due === today ? 'today' : null;
+}
+
+/* ---------- Notes ---------- */
+
+export interface ProfileNote {
+  id: string;
+  title: string;
+  text: string;
+  /** Last written. */
+  at: number;
+}
+export const MAX_NOTES = 4000;
+export const MAX_NOTE_TITLE = 80;
+export const MAX_NOTE_COUNT = 50;
+
+/** From anything saved or sent. A profile had one, of text alone, before it could have several. */
+export function cleanNotes(value: unknown): ProfileNote[] {
+  if (typeof value === 'string') return value.trim() ? [{ id: 'first', title: '', text: value.slice(0, MAX_NOTES), at: 0 }] : [];
+  if (!Array.isArray(value)) return [];
+  const out: ProfileNote[] = [];
+  for (const raw of value as unknown[]) {
+    const v = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+    const title = typeof v['title'] === 'string' ? v['title'].trim().slice(0, MAX_NOTE_TITLE) : '';
+    const text = typeof v['text'] === 'string' ? v['text'].slice(0, MAX_NOTES) : '';
+    const { id, at } = v;
+    if ((!title && !text.trim()) || typeof id !== 'string' || !/^[\w-]{1,64}$/.test(id) || out.some((n) => n.id === id)) continue;
+    out.push({ id, title, text, at: typeof at === 'number' && Number.isFinite(at) ? at : 0 });
+    if (out.length === MAX_NOTE_COUNT) break;
+  }
+  return out;
+}
+/** What a list shows of it, in one line. */
+export const noteLine = (note: ProfileNote | undefined): string => note?.title || (note?.text.trim().split('\n')[0] ?? '');
+
 /* ---------- Platforms ---------- */
 
 export interface PlatformSite {

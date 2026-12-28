@@ -23,6 +23,8 @@ export async function addProfile(button: HTMLElement): Promise<void> {
       { id: 'bulk', label: 'Crear en masa' },
       {},
       { id: 'import', label: 'Importar en masa' },
+      {},
+      { id: 'groupname', label: 'Nuevo grupo' },
     ],
     under(button),
   );

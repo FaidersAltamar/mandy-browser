@@ -578,8 +578,25 @@
 
 .facts > dd {
   display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  align-items: center;
   min-inline-size: 0;
   margin: 0;
+}
+
+.facts > .whole {
+  grid-column: 1 / -1;
+}
+
+.date {
+  inline-size: 8.5rem;
+}
+
+.cardTools {
+  display: flex;
+  gap: var(--space-1);
+  align-items: center;
 }
 
 .fact {

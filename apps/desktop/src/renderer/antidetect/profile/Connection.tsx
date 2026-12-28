@@ -5,7 +5,7 @@ import { api } from '../../settings/api';
 import { Row, SectionHeader, Switch } from '../../settings/controls';
 import settings from '../../settings/Settings.module.css';
 import styles from '../antidetect.module.css';
-import { NO_PROXY, placeText, ProxyFields, ProxyTester, readDraft, type ProxyDraft } from '../parts';
+import { ChangeUrlField, changeUrlOf, NO_PROXY, placeText, ProxyFields, ProxyTester, readDraft, type ProxyDraft } from '../parts';
 import { SavedProxyChoice, useProxies } from '../Proxies';
 import { Shield, useView, type PageProps, type ProfileChord } from './shared';
 
@@ -16,8 +16,13 @@ function Proxy({ snapshot, chord, view, onSaved }: { snapshot: SettingsSnapshot;
   const [checking, setChecking] = useState(false);
   const { proxies } = useProxies();
   const inUse = proxies?.find((p) => p.usedBy.includes(chord.id));
-  const changed = JSON.stringify(draft) !== JSON.stringify(saved);
-  const { proxy, login, problem } = readDraft(draft);
+  const [change, setChange] = useState('');
+  const [savedAt, setSavedAt] = useState(view.changesAt);
+  const changeUrl = changeUrlOf(change);
+  const other = JSON.stringify(draft) !== JSON.stringify(saved);
+  const changed = other || change.trim() !== '' || savedAt !== view.changesAt;
+  const { proxy, login, problem: wrong } = readDraft(draft);
+  const problem = wrong ?? (changeUrl === undefined ? '' : null);
   const sameServer = draft.host.trim() === saved.host && draft.port.trim() === saved.port;
   // The password is never shown again: left empty for the same proxy and user, the one kept stays.
   const keeps = Boolean(view.username) && sameServer && draft.username.trim() === view.username && !draft.password;
@@ -33,9 +38,10 @@ function Proxy({ snapshot, chord, view, onSaved }: { snapshot: SettingsSnapshot;
   };
   const save = async () => {
     const bypass = proxy?.mode === 'server' && server && sameServer ? { ...proxy, server: { ...proxy.server, bypass: server.bypass } } : proxy;
-    await api.antidetect.proxy(chord.id, bypass, keeps ? 'keep' : login);
+    await api.antidetect.proxy(chord.id, bypass, !other || keeps ? 'keep' : login, changeUrl === null && savedAt && sameServer ? undefined : changeUrl);
+    setChange('');
     setDraft({ ...draft, password: '' });
-    if (proxy) await check();
+    if (proxy && other) await check();
     else onSaved();
   };
   return (
@@ -47,19 +53,25 @@ function Proxy({ snapshot, chord, view, onSaved }: { snapshot: SettingsSnapshot;
       />
       {draft.on && <SavedProxyChoice snapshot={snapshot} except={chord.id} value={inUse?.id ?? ''} proxies={proxies} onChange={(p) => p && void take(p.id)} />}
       {draft.on && <ProxyFields draft={draft} onChange={setDraft} savedPassword={keeps} />}
+      {draft.on && <ChangeUrlField value={change} savedAt={sameServer ? savedAt : null} onChange={setChange} onForget={() => setSavedAt(null)} />}
       {/* With the password kept and not shown, only main can try it: *Comprobar*. */}
-      {draft.on && changed && !keeps && (
+      {draft.on && other && !keeps && (
         <div className={styles.field}>
           <ProxyTester draft={draft} />
         </div>
       )}
       <div className={styles.footer}>
         <span className={view.problem && !changed ? styles.problem : styles.fieldNote} role="status">
-          {changed ? 'Las pestañas de este perfil se recargarán.' : view.place ? <Shield>{placeText(view.place)}</Shield> : (view.problem ?? (server ? '' : <Shield real>Los sitios ven la IP de tu conexión.</Shield>))}
+          {other ? 'Las pestañas de este perfil se recargarán.' : view.place ? <Shield>{placeText(view.place)}</Shield> : (view.problem ?? (server ? '' : <Shield real>Los sitios ven la IP de tu conexión.</Shield>))}
         </span>
         {!changed && server && (
           <button type="button" className={styles.button} disabled={checking} onClick={() => void check()}>
             {checking ? 'Comprobando…' : 'Comprobar'}
+          </button>
+        )}
+        {!changed && view.changesAt && (
+          <button type="button" className={styles.button} onClick={() => void api.antidetect.show('ip', [chord.id])}>
+            Cambiar IP
           </button>
         )}
         <button type="button" className={styles.primary} disabled={!changed || problem !== null || checking} onClick={() => void save()}>
@@ -75,7 +87,7 @@ export function ConnectionPage(props: PageProps) {
   return (
     <>
       <SectionHeader title="Conexión y proxy" description={`Desde dónde sale ${props.chord.name}. La zona horaria, el idioma y la ubicación se ajustan solos a la IP del proxy.`} />
-      {view && <Proxy key={JSON.stringify([props.chord.proxy, view.username])} snapshot={props.snapshot} chord={props.chord} view={view} onSaved={read} />}
+      {view && <Proxy key={JSON.stringify([props.chord.proxy, view.username, view.changesAt])} snapshot={props.snapshot} chord={props.chord} view={view} onSaved={read} />}
     </>
   );
 }

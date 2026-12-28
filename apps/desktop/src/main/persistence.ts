@@ -482,9 +482,9 @@ export class Persistence {
   }
 
   /** The pages visited in a profile go for good. */
-  async clearHistory(profileId: string, chordId: string): Promise<void> {
+  async clearHistory(profileId: string, chordId: string, urls?: readonly string[]): Promise<void> {
     await this.flushEvents();
-    const response = await this.request({ type: 'history.clear', profileId, chordId });
+    const response = await this.request({ type: 'history.clear', profileId, chordId, ...(urls ? { urls: [...urls] } : {}) });
     if (!response.ok) throw new Error(response.error);
   }
 

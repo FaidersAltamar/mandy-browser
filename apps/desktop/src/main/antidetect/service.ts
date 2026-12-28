@@ -13,6 +13,8 @@ import { app, BaseWindow, clipboard, dialog, screen, session as sessions, type A
 import {
   antidetectOptions,
   antidetectProfileId,
+  dayKey,
+  dueOf,
   generateSeed,
   isTrashed,
   numberedNames,
@@ -41,6 +43,7 @@ import {
 import type { AntidetectEvent, AntidetectView, CookiesResult, CreateSpacesResult, InvokeRequest, ProxyTest, RendererCommand, SavedProxy, VisitedPage } from '@chord/ipc';
 import { askPlace, PLACE_SERVICES, ProxyProblem } from './ask';
 import { ActivityLog, doneBetween } from './activity';
+import { askAnotherIp, CHANGE_MS, ChangeUrls, hostOfChange } from './change-ip';
 import { copyCookies, exportCookies, importCookieFile, importCookies } from './cookies';
 import { antidetectProfileOf, Fingerprint, markAntidetect } from './fingerprint';
 import { ModeIcon } from './icon';
@@ -48,6 +51,7 @@ import { antidetectLook } from './look';
 import { Places } from './places';
 import { ProxyBook, type BookedProxy } from './proxy-book';
 import { addressOf, ProxyLogins } from './proxy-logins';
+import { SiteLooks } from './site-look';
 import { TwoFactorKeys } from './two-factor-keys';
 
 /** What it asks of the browser, once there is one. */
@@ -78,7 +82,8 @@ interface AntidetectDeps {
   apart(create: () => Session): Session;
   /** A profile's own history: the newest pages, or those that match. */
   history(profileId: ProfileId, query: string): Promise<VisitedPage[]>;
-  clearHistory(profileId: ProfileId, chordId: string): Promise<void>;
+  /** `urls`: those alone. */
+  clearHistory(profileId: ProfileId, chordId: string, urls?: readonly string[]): Promise<void>;
   /** Mandy again, once its pages may close. */
   restart(): void;
 }
@@ -93,10 +98,15 @@ export class Antidetect {
   private readonly logins = new ProxyLogins(join(app.getPath('userData'), 'Antidetect', 'proxy-logins.json'));
   private readonly book = new ProxyBook(join(app.getPath('userData'), 'Antidetect', 'saved-proxies'));
   private readonly twoFactor = new TwoFactorKeys(join(app.getPath('userData'), 'Antidetect', 'two-factor.json'));
+  private readonly changeUrls = new ChangeUrls(join(app.getPath('userData'), 'Antidetect', 'change-ip.json'));
+  private readonly looks = new SiteLooks();
   private readonly activity = new ActivityLog(join(app.getPath('userData'), 'Antidetect', 'activity.json'));
   private readonly profiles = new WeakMap<Session, ProfileId>();
   private shown = false;
   private limits = '';
+  private seen: { looks?: object; identities?: object } = {};
+  /** The day the profiles that are due were last told of. */
+  private told = '';
   private readonly places = new Places<Session>({
     proxyOf: (ses) => JSON.stringify(this.proxyOf(this.profiles.get(ses))),
     ask: (ses) => this.ask(ses),
@@ -112,6 +122,7 @@ export class Antidetect {
     const kept = new Set([...Object.values(chords), ...deletedChords.map((d) => d.chord)].map((c) => c.profileId));
     this.logins.keepOnly(kept);
     this.twoFactor.keepOnly(kept);
+    this.changeUrls.keepOnly(kept);
     // Once the browser is made: a change can't be made while it's being.
     setImmediate(() => this.emptyTrash());
   }
@@ -150,6 +161,31 @@ export class Antidetect {
       return this.resolve(chord ?? { id: '', profileId }, this.places.last(session));
     };
     this.fingerprint.attach(contents, identity, () => this.places.ready(session));
+    this.looks.attach(contents);
+    this.keepSilent();
+  }
+
+  private keepSilent(): void {
+    this.fingerprint.setSilent((ses) => this.silent(this.profiles.get(ses)!));
+  }
+
+  private silent(profileId: ProfileId): boolean {
+    const { settings } = this.browser!.state();
+    const chord = this.spaces().find((c) => c.profileId === profileId);
+    return Boolean(chord && identityOf(settings, chord).values?.mute);
+  }
+
+  /** Once a day, in the version it's about: the profiles that should leave their state today. */
+  private tellDue(): void {
+    const today = dayKey(Date.now());
+    if (this.told === today) return;
+    this.told = today;
+    const { settings } = this.browser!.state();
+    const { states } = antidetectOptions(settings);
+    const due = this.spaces().filter((c) => !isTrashed(settings, c) && dueOf(identityOf(settings, c).about, states, Date.now()) === 'today');
+    if (due.length === 0) return;
+    const state = states.find((s) => s.id === identityOf(settings, due[0]!).about?.state);
+    setImmediate(() => this.browser!.toast(due.length === 1 ? `“${due[0]!.name}” · ${state!.name}: vence hoy` : `${due.length} perfiles vencen hoy`));
   }
 
   /** The app's `login` event. Whether it's answered: a proxy's first question to a page of a space with a login for it. */
@@ -173,7 +209,13 @@ export class Antidetect {
       this.shown = antidetect;
       this.browser.modeShown();
     }
-    const { media, blocked } = antidetectOptions(state.settings);
+    if (antidetect) this.tellDue();
+    const { media, blocked, looks } = antidetectOptions(state.settings);
+    if (looks !== this.seen.looks) this.looks.set((this.seen.looks = looks));
+    if (state.settings.identity.chords !== this.seen.identities) {
+      this.seen.identities = state.settings.identity.chords;
+      this.keepSilent();
+    }
     const limits = JSON.stringify([media, blocked]);
     if (limits !== this.limits) {
       this.limits = limits;
@@ -203,7 +245,7 @@ export class Antidetect {
       return run;
     },
     view: ({ chordId, check }: InvokeRequest<'antidetect:view'>): Promise<AntidetectView | null> => this.view(chordId, check),
-    proxy: ({ chordId, proxy, login }: InvokeRequest<'antidetect:proxy'>): void => {
+    proxy: ({ chordId, proxy, login, changeUrl }: InvokeRequest<'antidetect:proxy'>): void => {
       const chord = this.spaceOf(chordId);
       if (!chord) return;
       const address = addressOf(proxy);
@@ -215,8 +257,21 @@ export class Antidetect {
         // The sign-in Chromium remembers for it is the last one.
         void ses.clearAuthCache();
       }
+      if (changeUrl !== undefined) this.changeUrls.set(chord.profileId, address, changeUrl);
+      // Only where its IP is changed is new: its pages needn't load again.
+      if (login === 'keep' && JSON.stringify(proxy) === JSON.stringify(chord.proxy ?? null)) return;
       this.places.forget(ses);
       this.browser!.setProxy(chordId, proxy);
+    },
+    changeIp: ({ chordId }: InvokeRequest<'antidetect:changeIp'>): Promise<{ problem: string | null; place: Place | null }> => this.changeIp(chordId),
+    edit: ({ command }: InvokeRequest<'antidetect:edit'>): void => {
+      this.browser!.dispatch(command as Command);
+    },
+    forgetPages: async ({ chordId, urls }: InvokeRequest<'antidetect:forgetPages'>): Promise<void> => {
+      const chord = this.spaceOf(chordId);
+      if (!chord) return;
+      await this.deps.clearHistory(chord.profileId, chordId, urls);
+      this.activity.add({ chordId, name: chord.name, what: urls.length === 1 ? 'Una página quitada del historial' : `${urls.length} páginas quitadas del historial` });
     },
     cookies: async ({ chordId, cookies }: InvokeRequest<'antidetect:cookies'>): Promise<CookiesResult> => {
       const chord = this.spaceOf(chordId);
@@ -258,11 +313,11 @@ export class Antidetect {
     rename: ({ names }: InvokeRequest<'antidetect:rename'>): void => {
       this.browser!.dispatch({ t: 'antidetect.rename', names: Object.fromEntries(Object.entries(names).filter(([id]) => this.spaceOf(id))) });
     },
-    quick: async ({ settings }: InvokeRequest<'antidetect:quick'>): Promise<void> => {
+    quick: async ({ settings, group }: InvokeRequest<'antidetect:quick'>): Promise<void> => {
       const { every } = this.browser!.state().settings.identity;
       const spaces = this.spaces();
       const [name] = numberedNames('Perfil', 1, spaces.map((c) => c.name));
-      const { ids, problem } = await this.create([{ name: name!, color: PROFILE_COLORS[spaces.length % PROFILE_COLORS.length]!, identity: { ...every, on: true, seed: generateSeed() }, proxy: null, login: null, saved: null, cookies: null }]);
+      const { ids, problem } = await this.create([{ name: name!, color: PROFILE_COLORS[spaces.length % PROFILE_COLORS.length]!, identity: { ...every, on: true, seed: generateSeed(), ...(group ? { about: { group } } : {}) }, proxy: null, login: null, saved: null, cookies: null }]);
       if (problem) this.browser!.toast(problem);
       else this.browser!.toast(`“${name}” está listo`, { t: 'antidetect.trash', chordIds: ids, trashed: true });
       if (settings && ids[0]) this.browser!.page(`${ids[0]}/info`);
@@ -317,7 +372,7 @@ export class Antidetect {
     clearCaches: async (): Promise<void> => {
       for (const chord of this.spaces()) await this.browser!.profileSession(chord.profileId).clearCache();
     },
-    proxies: (): SavedProxy[] => this.book.all().map(({ id, name, proxy, login }) => ({ id, name, proxy, username: login?.username ?? null, usedBy: this.usersOf(proxy).map((c) => c.id) })),
+    proxies: (): SavedProxy[] => this.book.all().map(({ id, name, proxy, login, changeUrl }) => ({ id, name, proxy, username: login?.username ?? null, changesAt: hostOfChange(changeUrl), usedBy: this.usersOf(proxy).map((c) => c.id) })),
     keepProxies: ({ proxies }: InvokeRequest<'antidetect:keepProxies'>): { problem: string | null } => {
       const kept: BookedProxy[] = [];
       for (const asked of proxies) {
@@ -326,20 +381,20 @@ export class Antidetect {
         if (asked.proxy.mode !== 'server') return { problem: 'Un proxy guardado necesita un servidor y un puerto.' };
         const problem = proxyLoginProblem(asked.proxy, login);
         if (problem) return { problem };
-        kept.push({ id: was?.id ?? randomUUID(), name: asked.name.trim() || addressOf(asked.proxy)!, proxy: asked.proxy, login });
+        kept.push({ id: was?.id ?? randomUUID(), name: asked.name.trim() || addressOf(asked.proxy)!, proxy: asked.proxy, login, changeUrl: asked.changeUrl === undefined ? (was?.changeUrl ?? null) : asked.changeUrl });
       }
       const moved = kept.flatMap((p) => {
         const was = this.book.all().find((b) => b.id === p.id);
-        return was && JSON.stringify([was.proxy, was.login]) !== JSON.stringify([p.proxy, p.login]) ? this.usersOf(was.proxy).map((c) => ({ chordId: c.id, proxy: p })) : [];
+        return was && JSON.stringify([was.proxy, was.login, was.changeUrl ?? null]) !== JSON.stringify([p.proxy, p.login, p.changeUrl ?? null]) ? this.usersOf(was.proxy).map((c) => ({ chordId: c.id, proxy: p })) : [];
       });
       this.book.put(kept);
-      for (const { chordId, proxy } of moved) this.handlers.proxy({ chordId, proxy: proxy.proxy, login: proxy.login });
+      for (const { chordId, proxy } of moved) this.handlers.proxy({ chordId, proxy: proxy.proxy, login: proxy.login, changeUrl: proxy.changeUrl ?? null });
       return { problem: null };
     },
     forgetProxies: ({ ids }: InvokeRequest<'antidetect:forgetProxies'>): void => this.book.remove(ids),
     useProxy: ({ chordId, proxyId }: InvokeRequest<'antidetect:useProxy'>): void => {
       const saved = this.book.all().find((p) => p.id === proxyId);
-      if (saved) this.handlers.proxy({ chordId, proxy: saved.proxy, login: saved.login });
+      if (saved) this.handlers.proxy({ chordId, proxy: saved.proxy, login: saved.login, changeUrl: saved.changeUrl ?? null });
     },
     testSaved: ({ id }: InvokeRequest<'antidetect:testSaved'>): Promise<ProxyTest> => {
       const saved = this.book.all().find((p) => p.id === id);
@@ -364,7 +419,10 @@ export class Antidetect {
         proxy: chord.proxy ?? null,
       };
       const address = addressOf(chord.proxy);
-      if (address) this.logins.set(space.profileId, address, this.logins.for(chord.profileId, address));
+      if (address) {
+        this.logins.set(space.profileId, address, this.logins.for(chord.profileId, address));
+        this.changeUrls.set(space.profileId, address, this.changeUrls.for(chord.profileId, address));
+      }
       this.browser!.dispatch({ t: 'antidetect.create', spaces: [space], windowId: null });
     },
     pause: ({ chordIds }: InvokeRequest<'antidetect:pause'>): void => {
@@ -464,7 +522,7 @@ export class Antidetect {
     if (wanted.some((w) => w.saved && !book.some((p) => p.id === w.saved))) return { ids: [], cookies: null, unread: 0, problem: 'Ese proxy ya no está guardado.' };
     const asked = wanted.map((w) => {
       const saved = book.find((p) => p.id === w.saved);
-      return saved ? { ...w, proxy: saved.proxy, login: saved.login } : w;
+      return { ...w, ...(saved ? { proxy: saved.proxy, login: saved.login } : {}), changeUrl: saved?.changeUrl ?? null };
     });
     const none = (problem: string): CreateSpacesResult => ({ ids: [], cookies: null, unread: 0, problem });
     for (const { proxy, login } of asked) {
@@ -477,6 +535,7 @@ export class Antidetect {
     spaces.forEach((space, i) => {
       const address = addressOf(space.proxy);
       if (address && asked[i]!.login) this.logins.set(space.profileId, address, asked[i]!.login);
+      if (asked[i]!.changeUrl) this.changeUrls.set(space.profileId, address, asked[i]!.changeUrl);
     });
     const window = browser.window();
     browser.dispatch({ t: 'antidetect.create', spaces, windowId: spaces.length === 1 ? (window?.id ?? null) : null });
@@ -538,6 +597,48 @@ export class Antidetect {
       place,
       problem: this.places.problem(ses),
       username: login?.username ?? null,
+      changesAt: hostOfChange(this.changeUrls.for(chord.profileId, addressOf(chord.proxy))),
     };
+  }
+
+  canChangeIp(chordId: string): boolean {
+    const chord = this.spaceOf(chordId);
+    return chord !== null && this.changeUrls.for(chord.profileId, addressOf(chord.proxy)) !== null;
+  }
+
+  private async changeIp(chordId: string): Promise<{ problem: string | null; place: Place | null }> {
+    const chord = this.spaceOf(chordId);
+    const url = chord && this.changeUrls.for(chord.profileId, addressOf(chord.proxy));
+    if (!url) return { problem: 'Este perfil no tiene una URL para cambiar la IP.', place: null };
+    const problem = await askAnotherIp(this.deps.apart(() => sessions.fromPartition('antidetect-change-ip', { cache: false })), url);
+    if (problem) return { problem, place: null };
+    const ses = this.browser!.profileSession(chord.profileId);
+    // What's still connected goes on by the address before.
+    await ses.closeAllConnections();
+    await new Promise((resolve) => setTimeout(resolve, CHANGE_MS));
+    await this.places.check(ses);
+    const unknown = this.places.problem(ses);
+    const place = this.places.last(ses);
+    if (!unknown) this.activity.add({ chordId, name: chord.name, what: `IP cambiada${place ? ` a ${place.ip}` : ''}` });
+    return { problem: unknown, place: unknown ? null : place };
+  }
+
+  /** The profile's menu: whether its proxy answers, and from where. */
+  async checkProxy(chordId: string): Promise<void> {
+    const view = await this.view(chordId, true);
+    if (view) this.browser!.toast(view.place && !view.problem ? `El proxy funciona: ${[view.place.city, view.place.country].filter(Boolean).join(', ')} · ${view.place.ip}` : (view.problem ?? 'No se pudo saber desde dónde sale.'));
+  }
+
+  async clearCache(chordId: string): Promise<void> {
+    await this.handlers.clear({ chordId, what: 'cache' });
+    this.browser!.toast('Caché borrada');
+  }
+
+  async clearCookies(chordId: string): Promise<void> {
+    const chord = this.spaceOf(chordId);
+    if (!chord) return;
+    await this.browser!.profileSession(chord.profileId).clearData({ dataTypes: ['cookies'] });
+    this.activity.add({ chordId, name: chord.name, what: 'Cookies borradas' });
+    this.browser!.toast(`Cookies de “${chord.name}” borradas`);
   }
 }

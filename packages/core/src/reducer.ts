@@ -64,7 +64,7 @@ import {
   cleanDownloadRules,
   cleanChordActing,
 } from './model';
-import { antidetectOptions, changeAbout, cleanIdentitySettings, cleanOptions, createSpaces, identityOf, isAntidetectProfile, isTrashed, renameSpaces, type AboutChange, type AntidetectOptions, type NewSpace } from './antidetect';
+import { antidetectOptions, changeAbout, cleanIdentitySettings, cleanOptions, createSpaces, dropFavorites, identityOf, isAntidetectProfile, isTrashed, MAX_GROUP, putFavorite, renameGroup, renameSpaces, type AboutChange, type AntidetectOptions, type FavoriteChange, type NewSpace } from './antidetect';
 import { routeFor, routeKey } from './links';
 import { emptyMergeUndo, type MergePart, type MergeUndo } from './merge';
 import { isTabUrl } from './records';
@@ -219,6 +219,10 @@ export type Command =
   | { t: 'antidetect.options'; options: Partial<AntidetectOptions> }
   | { t: 'antidetect.pause'; chordIds: readonly ChordId[] }
   | { t: 'antidetect.about'; chordIds: readonly ChordId[]; about: AboutChange }
+  /** `from` null: a new one; `to` null: it goes, and its profiles are left in none. */
+  | { t: 'antidetect.group'; from: string | null; to: string | null }
+  | { t: 'antidetect.favorite'; chordId: ChordId; favorite: FavoriteChange }
+  | { t: 'antidetect.unfavorite'; ids: readonly string[] }
   | { t: 'antidetect.rename'; names: Readonly<Record<ChordId, string>> }
   /** To *Eliminados*, with everything they keep, or back from it. */
   | { t: 'antidetect.trash'; chordIds: readonly ChordId[]; trashed: boolean }
@@ -2511,7 +2515,23 @@ function run(draft: Draft<State>, cmd: Command, ctx: Context, effects: Effect[])
       return;
 
     case 'antidetect.about':
-      changeAbout(draft, cmd.chordIds, cmd.about);
+      changeAbout(draft, cmd.chordIds, cmd.about, ctx.now);
+      return;
+
+    case 'antidetect.group': {
+      const to = cmd.to?.trim().slice(0, MAX_GROUP).trim() ?? null;
+      if (to === '') return;
+      const groups = cmd.from === null ? [...antidetectOptions(draft.settings).groups, ...(to ? [to] : [])] : renameGroup(draft, cmd.from, to, ctx.now);
+      draft.settings.identity.options = cleanOptions({ ...antidetectOptions(draft.settings), groups });
+      return;
+    }
+
+    case 'antidetect.favorite':
+      draft.settings.identity.options = cleanOptions(putFavorite(draft, antidetectOptions(draft.settings as State['settings']), cmd.chordId, cmd.favorite, ctx.now, (last) => rankBetween(last, null)));
+      return;
+
+    case 'antidetect.unfavorite':
+      draft.settings.identity.options = cleanOptions(dropFavorites(draft, antidetectOptions(draft.settings as State['settings']), cmd.ids));
       return;
 
     case 'antidetect.rename':

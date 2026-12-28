@@ -386,6 +386,33 @@ button.group:hover {
   white-space: nowrap;
 }
 
+.late {
+  color: var(--color-danger);
+}
+
+/* A profile that should have left its state by now. */
+.icon[data-badge],
+.cardTool[data-due] {
+  position: relative;
+}
+
+.icon[data-badge]::after,
+.cardTool[data-due]::after {
+  position: absolute;
+  inset-block-start: var(--space-1);
+  inset-inline-end: var(--space-1);
+  inline-size: var(--space-1);
+  block-size: var(--space-1);
+  border-radius: var(--radius-full);
+  background: var(--color-accent);
+  content: "";
+}
+
+.icon[data-badge="late"]::after,
+.cardTool[data-due="late"]::after {
+  background: var(--color-danger);
+}
+
 .total {
   margin: var(--space-3) 0;
   color: var(--color-fg-subtle);

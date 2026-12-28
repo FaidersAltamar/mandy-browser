@@ -8,7 +8,7 @@
  */
 import { chromeBrands, machinesFor, MACHINES, screenHolding, SYSTEM_AGENTS, SYSTEM_NAMES, SYSTEMS, type Brand, type Host, type Machine, type SystemId } from './devices';
 import { languagesFor, languageTag, validTimezone, type Place } from './place';
-import { platformOf, tagOf } from './labels';
+import { cleanNotes, isDay, MAX_REMARK, platformOf, tagOf, type ProfileNote } from './labels';
 import { cleanOptions, DEFAULT_ANTIDETECT_OPTIONS, type AntidetectOptions } from './options';
 import { isAntidetectProfile } from './profile';
 
@@ -26,19 +26,44 @@ export interface IdentityValues {
   timezone?: string;
   languages?: string[];
   location?: { latitude: number; longitude: number };
+  /** How many of each it says it has while no site may use them; `real`: this computer's. Left out: one of each. */
+  media?: MediaCounts | 'real';
+  /** The sizes of what's drawn, with noise. Left out they're real: an exact size read back changed would tell. */
+  rects?: 'noise';
+  /** No WebRTC at all. Left out, it never gives this computer's addresses away. */
+  webrtc?: 'off';
+  /** The ports of this computer no site may knock at; `open`: none. Left out: every one, from sites that aren't on it. */
+  ports?: number[] | 'open';
+  /** It asks not to be tracked. */
+  dnt?: true;
+  /** Its tabs open silent. */
+  mute?: true;
 }
+
+export interface MediaCounts {
+  cameras: number;
+  microphones: number;
+  speakers: number;
+}
+/** A site with no permission is told of one of each at most, however many there are. */
+export const MAX_MEDIA = 1;
+export const MAX_PORTS = 100;
 
 /** What's yours to say of a space, which no site is ever told. */
 export interface SpaceNotes {
   /** Spaces with the same one are listed together. */
   group?: string;
-  notes?: string;
+  notes?: ProfileNote[];
   /** What opens in it when it has no tabs. */
   start?: string;
   /** One of TAGS' ids, or your own words (labels.ts). */
   tag?: string;
   /** One of the states you set up, by id. */
   state?: string;
+  /** When it was put in it, the day it should have left it (`2027-01-31`), and what you said of it. They go with the state. */
+  since?: number;
+  due?: string;
+  remark?: string;
   /** One of PLATFORMS' ids. */
   platform?: string;
   /** Listed before the others. */
@@ -133,6 +158,12 @@ export interface ResolvedIdentity {
   canvas: boolean;
   audio: boolean;
   fonts: boolean;
+  rects: boolean;
+  media: MediaCounts | null;
+  webrtc: boolean;
+  /** Null: every port is kept from sites. */
+  ports: readonly number[] | null;
+  dnt: boolean;
 }
 
 /** What an identity is resolved against: the browser running, this computer, and (behind a proxy) where it goes out. */
@@ -200,6 +231,11 @@ export function resolveIdentity(identity: Identity, { chrome, host, place }: Ide
     canvas: has('canvas'),
     audio: has('audio'),
     fonts: has('fonts'),
+    rects: values.rects === 'noise',
+    media: values.media === 'real' ? null : (values.media ?? { cameras: 1, microphones: 1, speakers: 1 }),
+    webrtc: values.webrtc !== 'off',
+    ports: values.ports === 'open' ? [] : (values.ports ?? null),
+    dnt: values.dnt === true,
   };
 }
 
@@ -260,11 +296,25 @@ function cleanValues(value: unknown): IdentityValues | undefined {
   const latitude = location?.['latitude'];
   const longitude = location?.['longitude'];
   if (within(latitude, 90) && within(longitude, 180)) out.location = { latitude, longitude };
+  if (v['media'] === 'real') out.media = 'real';
+  else if (v['media'] && typeof v['media'] === 'object') {
+    const said = v['media'] as Record<string, unknown>;
+    const [cameras, microphones, speakers] = ['cameras', 'microphones', 'speakers'].map((k) => whole(said[k], 0, MAX_MEDIA));
+    if (cameras !== undefined && microphones !== undefined && speakers !== undefined) out.media = { cameras, microphones, speakers };
+  }
+  if (v['rects'] === 'noise') out.rects = 'noise';
+  if (v['webrtc'] === 'off') out.webrtc = 'off';
+  if (v['ports'] === 'open') out.ports = 'open';
+  else if (Array.isArray(v['ports'])) {
+    const ports = [...new Set(v['ports'].map((p) => whole(p, 1, 65_535)).filter((p) => p !== undefined))].slice(0, MAX_PORTS);
+    if (ports.length > 0) out.ports = ports;
+  }
+  if (v['dnt'] === true) out.dnt = true;
+  if (v['mute'] === true) out.mute = true;
   return Object.keys(out).length > 0 ? out : undefined;
 }
 
 export const MAX_GROUP = 40;
-export const MAX_NOTES = 4000;
 
 const PAGE = /^(https?:\/\/)?((?:[\p{L}\d-]+\.)+[\p{L}\d-]{2,}|localhost|(?:\d{1,3}\.){3}\d{1,3})(:\d{1,5})?([/?#]\S*)?$/iu;
 /** A start page as it's kept: http or https (https when it isn't said), or nothing. */
@@ -280,12 +330,19 @@ function cleanAbout(value: unknown): SpaceNotes | undefined {
   const out: SpaceNotes = {};
   const group = typeof v['group'] === 'string' ? v['group'].trim().slice(0, MAX_GROUP) : '';
   if (group) out.group = group;
-  if (typeof v['notes'] === 'string' && v['notes'].trim()) out.notes = v['notes'].slice(0, MAX_NOTES);
+  const notes = cleanNotes(v['notes']);
+  if (notes.length > 0) out.notes = notes;
   const start = typeof v['start'] === 'string' ? startPage(v['start']) : null;
   if (start) out.start = start;
   const tag = typeof v['tag'] === 'string' ? tagOf(v['tag']) : null;
   if (tag) out.tag = tag;
-  if (typeof v['state'] === 'string' && /^[\w-]{1,64}$/.test(v['state'])) out.state = v['state'];
+  if (typeof v['state'] === 'string' && /^[\w-]{1,64}$/.test(v['state'])) {
+    out.state = v['state'];
+    if (typeof v['since'] === 'number' && Number.isFinite(v['since']) && v['since'] > 0) out.since = v['since'];
+    if (isDay(v['due'])) out.due = v['due'];
+    const remark = typeof v['remark'] === 'string' ? v['remark'].trim().slice(0, MAX_REMARK) : '';
+    if (remark) out.remark = remark;
+  }
   const platform = typeof v['platform'] === 'string' ? platformOf(v['platform']) : null;
   if (platform) out.platform = platform.id;
   if (v['pinned'] === true) out.pinned = true;

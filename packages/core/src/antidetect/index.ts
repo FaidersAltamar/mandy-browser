@@ -9,4 +9,6 @@ export * from './proxy-line';
 export * from './create';
 export * from './options';
 export * from './labels';
+export * from './favorites';
+export * from './site-look';
 export * from './edit';

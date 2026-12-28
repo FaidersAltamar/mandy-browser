@@ -55,7 +55,8 @@ export function doneBetween(before: State, after: State): Done[] {
     if (noteWas.group !== note.group) say(chord, note.group ? `Movido al grupo “${note.group}”` : 'Sacado de su grupo');
     if (noteWas.tag !== note.tag) say(chord, note.tag ? `Etiqueta: ${tagName(note.tag)}` : 'Sin etiqueta');
     if (noteWas.state !== note.state) say(chord, `Estado: ${antidetectOptions(after.settings).states.find((s) => s.id === note.state)?.name ?? 'ninguno'}`);
-    if (noteWas.notes !== note.notes) say(chord, 'Anotaciones cambiadas');
+    else if (noteWas.due !== note.due) say(chord, note.due ? `Fecha límite: ${note.due.split('-').reverse().join('/')}` : 'Sin fecha límite');
+    if (JSON.stringify(noteWas.notes) !== JSON.stringify(note.notes)) say(chord, 'Anotaciones cambiadas');
   }
   for (const chord of Object.values(before.chords)) if (isAntidetect(chord) && !after.chords[chord.id]) say(chord, 'Eliminado para siempre');
   return out;

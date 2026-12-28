@@ -28,6 +28,8 @@ export class ProfilePages {
   private drawn = 0;
   private card = { top: 0, height: 0 };
   private onCard = false;
+  /** *Mantener abierta*: another row's card doesn't take its place, nor does it go with the pointer. */
+  private kept = false;
   private timer: ReturnType<typeof setTimeout> | undefined;
 
   constructor(
@@ -87,7 +89,7 @@ export class ProfilePages {
   /* ---------- A profile's card, by its row ---------- */
 
   point(at: { chordId: string; top: number } | null): void {
-    if (this.open) return;
+    if (this.open || this.kept) return;
     clearTimeout(this.timer);
     const { front } = this.stack;
     if (!at) {
@@ -104,7 +106,8 @@ export class ProfilePages {
     );
   }
 
-  over(over: boolean): void {
+  over(over: boolean, keep?: boolean): void {
+    if (keep !== undefined) this.kept = keep;
     this.onCard = over;
     if (over) clearTimeout(this.timer);
     else this.point(null);
@@ -112,7 +115,7 @@ export class ProfilePages {
 
   private changed(): void {
     const { front, bar } = this.stack;
-    if (front?.place !== 'card') this.onCard = false;
+    if (front?.place !== 'card') this.onCard = this.kept = false;
     if (front) this.w.ownPage((contents) => this.host.wire(contents));
     else this.w.showOwn(null);
     if (!front) this.drawn = 0;

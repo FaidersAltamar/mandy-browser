@@ -384,7 +384,7 @@ const antidetect = new Antidetect({
   proxyReady: (ses) => proxies.ready(ses),
   apart: (create) => proxies.exempt(create),
   history: async (profileId, query) => (await persistence!.search(query, null, profileId)).history.map((h) => ({ url: h.url, title: h.title, at: h.lastVisitAt })),
-  clearHistory: (profileId, chordId) => persistence!.clearHistory(profileId, chordId),
+  clearHistory: (profileId, chordId, urls) => persistence!.clearHistory(profileId, chordId, urls),
   restart: () => {
     const again = () => {
       if (!browser!.mayQuit(again)) return;
@@ -785,6 +785,9 @@ function registerIpc(): void {
   handle('antidetect:test', antidetect.handlers.test);
   handle('antidetect:view', antidetect.handlers.view);
   handle('antidetect:proxy', antidetect.handlers.proxy);
+  handle('antidetect:changeIp', antidetect.handlers.changeIp);
+  handle('antidetect:edit', antidetect.handlers.edit);
+  handle('antidetect:forgetPages', antidetect.handlers.forgetPages);
   handle('antidetect:cookies', antidetect.handlers.cookies);
   handle('antidetect:look', antidetect.handlers.look);
   handle('antidetect:open', antidetect.handlers.open);
@@ -810,7 +813,7 @@ function registerIpc(): void {
   handle('antidetect:point', (at, sender) => browser!.pointProfile(sender, at));
   handle('antidetect:shown', (_request, sender) => browser!.profilePagesIn(sender)?.shown() ?? null);
   handle('antidetect:ready', (drawn, sender) => browser!.profilePagesIn(sender)?.ready(drawn));
-  handle('antidetect:over', ({ over }, sender) => browser!.profilePagesIn(sender)?.over(over));
+  handle('antidetect:over', ({ over, keep }, sender) => browser!.profilePagesIn(sender)?.over(over, keep));
   handle('antidetect:window', ({ chordId }, sender) => browser!.profileWindow(sender, chordId));
   handle('antidetect:menu', ({ items, at }, sender) => browser!.panelMenu(sender, items, at));
   handle('antidetect:twoFactor', antidetect.handlers.twoFactor);

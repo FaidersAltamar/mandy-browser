@@ -2,16 +2,16 @@
  * The antidetect version's window (ARCHITECTURE.md §9, *Identidad*): the open profile's tabs along the top, its address
  * under them, its favorites, and the panel of profiles at the left. Nothing of the normal version's sidebar is in it.
  */
-import { antidetectOptions, favoritesFor, isInternalUrl, sortedFavorites, tabsInOrder, type Chord, type LiveTab, type State, type TabNode } from '@chord/core';
+import { antidetectOptions, favoritesBar, hostOf, isInternalUrl, sortedFavorites, tabsInOrder, type BarFavorite, type Chord, type FavoritesBar as FavoritesBarShown, type LiveTab, type State, type TabNode } from '@chord/core';
 import type { PagesBar } from '@chord/ipc';
 import type { Appearance } from '@chord/tokens';
-import { AppWindow, ArrowLeft, ArrowRight, EllipsisVertical, House, Lock, Globe, PanelLeft, PanelLeftClose, Plus, Star, StarOff, Volume2, VolumeX, X } from 'lucide-react';
-import { useEffect, useRef, useState, type DragEvent, type ReactNode } from 'react';
+import { AppWindow, ArrowLeft, ArrowRight, Contrast, EllipsisVertical, Folder, House, Lock, Globe, PanelLeft, PanelLeftClose, Plus, Star, StarOff, Volume2, VolumeX, X } from 'lucide-react';
+import { useEffect, useRef, useState, type DragEvent, type MouseEvent, type ReactNode } from 'react';
 import { Favicon } from '../shared/Favicon';
 import { displayHost, pageTitle } from '../shared/site';
 import { api } from '../shell/api';
 import { ProfilePanel, TrashPanel } from './Panel';
-import { ModeButton, addProfile, startProfile } from './ShellParts';
+import { ModeButton, addProfile, startProfile, under } from './ShellParts';
 import { viewNamed } from './views';
 import styles from './window.module.css';
 
@@ -139,40 +139,94 @@ function TabStrip({ state, windowId, chord, activeId, appearance }: { state: Sta
   );
 }
 
-function FavoritesBar({ state, windowId, chord, appearance }: { state: State; windowId: string; chord: Chord; appearance: Appearance }) {
-  const favorites = favoritesFor(state, chord.id);
+/** Cut or copied from a bar, to be put in this one or another profile's. */
+let held: { id: string; url: string; title: string; cut: boolean } | null = null;
+
+function FavoritesBar({ state, windowId, chord, active, appearance }: { state: State; windowId: string; chord: Chord; active: TabNode | undefined; appearance: Appearance }) {
+  const { loose, folders } = favoritesBar(state, chord.id);
+  const options = antidetectOptions(state.settings);
+  const go = (f: BarFavorite) => void api.state.dispatch(f.every ? { t: 'tab.open', windowId, url: f.url } : { t: 'favorite.open', windowId, favoriteId: f.id });
+  const openNew = (all: readonly BarFavorite[]) => {
+    for (const { url } of all) void api.state.dispatch({ t: 'tab.open', windowId, url });
+  };
+  const drop = (ids: string[]) => void api.state.dispatch({ t: 'antidetect.unfavorite', ids });
+
+  /** Of a favorite, a folder, or the bar itself. */
+  const menu = async (e: MouseEvent, on: { favorite?: BarFavorite; folder?: FavoritesBarShown['folders'][number] }) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const { favorite, folder } = on;
+    const items = folder?.items ?? [];
+    const into = folder ?? folders.find((f) => f.items.some((i) => i.id === favorite?.id));
+    const page = active && /^https?:/i.test(active.url) ? active : null;
+    const chosen = await api.antidetect.menu(
+      [
+        ...(favorite ? [{ id: 'open', label: 'Abrir en nueva pestaña' }, {}, { id: 'edit', label: 'Editar…' }] : []),
+        ...(folder ? [{ id: 'all', label: `Abrir todo (${items.length})`, enabled: items.length > 0 }, {}, { id: 'editFolder', label: 'Editar carpeta…' }] : []),
+        ...(favorite ? [{}, { id: 'cut', label: 'Cortar' }, { id: 'copy', label: 'Copiar' }] : []),
+        { id: 'paste', label: 'Pegar', enabled: held !== null },
+        ...(favorite ? [{ id: 'delete', label: 'Eliminar' }] : []),
+        ...(folder ? [{ id: 'deleteFolder', label: 'Eliminar carpeta' }] : []),
+        {},
+        { id: 'add', label: 'Añadir nuevo favorito…' },
+        { id: 'addPage', label: 'Agregar la página actual…', enabled: page !== null },
+        { id: 'newFolder', label: 'Nueva carpeta…' },
+        {},
+        { id: 'bar', label: 'Mostrar barra de favoritos', checked: true },
+      ],
+      { x: e.clientX, y: e.clientY, width: 0, height: 0 },
+    );
+    const box = (view: 'favorite' | 'folder', ...about: string[]) => void api.antidetect.show(view, [chord.id, ...about]);
+    if (chosen === 'bar') void api.state.dispatch({ t: 'antidetect.options', options: { favoritesBar: false } });
+    else if (chosen === 'add') box('favorite', 'new', into?.id ?? 'none');
+    else if (chosen === 'addPage' && page) box('favorite', 'new', into?.id ?? 'none', page.url, pageTitle(page) || displayHost(page.url));
+    else if (chosen === 'newFolder') box('folder');
+    else if (chosen === 'editFolder' && folder) box('folder', folder.id);
+    else if (chosen === 'deleteFolder' && folder) void api.state.dispatch({ t: 'antidetect.options', options: { folders: options.folders.filter((f) => f.id !== folder.id) } });
+    else if (chosen === 'all') openNew(items);
+    else if (chosen === 'paste' && held) {
+      const { id, url, title, cut } = held;
+      if (cut) drop([id]);
+      void api.state.dispatch({ t: 'antidetect.favorite', chordId: chord.id, favorite: { id: crypto.randomUUID(), url, title, folder: into?.id ?? null, every: false } });
+      if (cut) held = null;
+    } else if (favorite) {
+      if (chosen === 'open') openNew([favorite]);
+      else if (chosen === 'edit') box('favorite', favorite.id, into?.id ?? 'none', favorite.url, favorite.title || displayHost(favorite.url));
+      else if (chosen === 'cut' || chosen === 'copy') held = { id: favorite.id, url: favorite.url, title: favorite.title, cut: chosen === 'cut' };
+      else if (chosen === 'delete') drop([favorite.id]);
+    }
+  };
+  const openFolder = async (button: HTMLElement, items: readonly BarFavorite[]) => {
+    const id = await api.antidetect.menu(
+      items.length === 0 ? [{ id: 'none', label: 'Carpeta vacía', enabled: false }] : [...items.map((f) => ({ id: f.id, label: (f.title || displayHost(f.url)).slice(0, 80) })), {}, { id: 'all', label: `Abrir todo (${items.length})` }],
+      under(button),
+    );
+    const one = items.find((f) => f.id === id);
+    if (one) go(one);
+    else if (id === 'all') openNew(items);
+  };
   return (
-    <div className={styles.favorites} role="toolbar" aria-label="Favoritos">
-      {favorites.length === 0 && (
+    <div className={styles.favorites} role="toolbar" aria-label="Favoritos" onContextMenu={(e) => void menu(e, {})}>
+      {loose.length + folders.length === 0 && (
         <span className={styles.none}>
           <StarOff {...SMALL} /> Sin favoritos
         </span>
       )}
-      {favorites.map((f) => {
+      {loose.map((f) => {
         const name = f.title || displayHost(f.url);
         return (
-          <button
-            key={f.id}
-            type="button"
-            className={styles.favorite}
-            title={`${name}\n${f.url}`}
-            onClick={() =>
-              void api.state.dispatch({
-                t: 'favorite.open',
-                windowId,
-                favoriteId: f.id,
-              })
-            }
-            onContextMenu={(e) => {
-              e.preventDefault();
-              void api.menu.favorite(f.id, { x: e.clientX, y: e.clientY });
-            }}
-          >
+          <button key={f.id} type="button" className={styles.favorite} title={`${name}\n${f.url}`} onClick={() => go(f)} onContextMenu={(e) => void menu(e, { favorite: f })}>
             <Favicon url={f.url} title={f.title} favicon={f.favicon} appearance={appearance} />
             <span className={styles.tabTitle}>{name}</span>
           </button>
         );
       })}
+      {folders.map((f) => (
+        <button key={f.id} type="button" className={styles.favorite} aria-haspopup="menu" title={f.name} onClick={(e) => void openFolder(e.currentTarget, f.items)} onContextMenu={(e) => void menu(e, { folder: f })}>
+          <Folder {...SMALL} />
+          <span className={styles.tabTitle}>{f.name}</span>
+        </button>
+      ))}
     </div>
   );
 }
@@ -203,6 +257,7 @@ export interface AntidetectWindowProps {
 export function AntidetectWindow({ state, windowId, chord, active, bar, collapsed, appearance, addressRef, onAddress, onOptions, ...part }: AntidetectWindowProps) {
   const own = active ? isInternalUrl(active.url) : false;
   const host = active && !own ? displayHost(active.url) : '';
+  const site = active ? hostOf(active.url) : null;
   const starred = active ? sortedFavorites(state).some((f) => f.chordId === chord.id && f.url === active.url) : false;
   const options = (
     <button type="button" className={styles.icon} aria-label="Opciones" aria-haspopup="menu" title="Opciones" onClick={(e) => onOptions(e.currentTarget)}>
@@ -254,6 +309,16 @@ export function AntidetectWindow({ state, windowId, chord, active, bar, collapse
             <button
               type="button"
               className={styles.icon}
+              aria-label="Apariencia del sitio"
+              disabled={!site}
+              title="Apariencia del sitio"
+              onClick={() => site && void api.antidetect.show('site', [site])}
+            >
+              <Contrast {...ICON} />
+            </button>
+            <button
+              type="button"
+              className={styles.icon}
               aria-label="Favorito"
               aria-pressed={starred}
               disabled={!host}
@@ -273,7 +338,7 @@ export function AntidetectWindow({ state, windowId, chord, active, bar, collapse
             </button>
             {options}
           </div>
-          {antidetectOptions(state.settings).favoritesBar && <FavoritesBar state={state} windowId={windowId} chord={chord} appearance={appearance} />}
+          {antidetectOptions(state.settings).favoritesBar && <FavoritesBar state={state} windowId={windowId} chord={chord} active={active} appearance={appearance} />}
         </div>
       )}
       {!collapsed && (

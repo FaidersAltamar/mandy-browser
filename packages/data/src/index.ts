@@ -259,8 +259,8 @@ export type DataRequest =
   | { id: number; type: 'passwords.exportPort' }
   /** Take back what an import added to history and the assistant: its Undo. The chats it took away come back (`assistant.removed`). */
   | { id: number; type: 'import.undo'; importId: string }
-  /** A profile's visited pages go, and what its command bar learned (`chordId`'s picks). */
-  | { id: number; type: 'history.clear'; profileId: string; chordId: string }
+  /** A profile's visited pages go, and what its command bar learned (`chordId`'s picks); or `urls` alone. */
+  | { id: number; type: 'history.clear'; profileId: string; chordId: string; urls?: string[] }
   /** This computer's id for Your data (made the first time it's asked for). */
   | { id: number; type: 'device' }
   /** What an export would hold, for Settings' card. The export itself reads the database in a process of its own. */

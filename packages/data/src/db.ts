@@ -699,8 +699,12 @@ export class ChordDatabase {
   }
 
   /** Every page visited in a profile, and its chord's learned picks. */
-  clearHistory(profile: string, chordId: string): void {
+  clearHistory(profile: string, chordId: string, urls?: readonly string[]): void {
     this.transaction(() => {
+      if (urls) {
+        for (const url of urls) this.sql('DELETE FROM history_url WHERE profile_id = ? AND url = ?').run(profile, url);
+        return;
+      }
       this.sql('DELETE FROM history_url WHERE profile_id = ?').run(profile);
       this.sql('DELETE FROM palette_choice WHERE chord_id = ?').run(chordId);
     });

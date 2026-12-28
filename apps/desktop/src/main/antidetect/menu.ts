@@ -25,6 +25,8 @@ export interface AntidetectMenuHost {
   add(settings: boolean): void;
   /** Null: the open profile has no key. */
   copyCode: (() => void) | null;
+  /** Null: the page isn't a site's. */
+  siteLook: (() => void) | null;
   favoriteAll(): void;
   toNormal(): void;
 }
@@ -98,6 +100,7 @@ export function buildMoreMenu(host: AntidetectMenuHost): Menu {
     item('Imprimir', 'page.print'),
     item('Buscar texto', 'view.find'),
     item('Traducir esta página', 'page.translate'),
+    { label: 'Apariencia del sitio…', enabled: host.siteLook !== null, click: () => host.siteLook?.() },
     item('Inspeccionar página', 'app.devtools'),
     LINE,
     { label: 'Editar', submenu: EDIT },
@@ -173,6 +176,7 @@ export function buildAntidetectAppMenu(host: AntidetectMenuHost): Menu {
       submenu: [
         item('Mostrar u ocultar perfiles', 'view.toggleSidebar'),
         favorites,
+        { label: 'Apariencia del sitio…', accelerator: 'Alt+Shift+D', enabled: host.siteLook !== null, click: () => host.siteLook?.() },
         LINE,
         item('Recargar', 'nav.reload'),
         item('Recargar sin usar la caché', 'nav.hardReload'),
@@ -204,12 +208,20 @@ export interface ProfileMenuHost {
   openInWindow(): void;
   pause(): void;
   settings(page: string): void;
+  rename(): void;
+  select(): void;
   note(): void;
   duplicate(): void;
   togglePinned(): void;
   /** What it can be marked with, and what it is. */
   marks: { label: string; none: string; now: string | undefined; choices: { value: string; label: string }[]; choose(value: string | null): void; more: { label: string; open(): void } }[];
   copyCode: (() => void) | null;
+  /** Null: its proxy has no address to change it at. */
+  changeIp: (() => void) | null;
+  /** Null: it has no proxy. */
+  checkProxy: (() => void) | null;
+  clearCache(): void;
+  clearCookies(): void;
   copyCookies(): void;
   saveCookies(): void;
   importCookies(): void;
@@ -232,11 +244,14 @@ export const buildProfileMenu = (host: ProfileMenuHost): Menu =>
     { label: 'Abrir en otra ventana', click: () => host.openInWindow() },
     LINE,
     { label: 'Configurar perfil', click: () => host.settings('info') },
-    { label: 'Conexión y proxy', click: () => host.settings('proxy') },
-    { label: 'Cookies', submenu: [{ label: 'Copiar cookies', click: () => host.copyCookies() }, { label: 'Guardar cookies…', click: () => host.saveCookies() }, { label: 'Importar cookies…', click: () => host.importCookies() }, LINE, { label: 'Gestionar cookies', click: () => host.settings('cookies') }] },
+    { label: 'Renombrar', click: () => host.rename() },
+    { label: 'Seleccionar varios', click: () => host.select() },
+    LINE,
+    { label: 'Proxy', submenu: [{ label: 'Cambiar IP', enabled: host.changeIp !== null, click: () => host.changeIp?.() }, { label: 'Comprobar conexión', enabled: host.checkProxy !== null, click: () => host.checkProxy?.() }, LINE, { label: 'Configurar proxy', click: () => host.settings('proxy') }] },
+    { label: 'Datos', submenu: [{ label: 'Limpiar caché', click: () => host.clearCache() }, { label: 'Borrar cookies', click: () => host.clearCookies() }, LINE, { label: 'Copiar cookies', click: () => host.copyCookies() }, { label: 'Guardar cookies…', click: () => host.saveCookies() }, { label: 'Importar cookies…', click: () => host.importCookies() }, LINE, { label: 'Gestionar cookies', click: () => host.settings('cookies') }] },
     { label: 'Historial de navegación', click: () => host.settings('history') },
     { label: 'Copiar código 2FA', enabled: host.copyCode !== null, click: () => host.copyCode?.() },
-    { label: 'Agregar nota rápida', click: () => host.note() },
+    { label: 'Anotaciones', click: () => host.note() },
     LINE,
     ...host.marks.map(marksOf),
     LINE,

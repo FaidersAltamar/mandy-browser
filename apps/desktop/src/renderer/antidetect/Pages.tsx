@@ -9,6 +9,7 @@ import { api } from '../settings/api';
 import { useLive, type Live } from '../shared/live';
 import { reducedMotionMode } from '../shared/motion';
 import { chordStyle, useRootColorScheme } from '../shared/theme';
+import { ChangeIpDialog, FavoriteDialog, FolderDialog, GroupNameDialog, SiteLookDialog } from './Boxes';
 import { BulkSpaces } from './BulkSpaces';
 import { ImportPage } from './Import';
 import { EraseDialog, GroupDialog, NoteDialog, RenameDialog, TagDialog, TrashDialog } from './Marks';
@@ -51,6 +52,16 @@ function View({ shown, snapshot, platform, about }: { shown: Seen; snapshot: Set
       return <RenameDialog {...several} />;
     case 'note':
       return <NoteDialog {...several} />;
+    case 'groupname':
+      return <GroupNameDialog snapshot={snapshot} group={ids[0]} onClose={close} />;
+    case 'favorite':
+      return <FavoriteDialog snapshot={snapshot} about={ids} onClose={close} />;
+    case 'folder':
+      return <FolderDialog snapshot={snapshot} about={ids} onClose={close} />;
+    case 'site':
+      return <SiteLookDialog snapshot={snapshot} host={ids[0] ?? ''} onClose={close} />;
+    case 'ip':
+      return chosen[0] && <ChangeIpDialog chordId={chosen[0].id} name={chosen[0].name} onClose={close} />;
     case 'trash':
       return <TrashDialog {...several} />;
     case 'erase':

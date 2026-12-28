@@ -1,11 +1,13 @@
 /** The antidetect version's panel: every profile, which are started, how they're kept in order, and several changed at once. */
 import {
   antidetectOptions,
+  dueOf,
   identityLabel,
   identityOf,
   isAntidetect,
   isTrashed,
   nodeList,
+  noteLine,
   proxyLabel,
   sortedChords,
   tagName,
@@ -13,13 +15,14 @@ import {
   type AboutChange,
   type Chord,
   type ProfileState,
+  type ProfileView,
   type State,
 } from '@chord/core';
 import { ChevronDown, ChevronRight, Ellipsis, EllipsisVertical, FolderInput, Lock, LockOpen, Menu, RotateCcw, Search, Tag, Trash2, X } from 'lucide-react';
 import { useEffect, useRef, useState, type DragEvent, type MouseEvent, type ReactNode } from 'react';
 import { api } from '../shell/api';
 import { Avatar, StateDot, TagMark } from './look';
-import { listProfiles, ORDERS, type Order } from './order';
+import { dueAmong, listProfiles, ORDERS, VIEWS, type Order } from './order';
 import { startProfile, under } from './ShellParts';
 import styles from './window.module.css';
 
@@ -47,6 +50,8 @@ export function ProfilePanel({
   const [searching, setSearching] = useState(false);
   const [search, setSearch] = useState('');
   const [startedOnly, setStartedOnly] = useState(false);
+  const [dueWanted, setDueOnly] = useState(false);
+  const now = useNow();
   const [picks, setPicked] = useState<ReadonlySet<string>>(new Set());
   /** Null: not selecting. */
   const picked = selecting ? picks : null;
@@ -57,12 +62,20 @@ export function ProfilePanel({
       .map((n) => n.chordId),
   );
   const { order } = options;
-  const groups = listProfiles(startedOnly ? all.filter((c) => started.has(c.id)) : all, state.settings, { order, search });
+  // With no states there's nothing to list by them, nor any day to keep.
+  const staged = options.states.length > 0;
+  const view = staged ? options.view : 'groups';
+  const dueOnly = dueWanted && staged;
+  const due = dueAmong(all, state.settings, now);
+  const dueText = [due.late > 0 && `${due.late} con plazo vencido`, due.today > 0 && `${due.today} ${due.today === 1 ? 'vence' : 'vencen'} hoy`].filter(Boolean).join(' · ');
+  const filtered = startedOnly || dueOnly;
+  const inFilter = all.filter((c) => (!startedOnly || started.has(c.id)) && (!dueOnly || dueOf(identityOf(state.settings, c).about, options.states, now) !== null));
+  const groups = listProfiles(inFilter, state.settings, { order, search, view, empty: filtered || search.trim() ? [] : options.groups });
   const visible = groups.flatMap((g) => g.profiles);
   const chosen = visible.filter((c) => picked?.has(c.id)).map((c) => c.id);
   // Dragged only where the order shown is the one it changes.
-  const movable = !options.locked && order === 'mine' && !startedOnly && !search.trim() && !picked;
-  const set = (change: { notes?: boolean; locked?: boolean; order?: Order; folded?: string[] }) => void api.state.dispatch({ t: 'antidetect.options', options: change });
+  const movable = !options.locked && order === 'mine' && view === 'groups' && !filtered && !search.trim() && !picked;
+  const set = (change: { notes?: boolean; locked?: boolean; order?: Order; view?: ProfileView; folded?: string[] }) => void api.state.dispatch({ t: 'antidetect.options', options: change });
   const mark = (about: Pick<AboutChange, 'group' | 'tag' | 'state' | 'pinned'>, chordIds = chosen) => void api.state.dispatch({ t: 'antidetect.about', chordIds, about });
 
   const select = (ids: Iterable<string>) => {
@@ -79,6 +92,7 @@ export function ProfilePanel({
     setSearching((now) => !now);
   };
 
+  const stateItems = [...options.states.map((s) => ({ id: `state:${s.id}`, label: s.name })), {}, { id: 'state:', label: 'Sin estado' }];
   const listMenu = async (button: HTMLElement) => {
     const some = chosen.length > 0;
     const id = await api.antidetect.menu(
@@ -86,8 +100,12 @@ export function ProfilePanel({
         { id: 'select', label: 'Seleccionar varios', enabled: all.length > 0 },
         { id: 'all', label: 'Seleccionar todo', enabled: visible.length > 0 },
         {},
-        { label: 'Organizar lista', submenu: ORDERS.map((o) => ({ id: `order:${o.value}`, label: o.label, checked: o.value === order })) },
+        {
+          label: 'Organizar lista',
+          submenu: [...(staged ? [...VIEWS.map((v) => ({ id: `view:${v.value}`, label: v.label, checked: v.value === view })), {}] : []), ...ORDERS.map((o) => ({ id: `order:${o.value}`, label: o.label, checked: o.value === order, enabled: view === 'groups' }))],
+        },
         { id: 'started', label: 'Mostrar solo iniciados', checked: startedOnly },
+        ...(staged ? [{ id: 'due', label: 'Plazo vencido u hoy', checked: dueOnly }] : []),
         { id: 'locked', label: 'Proteger organización', checked: options.locked },
         {},
         { id: 'states', label: options.states.length > 0 ? 'Estados de perfil' : 'Crear estados de perfil' },
@@ -98,20 +116,26 @@ export function ProfilePanel({
             { id: 'ask:trash', label: 'Eliminar seleccionados', enabled: some },
             { id: 'ask:tag', label: 'Cambiar etiqueta', enabled: some },
             { id: 'ask:rename', label: 'Renombrar', enabled: some },
+            ...(staged ? [{ label: 'Cambiar estado', enabled: some, submenu: stateItems }] : []),
           ],
         },
         {},
         { id: 'deleted', label: 'Recientemente eliminado' },
+        { id: 'activity', label: 'Historial de actividad' },
       ],
       under(button),
     );
     const wanted = ORDERS.find((o) => id === `order:${o.value}`);
+    const shown = VIEWS.find((v) => id === `view:${v.value}`);
     if (wanted) set({ order: wanted.value });
+    else if (shown) set({ view: shown.value });
+    else if (id === 'due') setDueOnly(!dueOnly);
+    else if (id?.startsWith('state:')) mark({ state: id.slice(6) || null });
     else if (id === 'select') select([]);
     else if (id === 'all') select(visible.map((c) => c.id));
     else if (id === 'started') setStartedOnly(!startedOnly);
     else if (id === 'locked') set({ locked: !options.locked });
-    else if (id === 'states' || id === 'deleted') void api.antidetect.show(id);
+    else if (id === 'states' || id === 'deleted' || id === 'activity') void api.antidetect.show(id);
     else if (id?.startsWith('ask:')) ask(id.slice(4) as 'group');
   };
 
@@ -124,7 +148,7 @@ export function ProfilePanel({
         { id: 'ask:tag', label: 'Cambiar etiqueta' },
         { id: 'ask:rename', label: 'Renombrar' },
         {},
-        { label: 'Cambiar estado', enabled: options.states.length > 0, submenu: [...options.states.map((s) => ({ id: `state:${s.id}`, label: s.name })), {}, { id: 'state:', label: 'Sin estado' }] },
+        { label: 'Cambiar estado', enabled: options.states.length > 0, submenu: stateItems },
         { id: 'pin', label: 'Fijar' },
         { id: 'unpin', label: 'Desfijar' },
         { id: 'pause', label: 'Pausar', enabled: running.length > 0 },
@@ -137,18 +161,40 @@ export function ProfilePanel({
     else if (id?.startsWith('ask:')) ask(id.slice(4) as 'group');
   };
 
-  const groupMenu = async (e: MouseEvent, profiles: readonly Chord[]) => {
+  const groupMenu = async (e: MouseEvent, group: string) => {
     e.preventDefault();
-    const ids = profiles.map((c) => c.id);
+    // All of them, whatever the list is showing.
+    const ids = all.filter((c) => identityOf(state.settings, c).about?.group === group).map((c) => c.id);
+    const running = ids.filter((id) => started.has(id));
+    const rename = (to: string | null) => void api.state.dispatch({ t: 'antidetect.group', from: group, to });
     const id = await api.antidetect.menu(
       [
-        { id: 'select', label: 'Seleccionar sus perfiles' },
-        { id: 'group', label: 'Mover a otro grupo' },
-        { id: 'undo', label: 'Deshacer grupo' },
+        { id: 'pause', label: 'Pausar todos', enabled: running.length > 0 },
+        {},
+        { id: 'new', label: 'Nuevo perfil' },
+        { id: 'select', label: 'Seleccionar sus perfiles', enabled: ids.length > 0 },
+        { id: 'group', label: 'Mover a otro grupo', enabled: ids.length > 0 },
+        { id: 'edit', label: 'Editar grupo' },
+        {},
+        ids.length === 0
+          ? { id: 'undo', label: 'Eliminar grupo' }
+          : {
+              label: 'Eliminar grupo',
+              submenu: [
+                { id: 'erase', label: 'Eliminar grupo y perfiles' },
+                { id: 'undo', label: 'Eliminar grupo y mantener los perfiles' },
+              ],
+            },
       ],
       { x: e.clientX, y: e.clientY, width: 0, height: 0 },
     );
-    if (id === 'undo') mark({ group: null }, ids);
+    if (id === 'undo') rename(null);
+    else if (id === 'erase') {
+      await api.antidetect.trash(ids, true);
+      rename(null);
+    } else if (id === 'pause') void api.antidetect.pause(running);
+    else if (id === 'new') void api.antidetect.quick(true, group);
+    else if (id === 'edit') void api.antidetect.show('groupname', [group]);
     else if (id === 'group') ask('group', ids);
     else if (id) select(ids);
   };
@@ -180,7 +226,7 @@ export function ProfilePanel({
       ) : (
         <header className={styles.panelHead}>
           <h2 className={styles.panelTitle}>Perfiles</h2>
-          <span className={styles.count}>{all.length}</span>
+          <span className={styles.count}>{filtered ? `${inFilter.length} de ${all.length}` : all.length}</span>
           <button
             type="button"
             className={styles.icon}
@@ -199,8 +245,9 @@ export function ProfilePanel({
             className={styles.icon}
             aria-label="Opciones de la lista"
             aria-haspopup="menu"
-            aria-pressed={startedOnly}
-            title="Seleccionar, organizar y filtrar"
+            aria-pressed={filtered}
+            data-badge={dueText ? (due.late > 0 ? 'late' : 'today') : undefined}
+            title={dueText || 'Seleccionar, organizar y filtrar'}
             onClick={(e) => void listMenu(e.currentTarget)}
           >
             <Menu {...ICON} />
@@ -220,22 +267,33 @@ export function ProfilePanel({
         />
       )}
       <div className={styles.list}>
-        {groups.map(({ group, pinned, profiles }) => {
+        {filtered && !picked && (
+          <button type="button" className={styles.link} onClick={() => (setStartedOnly(false), setDueOnly(false))}>
+            Quitar filtro
+          </button>
+        )}
+        {groups.map(({ key, group, pinned, profiles }) => {
           // What you look for is shown wherever it is.
-          const folded = !pinned && Boolean(group) && !search.trim() && options.folded.includes(group);
+          const folded = !pinned && Boolean(group) && !search.trim() && options.folded.includes(key);
+          const { late } = view === 'states' ? dueAmong(profiles, state.settings, now) : { late: 0 };
           return (
-            <div key={`${pinned} ${group}`} role="group" aria-label={pinned ? 'Fijados' : group || 'Sin grupo'}>
+            <div key={`${pinned} ${key}`} role="group" aria-label={pinned ? 'Fijados' : group || 'Sin grupo'}>
               {pinned && <p className={styles.group}>Fijados</p>}
               {!pinned && group && (
                 <button
                   type="button"
                   className={styles.group}
                   aria-expanded={!folded}
-                  onClick={() => set({ folded: folded ? options.folded.filter((g) => g !== group) : [...options.folded, group] })}
-                  onContextMenu={(e) => void groupMenu(e, profiles)}
+                  onClick={() => set({ folded: folded ? options.folded.filter((g) => g !== key) : [...options.folded, key] })}
+                  onContextMenu={(e) => view === 'groups' && void groupMenu(e, group)}
                 >
                   {folded ? <ChevronRight size={12} aria-hidden /> : <ChevronDown size={12} aria-hidden />}
                   <span className={styles.groupName}>{group}</span>
+                  {late > 0 && (
+                    <span className={styles.late}>
+                      {late} {late === 1 ? 'vencido' : 'vencidos'}
+                    </span>
+                  )}
                   <span>{profiles.length}</span>
                 </button>
               )}
@@ -250,6 +308,7 @@ export function ProfilePanel({
                     notes={options.notes}
                     hover={options.card && !picked}
                     states={options.states}
+                    now={now}
                     movable={movable}
                     all={all}
                     picked={picked ? picked.has(c.id) : null}
@@ -265,8 +324,10 @@ export function ProfilePanel({
             ? `${all.length} ${all.length === 1 ? 'perfil' : 'perfiles'}`
             : visible.length > 0
               ? `${visible.length} de ${all.length} perfiles`
-              : startedOnly && !search.trim()
-                ? 'Ningún perfil iniciado'
+              : filtered && !search.trim()
+                ? dueOnly
+                  ? 'Ningún plazo vencido o para hoy'
+                  : 'Ningún perfil iniciado'
                 : 'Ningún perfil coincide'}
         </p>
       </div>
@@ -301,6 +362,7 @@ function Card({
   notes,
   hover,
   states,
+  now,
   movable,
   all,
   picked,
@@ -315,6 +377,7 @@ function Card({
   /** Pointing at it shows its card (ProfileCard.tsx). */
   hover: boolean;
   states: readonly ProfileState[];
+  now: number;
   movable: boolean;
   all: readonly Chord[];
   /** Null: not selecting. */
@@ -329,13 +392,15 @@ function Card({
     if (current) ref.current?.scrollIntoView({ block: 'nearest' });
   }, [current]);
   const identity = identityOf(state.settings, chord);
-  const { notes: note = '', tag, state: stateId } = identity.about ?? {};
+  const { notes: kept, tag, state: stateId, remark } = identity.about ?? {};
+  const note = remark || noteLine(kept?.at(-1));
+  const due = dueOf(identity.about, states, now);
   const own = states.find((s) => s.id === stateId);
   const card = [
     chord.name,
     started ? 'Iniciado' : 'En pausa',
     tag && `Etiqueta: ${tagName(tag)}`,
-    own && `Estado: ${own.name}`,
+    own && `Estado: ${own.name}${due === 'late' ? ' (plazo vencido)' : due === 'today' ? ' (vence hoy)' : ''}`,
     identityLabel(identity),
     chord.proxy ? proxyLabel(chord.proxy) : 'Sin proxy propio',
     note && note.slice(0, 200),
@@ -383,7 +448,7 @@ function Card({
         <Avatar name={chord.name} theme={chord.theme} started={started} />
         <span className={styles.cardText}>
           <span className={styles.cardName}>{chord.name}</span>
-          {notes && note && <span className={styles.cardNote}>{note.split('\n')[0]}</span>}
+          {notes && note && <span className={styles.cardNote}>{note}</span>}
         </span>
         {tag && <TagMark tag={tag} theme={chord.theme} />}
       </button>
@@ -394,9 +459,10 @@ function Card({
               type="button"
               className={styles.cardTool}
               data-quiet={own ? undefined : true}
+              data-due={due ?? undefined}
               aria-haspopup="menu"
               aria-label={`Estado de ${chord.name}: ${own?.name ?? 'ninguno'}`}
-              title={own?.name ?? 'Poner estado'}
+              title={own ? `${own.name}${due === 'late' ? ': plazo vencido' : due === 'today' ? ': vence hoy' : ''}` : 'Poner estado'}
               onClick={(e) => onState(e.currentTarget, stateId)}
             >
               <StateDot color={own?.color ?? null} />
@@ -428,6 +494,16 @@ function Card({
 }
 
 const DAY = 24 * 60 * 60 * 1000;
+
+/** The time to the minute, for what's due as the day turns. */
+function useNow(): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 60_000);
+    return () => clearInterval(timer);
+  }, []);
+  return now;
+}
 
 /** *Papelera*, in the panel's place: the profiles deleted lately, to put back or delete for good. */
 export function TrashPanel({ state, toasts }: { state: State; toasts: ReactNode }) {

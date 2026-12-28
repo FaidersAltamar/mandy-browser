@@ -8,7 +8,17 @@ import {
   MAX_BLOCKED,
   MEDIA_LIMITS,
   MAX_GROUP,
+  MAX_GROUPS,
+  MAX_FOLDER_NAME,
+  MAX_FOLDERS,
   MAX_LABEL,
+  MAX_MEDIA,
+  MAX_NOTE_COUNT,
+  MAX_NOTE_TITLE,
+  MAX_PORTS,
+  MAX_REMARK,
+  PROFILE_VIEWS,
+  SITE_MODES,
   MAX_NOTES,
   MAX_NEW_SPACES,
   MAX_STATES,
@@ -25,6 +35,10 @@ import {
 } from '@chord/core';
 import { z } from 'zod';
 
+const count = z.number().int().min(0).max(MAX_MEDIA);
+const Folders = z.array(z.strictObject({ id: z.string().max(64), name: z.string().max(MAX_FOLDER_NAME), chordId: z.string().max(100).nullable(), items: z.array(z.string().max(64)).max(200) })).max(MAX_FOLDERS);
+const Looks = z.record(z.string().min(1).max(253), z.strictObject({ mode: z.enum(SITE_MODES), brightness: z.number(), contrast: z.number(), sepia: z.number() }));
+
 /** Its shape only; core's cleanIdentitySettings settles the values, and drops what it can't read. */
 const IdentitySchema = z.strictObject({
   on: z.boolean(),
@@ -40,15 +54,24 @@ const IdentitySchema = z.strictObject({
       timezone: z.string().max(64).optional(),
       languages: z.array(z.string().max(20)).max(8).optional(),
       location: z.strictObject({ latitude: z.number(), longitude: z.number() }).optional(),
+      media: z.union([z.literal('real'), z.strictObject({ cameras: count, microphones: count, speakers: count })]).optional(),
+      rects: z.literal('noise').optional(),
+      webrtc: z.literal('off').optional(),
+      ports: z.union([z.literal('open'), z.array(z.number()).max(MAX_PORTS)]).optional(),
+      dnt: z.literal(true).optional(),
+      mute: z.literal(true).optional(),
     })
     .optional(),
   about: z
     .strictObject({
       group: z.string().max(MAX_GROUP).optional(),
-      notes: z.string().max(MAX_NOTES).optional(),
+      notes: z.array(z.strictObject({ id: z.string().max(64), title: z.string().max(MAX_NOTE_TITLE), text: z.string().max(MAX_NOTES), at: z.number() })).max(MAX_NOTE_COUNT).optional(),
       start: z.string().max(2000).optional(),
       tag: z.string().max(MAX_LABEL).optional(),
       state: z.string().max(64).optional(),
+      since: z.number().optional(),
+      due: z.string().max(10).optional(),
+      remark: z.string().max(MAX_REMARK).optional(),
       platform: z.string().max(20).optional(),
       pinned: z.boolean().optional(),
       trashed: z.number().optional(),
@@ -67,6 +90,11 @@ export const IdentitySettingsSchema = z.strictObject({
       media: z.enum(MEDIA_LIMITS),
       blocked: z.array(z.string().max(300)).max(MAX_BLOCKED),
       order: z.enum(PROFILE_ORDERS),
+      view: z.enum(PROFILE_VIEWS),
+      groups: z.array(z.string().max(100)).max(MAX_GROUPS),
+      every: z.array(z.strictObject({ id: z.string().max(64), url: z.string().max(4000), title: z.string().max(200) })).max(100),
+      folders: Folders,
+      looks: Looks,
       states: z.array(z.strictObject({ id: z.string().max(64), name: z.string().max(MAX_LABEL), color: z.enum(STATE_COLORS) })).max(MAX_STATES),
       folded: z.array(z.string().max(100)).max(500),
     })
@@ -112,6 +140,8 @@ export interface AntidetectView {
   problem: string | null;
   /** The user saved for its proxy. Never the password. */
   username: string | null;
+  /** The host its proxy's IP is changed at, if it has an address for it. Never the address: it has your key in it. */
+  changesAt: string | null;
 }
 
 /** A proxy kept by name, to give to any profile. Never its password. */
@@ -120,16 +150,21 @@ export interface SavedProxy {
   name: string;
   proxy: ProxySettings;
   username: string | null;
+  /** As a profile's (AntidetectView). */
+  changesAt: string | null;
   /** The profiles that go out by it, by id. */
   usedBy: string[];
 }
 const Id = z.string().min(1).max(64);
+/** Where a proxy's IP is changed; null takes it away, left out it stays. */
+const ChangeUrl = z.string().max(2000).regex(/^https?:\/\/\S+$/i).nullable().optional();
 const KeptProxy = z.strictObject({
   /** One that's there: changed, and the profiles that go out by it with it. */
   id: Id.nullable(),
   name: z.string().max(80),
   proxy: Proxy,
   login: z.union([Login, z.literal('keep')]).nullable(),
+  changeUrl: ChangeUrl,
 });
 export type KeptProxyRequest = z.infer<typeof KeptProxy>;
 
@@ -173,12 +208,19 @@ export const antidetectCommands = [
       notes: z.boolean().optional(),
       locked: z.boolean().optional(),
       order: z.enum(PROFILE_ORDERS).optional(),
+      view: z.enum(PROFILE_VIEWS).optional(),
+      folders: Folders.optional(),
+      looks: Looks.optional(),
       folded: z.array(z.string().max(100)).max(500).optional(),
     }),
   }),
-  z.object({ t: z.literal('antidetect.about'), chordIds: z.array(z.string().min(1).max(64)).max(2000), about: z.strictObject({ group: label(MAX_GROUP), tag: label(MAX_LABEL), state: label(64), pinned: z.boolean().nullable().optional() }) }),
+  z.object({ t: z.literal('antidetect.about'), chordIds: z.array(z.string().min(1).max(64)).max(2000), about: z.strictObject({ group: label(MAX_GROUP), tag: label(MAX_LABEL), state: label(64), due: label(10), remark: label(MAX_REMARK), pinned: z.boolean().nullable().optional() }) }),
+  z.object({ t: z.literal('antidetect.group'), from: z.string().max(100).nullable(), to: z.string().max(100).nullable() }),
+  z.object({ t: z.literal('antidetect.favorite'), chordId: z.string().min(1).max(64), favorite: z.strictObject({ id: z.string().min(1).max(64), url: z.string().max(4000), title: z.string().max(200), folder: z.string().max(64).nullable(), every: z.boolean() }) }),
+  z.object({ t: z.literal('antidetect.unfavorite'), ids: z.array(z.string().min(1).max(64)).max(200) }),
   z.object({ t: z.literal('antidetect.rename'), names: z.record(z.string().min(1).max(64), z.string().max(64)) }),
 ] as const;
+export type AntidetectCommand = z.infer<(typeof antidetectCommands)[number]>;
 
 /**
  * What the antidetect version shows inside its window, over the page (main/antidetect/pages.ts): a page of its own
@@ -191,7 +233,7 @@ export interface PageShown {
   n: number;
   view: string;
   place: PagesPlace;
-  /** The profiles it's about, when it's about some. */
+  /** The profiles it's about, when it's about some; or what else its box is told: a group, a favorite, a site. */
   ids: string[];
   /** The page a box or a drawer is over, still seen: how far into the view it starts. */
   under: { n: number; view: string; x: number; y: number } | null;
@@ -216,7 +258,13 @@ export const antidetectChannels = {
   /** `check`: asks again where the space goes out by. */
   'antidetect:view': { roles: ['internal'], request: z.strictObject({ chordId: id, check: z.boolean() }), response: z.custom<AntidetectView | null>() },
   /** `keep`: the login it has, while its proxy's address is the same. */
-  'antidetect:proxy': { roles: ['internal'], request: z.strictObject({ chordId: id, proxy: Proxy.nullable(), login: z.union([Login, z.literal('keep')]).nullable() }), response: z.void() },
+  'antidetect:proxy': { roles: ['internal'], request: z.strictObject({ chordId: id, proxy: Proxy.nullable(), login: z.union([Login, z.literal('keep')]).nullable(), changeUrl: ChangeUrl }), response: z.void() },
+  /** Another IP, asked of its proxy's seller; and where it goes out by then. */
+  'antidetect:changeIp': { roles: ['internal'], request: z.strictObject({ chordId: id }), response: z.strictObject({ problem: z.string().nullable(), place: z.custom<Place | null>() }) },
+  /** One of the panel's commands, from one of the version's own pages. */
+  'antidetect:edit': { roles: ['internal'], request: z.strictObject({ command: z.discriminatedUnion('t', antidetectCommands) }), response: z.void() },
+  /** These pages, out of its history. */
+  'antidetect:forgetPages': { roles: ['internal'], request: z.strictObject({ chordId: id, urls: z.array(z.string().max(10_000)).min(1).max(1000) }), response: z.void() },
   /** The space's own name and color. */
   'antidetect:look': { roles: ['internal'], request: z.strictObject({ chordId: id, name: z.string().max(64).optional(), color: z.string().max(20).optional() }), response: z.void() },
   /** The window goes to the space. */
@@ -240,10 +288,10 @@ export const antidetectChannels = {
   'antidetect:pause': { roles: ['internal', 'shell'], request: z.strictObject({ chordIds: z.array(id).max(2000) }), response: z.void() },
   'antidetect:trash': { roles: ['internal', 'shell'], request: z.strictObject({ chordIds: z.array(id).max(2000), trashed: z.boolean() }), response: z.void() },
   /** A profile made at once, as every new one is, and the window goes to it; `settings`: and to its settings. */
-  'antidetect:quick': { roles: ['shell'], request: z.strictObject({ settings: z.boolean() }), response: z.void() },
+  'antidetect:quick': { roles: ['shell'], request: z.strictObject({ settings: z.boolean(), group: z.string().max(MAX_GROUP).optional() }), response: z.void() },
   'antidetect:rename': { roles: ['internal'], request: z.strictObject({ names: z.record(id, z.string().max(64)) }), response: z.void() },
   /** Shows one of the version's pages in the window that asks. */
-  'antidetect:show': { roles: ['shell', 'internal'], request: z.strictObject({ view: View, ids: z.array(id).max(2000) }), response: z.void() },
+  'antidetect:show': { roles: ['shell', 'internal'], request: z.strictObject({ view: View, ids: z.array(z.string().min(1).max(4000)).max(2000) }), response: z.void() },
   /** What's in front goes: a box, a drawer, or the page. */
   'antidetect:hide': { roles: ['shell', 'internal'], request: z.void(), response: z.void() },
   'antidetect:go': { roles: ['shell'], request: z.strictObject({ forward: z.boolean() }), response: z.void() },
@@ -253,7 +301,7 @@ export const antidetectChannels = {
   /** It has been drawn; `height`: the card's. */
   'antidetect:ready': { roles: ['internal'], request: z.strictObject({ n: z.number(), height: z.number() }), response: z.void() },
   /** The pointer is on the profile's card, or left it. */
-  'antidetect:over': { roles: ['internal'], request: z.strictObject({ over: z.boolean() }), response: z.void() },
+  'antidetect:over': { roles: ['internal'], request: z.strictObject({ over: z.boolean(), keep: z.boolean().optional() }), response: z.void() },
   /** The profile in a window of its own. */
   'antidetect:window': { roles: ['shell'], request: z.strictObject({ chordId: id }), response: z.void() },
   /** Below this rect, or at this point; the id of what was chosen, or null. */
@@ -287,7 +335,10 @@ export interface AntidetectApi {
   create(spaces: NewSpaceRequest[]): Promise<CreateSpacesResult>;
   test(proxy: ProxySettings, login: ProxyLogin | null): Promise<ProxyTest>;
   view(chordId: string, check?: boolean): Promise<AntidetectView | null>;
-  proxy(chordId: string, proxy: ProxySettings | null, login: ProxyLogin | 'keep' | null): Promise<void>;
+  proxy(chordId: string, proxy: ProxySettings | null, login: ProxyLogin | 'keep' | null, changeUrl?: string | null): Promise<void>;
+  changeIp(chordId: string): Promise<{ problem: string | null; place: Place | null }>;
+  edit(command: AntidetectCommand): Promise<void>;
+  forgetPages(chordId: string, urls: string[]): Promise<void>;
   cookies(chordId: string, cookies: Uint8Array): Promise<CookiesResult>;
   look(chordId: string, look: { name?: string; color?: string }): Promise<void>;
   open(chordId: string): Promise<void>;
@@ -320,12 +371,13 @@ export interface AntidetectApi {
   shown(): Promise<PageShown | null>;
   onShown(listener: (shown: PageShown | null) => void): () => void;
   ready(n: number, height: number): Promise<void>;
-  over(over: boolean): Promise<void>;
+  /** `keep`: it stays open, or no longer. */
+  over(over: boolean, keep?: boolean): Promise<void>;
 }
 
 /** What the window's panel is given (preload/shell.ts). */
 export interface AntidetectShellApi {
-  quick(settings: boolean): Promise<void>;
+  quick(settings: boolean, group?: string): Promise<void>;
   show(view: string, ids?: string[]): Promise<void>;
   hide(): Promise<void>;
   go(forward: boolean): Promise<void>;

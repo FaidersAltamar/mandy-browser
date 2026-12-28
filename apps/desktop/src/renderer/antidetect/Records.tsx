@@ -1,5 +1,5 @@
 /** Historial de actividad, at the right of the window; and what the page's place says while the panel is the trash, or you select. */
-import { TRASH_DAYS } from '@chord/core';
+import { dayKey, TRASH_DAYS } from '@chord/core';
 import type { AntidetectEvent, SettingsSnapshot } from '@chord/ipc';
 import { useEffect, useState } from 'react';
 import { api } from '../settings/api';
@@ -9,28 +9,23 @@ import styles from './antidetect.module.css';
 import { Dialog } from './Dialog';
 import { KINDS, kindOf, type Kind } from './kinds';
 import pages from './pages.module.css';
+import { daysOf, isWithin, PERIODS, type Period } from './periods';
 import { Select } from './profile/shared';
 
-const DAY = 24 * 60 * 60 * 1000;
-const PERIODS = [
-  { value: '0', label: 'Período' },
-  { value: '1', label: 'Últimas 24 horas' },
-  { value: '7', label: 'Últimos 7 días' },
-  { value: '30', label: 'Últimos 30 días' },
-];
 const dayOf = (at: number) => new Date(at).toLocaleDateString('es', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 
 export function ActivityDrawer({ snapshot, onClose }: { snapshot: SettingsSnapshot; onClose(): void }) {
   const [events, setEvents] = useState<AntidetectEvent[] | null>(null);
   const [kind, setKind] = useState<Kind>('all');
-  const [period, setPeriod] = useState('0');
+  const [period, setPeriod] = useState<Period>('all');
+  const [custom, setCustom] = useState({ from: '', to: '' });
   const [now] = useState(() => Date.now());
   const [sure, setSure] = useState(false);
   // Something was done meanwhile: listed too.
   useEffect(() => void api.antidetect.activity().then(setEvents, () => setEvents([])), [snapshot.chords, snapshot.settings.identity, snapshot.started]);
-  const since = Number(period) ? now - Number(period) * DAY : 0;
-  const shown = (events ?? []).filter((e) => e.at >= since && (kind === 'all' || kindOf(e.what) === kind));
-  const days = Map.groupBy(shown, (e) => dayOf(e.at));
+  const days = daysOf(period, now, custom);
+  const shown = (events ?? []).filter((e) => isWithin(e.at, days) && (kind === 'all' || kindOf(e.what) === kind));
+  const byDay = Map.groupBy(shown, (e) => dayOf(e.at));
   return (
     <Dialog drawer title="Historial de actividad" onClose={onClose}>
       <div className={pages.filters}>
@@ -41,7 +36,28 @@ export function ActivityDrawer({ snapshot, onClose }: { snapshot: SettingsSnapsh
             </button>
           ))}
         </RadioGroup>
-        <Select label="Período" value={period} options={PERIODS} onChange={setPeriod} />
+        <Select label="Período" value={period} options={PERIODS} onChange={(p) => setPeriod(PERIODS.find((o) => o.value === p)?.value ?? 'all')} />
+        {period === 'custom' && (
+          <span className={styles.inline}>
+            <input
+              className={`${styles.port} ${pages.date}`}
+              type="date"
+              value={custom.from}
+              max={custom.to || dayKey(now)}
+              aria-label="Desde"
+              onChange={(e) => setCustom({ ...custom, from: e.target.value })}
+            />
+            <input
+              className={`${styles.port} ${pages.date}`}
+              type="date"
+              value={custom.to}
+              min={custom.from}
+              max={dayKey(now)}
+              aria-label="Hasta"
+              onChange={(e) => setCustom({ ...custom, to: e.target.value })}
+            />
+          </span>
+        )}
       </div>
       {events && shown.length === 0 && (
         <div className={styles.empty}>
@@ -49,7 +65,7 @@ export function ActivityDrawer({ snapshot, onClose }: { snapshot: SettingsSnapsh
           <p className={styles.fieldNote}>{events.length === 0 ? 'Aquí verás lo que haces con tus perfiles, no los sitios que visitan.' : 'Prueba con otro filtro u otro período.'}</p>
         </div>
       )}
-      {[...days].map(([day, list]) => (
+      {[...byDay].map(([day, list]) => (
         <section key={day}>
           <h2 className={settings.groupTitle}>{day}</h2>
           <div className={settings.group}>

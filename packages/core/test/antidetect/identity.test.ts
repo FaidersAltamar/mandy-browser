@@ -122,7 +122,7 @@ describe('a space’s identity', () => {
   });
 
   it('keeps a space’s group, notes and start page, and only a page that can open', () => {
-    expect(cleanIdentity({ about: { group: ' Tiendas ', notes: 'hola', start: 'example.com/a' } }).about).toEqual({ group: 'Tiendas', notes: 'hola', start: 'https://example.com/a' });
+    expect(cleanIdentity({ about: { group: ' Tiendas ', notes: 'hola', start: 'example.com/a' } }).about).toEqual({ group: 'Tiendas', notes: [{ id: 'first', title: '', text: 'hola', at: 0 }], start: 'https://example.com/a' });
     expect(cleanIdentity({ about: { group: ' ', start: 'javascript:alert(1)' } })).not.toHaveProperty('about');
     for (const bad of ['', 'hola', 'file:///etc/passwd', 'chord://settings', 'https://a b.com']) expect(startPage(bad)).toBeNull();
     expect(startPage('http://localhost:3000/x')).toBe('http://localhost:3000/x');

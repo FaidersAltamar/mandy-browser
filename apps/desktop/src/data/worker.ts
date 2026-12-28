@@ -195,7 +195,7 @@ process.parentPort.on('message', (event) => {
       }
       case 'history.clear':
         if (!db) throw new Error('chord-data: history.clear before open');
-        db.clearHistory(request.profileId, request.chordId);
+        db.clearHistory(request.profileId, request.chordId, request.urls);
         reply({ id: request.id, ok: true });
         break;
       case 'device':

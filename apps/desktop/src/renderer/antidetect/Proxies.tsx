@@ -9,7 +9,7 @@ import settings from '../settings/Settings.module.css';
 import styles from './antidetect.module.css';
 import { Dialog } from './Dialog';
 import pages from './pages.module.css';
-import { Field, NO_PROXY, placeText, ProxyFields, ProxyTester, readDraft, type ProxyDraft } from './parts';
+import { ChangeUrlField, changeUrlOf, Field, NO_PROXY, placeText, ProxyFields, ProxyTester, readDraft, type ProxyDraft } from './parts';
 import { Select } from './profile/shared';
 
 /** The saved ones; null until they're known. */
@@ -32,12 +32,16 @@ function Editor({ saved, onDone }: { saved: SavedProxy | null; onDone(): void })
     username: saved?.username ?? '',
   });
   const [failed, setFailed] = useState<string | null>(null);
-  const { proxy, login, problem } = readDraft(draft);
+  const [change, setChange] = useState('');
+  const [savedAt, setSavedAt] = useState(saved?.changesAt ?? null);
+  const changeUrl = changeUrlOf(change);
+  const { proxy, login, problem: wrong } = readDraft(draft);
+  const problem = wrong ?? (changeUrl === undefined ? '' : null);
   // The password is never shown again: left empty for the same proxy and user, the one kept stays.
   const keeps = Boolean(saved?.username) && proxyHost(draft.host) === server?.host && draft.port.trim() === String(server?.port) && draft.username.trim() === saved?.username && !draft.password;
   const save = async () => {
     if (!proxy) return;
-    const result = await api.antidetect.keepProxies([{ id: saved?.id ?? null, name, proxy, login: keeps ? 'keep' : login }]).catch(() => ({ problem: FAILED }));
+    const result = await api.antidetect.keepProxies([{ id: saved?.id ?? null, name, proxy, login: keeps ? 'keep' : login, ...(changeUrl === null && savedAt ? {} : { changeUrl }) }]).catch(() => ({ problem: FAILED }));
     if (result.problem) setFailed(result.problem);
     else onDone();
   };
@@ -62,6 +66,7 @@ function Editor({ saved, onDone }: { saved: SavedProxy | null; onDone(): void })
         <input className={styles.input} data-first value={name} maxLength={80} placeholder="Como quieras llamarlo" aria-label="Nombre del proxy" onChange={(e) => setName(e.target.value)} />
       </Field>
       <ProxyFields draft={draft} onChange={setDraft} savedPassword={keeps} />
+      <ChangeUrlField value={change} savedAt={savedAt} onChange={setChange} onForget={() => setSavedAt(null)} />
       {!keeps && (
         <div className={styles.field}>
           <ProxyTester draft={draft} />

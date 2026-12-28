@@ -61,6 +61,14 @@ export function ofIdentity(contents: object, sessionId: string | undefined): boo
   return sessionId !== undefined && Boolean(made.get(contents)?.has(sessionId));
 }
 
+/** This computer, as an address names it. */
+const OWN_HOSTS = ['localhost', '127.*', '0.0.0.0', '[::1]'];
+const isOwnHost = (url: string): boolean => /^(localhost|.*\.localhost|127(\.\d+){3}|0\.0\.0\.0|\[::1?\])$/.test(URL.parse(url)?.hostname ?? '');
+const portKept = (ports: readonly number[] | null, url: string): boolean => {
+  const at = URL.parse(url);
+  return ports === null || (at !== null && ports.includes(Number(at.port) || (/^(https|wss):$/.test(at.protocol) ? 443 : 80)));
+};
+
 const CHILDREN = ['iframe', 'worker', 'service_worker'];
 const AUTO_ATTACH = { autoAttach: true, waitForDebuggerOnStart: true, flatten: true, filter: CHILDREN.map((type) => ({ type, exclude: false })) };
 
@@ -84,6 +92,17 @@ export class Fingerprint {
   /** What no antidetect page loads (core's AntidetectOptions), as the debugger's Fetch takes it. */
   private limits: { urlPattern: string; resourceType?: string }[] = [];
   private blocked: readonly string[] = [];
+  private readonly silent = new WeakMap<WebContents, boolean>();
+
+  /** *Desactivar sonidos*: a profile's pages, as it's turned on or off. A tab you silenced yourself is told apart: nothing's said again but what changed. */
+  setSilent(silent: (session: Session) => boolean): void {
+    for (const contents of this.pages.keys()) {
+      if (contents.isDestroyed()) continue;
+      const now = silent(contents.session);
+      if (now !== (this.silent.get(contents) ?? false)) contents.setAudioMuted(now);
+      this.silent.set(contents, now);
+    }
+  }
 
   private kept(type: unknown, url: string): boolean {
     if (type !== 'Document') return true;
@@ -154,7 +173,16 @@ export class Fingerprint {
         // A frame or a worker can go at any moment, its session with it.
         if (!sessionId && !contents.isDestroyed()) console.error(`Identity: ${method} failed:`, error);
       });
-    const limit = (sessionId?: string) => send(this.limits.length > 0 ? 'Fetch.enable' : 'Fetch.disable', this.limits.length > 0 ? { patterns: this.limits } : {}, sessionId);
+    // An address with its usual port doesn't say it: knocks() reads it.
+    const ports = r.ports === null || r.ports.length > 0 ? OWN_HOSTS.map((host) => ({ urlPattern: `*://${host}*` })) : [];
+    const limit = (sessionId?: string) => {
+      const patterns = [...this.limits, ...ports];
+      return send(patterns.length > 0 ? 'Fetch.enable' : 'Fetch.disable', patterns.length > 0 ? { patterns } : {}, sessionId);
+    };
+    let mainFrame = '';
+    /** A site's page asking for something of this computer's own: what's open in it tells it from others. */
+    const knocks = (url: string, type: string | undefined, frameId: string | undefined): boolean =>
+      isOwnHost(url) && portKept(r.ports, url) && !(type === 'Document' && frameId === mainFrame) && !isOwnHost(contents.getURL());
     spoofed.limit = () => {
       for (const sessionId of spoofed.sessions.keys()) void limit(sessionId);
     };
@@ -177,7 +205,9 @@ export class Fingerprint {
         ...(r.ua || r.acceptLanguage ? [send('Emulation.setUserAgentOverride', agent, sessionId)] : []),
         ...place(),
         ...(r.location ? [send('Emulation.setGeolocationOverride', { ...r.location, accuracy: 100 }, sessionId)] : []),
-        ...(this.limits.length > 0 ? [limit(sessionId)] : []),
+        ...(this.limits.length + ports.length > 0 ? [limit(sessionId)] : []),
+        // Only with it on are the headers sent.
+        ...(r.dnt ? [send('Network.enable', { maxTotalBufferSize: 0, maxResourceBufferSize: 0 }, sessionId), send('Network.setExtraHTTPHeaders', { headers: { DNT: '1' } }, sessionId)] : []),
         send('Page.enable', {}, sessionId),
         send('Page.addScriptToEvaluateOnNewDocument', { source, runImmediately: true }, sessionId),
       ];
@@ -190,11 +220,13 @@ export class Fingerprint {
     const own = new Set<string>();
     made.set(contents, own);
     debug.on('message', (_event, method: string, params: unknown, from?: string) => {
-      const p = params as { sessionId?: string; requestId?: string; resourceType?: string; request?: { url: string }; targetInfo?: { type?: string } };
+      const p = params as { sessionId?: string; requestId?: string; resourceType?: string; frameId?: string; request?: { url: string }; targetInfo?: { type?: string } };
       if (method === 'Fetch.requestPaused') {
         // Only what's kept from loading is ever asked about (setLimits). No other client holds an antidetect page's: the assistant and agents have none.
         if (from && !own.has(from)) return;
-        if (this.kept(p.resourceType, p.request?.url ?? '')) void send('Fetch.failRequest', { requestId: p.requestId, errorReason: 'BlockedByClient' }, from || undefined);
+        const url = p.request?.url ?? '';
+        // Asked for by one of the two alone, the other lets it be.
+        if (knocks(url, p.resourceType, p.frameId) || (!isOwnHost(url) && this.kept(p.resourceType, url))) void send('Fetch.failRequest', { requestId: p.requestId, errorReason: 'BlockedByClient' }, from || undefined);
         else void send('Fetch.continueRequest', { requestId: p.requestId }, from || undefined);
         return;
       }
@@ -229,13 +261,15 @@ export class Fingerprint {
         void size();
       });
     }
-    void this.watchChildren(debug, own, send);
+    void this.watchChildren(debug, own, send, (id) => (mainFrame = id));
   }
 
   /** This file's own session on the page, attached to its frames and workers as they start. The browser answers it, before any page is there. */
-  private async watchChildren(debug: Electron.Debugger, own: Set<string>, send: (method: string, params?: object, sessionId?: string) => Promise<unknown>): Promise<void> {
+  private async watchChildren(debug: Electron.Debugger, own: Set<string>, send: (method: string, params?: object, sessionId?: string) => Promise<unknown>, known: (id: string) => void): Promise<void> {
     const info = (await send('Target.getTargetInfo')) as { targetInfo?: { targetId?: string } } | undefined;
     const targetId = info?.targetInfo?.targetId;
+    // A page's main frame has its target's name.
+    if (targetId) known(targetId);
     if (!targetId || !debug.isAttached()) return;
     const session = (await send('Target.attachToTarget', { targetId, flatten: true })) as { sessionId?: string } | undefined;
     if (!session?.sessionId) return;
