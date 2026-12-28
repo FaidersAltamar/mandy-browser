@@ -90,6 +90,10 @@ import type {
   AgentStepCard,
   ArchiveSnapshot,
   HomeSnapshot,
+  StoreDetail,
+  StoreInstalled,
+  StoreItem,
+  InstallResult,
   DevtoolsAction,
   DrmNotice,
   GesturePhase,
@@ -132,7 +136,8 @@ import {
 } from 'electron';
 import { CONSENT_FRAME, COOKIE_SCRIPT, COOKIE_WORLD } from './cookie-banners';
 import { DevMode, isDevSite } from './dev-mode';
-import { STORE_RESET_SCRIPT, STORE_WORLD, storeButtonScript } from './store-button';
+import { isWebStoreUrl, STORE_BANNER_SCRIPT, STORE_WORLD, storeHashFor } from './store-banner';
+import type { ExtensionStore } from './extension-store';
 import { extensionIdFrom } from './extensions/crx';
 import type { LiveFolders } from './live-folders';
 import { appName, installWebApp, mandyBundle, WEB_APPS_DIR } from './web-apps';
@@ -229,6 +234,8 @@ const PRECONNECT_EVERY_MS = 10_000;
 const inDialogWorld = (contents: WebContents, code: string): Promise<unknown> => runInWorld(contents, DIALOG_WORLD, code);
 /** How long the installer, or the last window, takes to quit Chord once you've said it may. */
 const QUITS_WITHIN_MS = 10_000;
+/** Which of the home page's pages each app action shows (its hash). */
+const HOME_PAGES = { 'app.home': '', 'app.agentActivity': 'actividad', 'app.scheduledTasks': 'tareas', 'app.extensionStore': 'extensiones' } as const;
 /** What closes an open Peek, or shows another tab in its place. */
 const ENDS_PEEK =
   /^(address\.edit|tabs\.all|tab\.(new|close|reopen|next|previous|recentNext|recentPrevious)|app\.history|effects\.(open|site|hide)|page\.viewSource|split\.(with|focusNext|focusPrevious)|chord\.(next|previous|goto\d))$/;
@@ -406,6 +413,8 @@ export class Browser {
   watchPage: ((page: { name: string; url: string; chordId: string | null }) => Promise<'added' | 'exists' | 'full'>) | null = null;
   /** Live folders (Zigzag's). Set by main once it has the profile's list. */
   liveFolders: LiveFolders | null = null;
+  /** Mandy's extension store, once main has made it (extension-store.ts). */
+  extensionStore: ExtensionStore | null = null;
   readonly devMode = new DevMode();
   /** Pages being translated now, by tab: Translate again stops it. */
   private readonly translations = new Map<NodeId, AbortController>();
@@ -744,7 +753,7 @@ export class Browser {
           this.media.attach(contents, nodeId);
           this.devMode.watch(contents);
           this.turnDownCookies(contents, nodeId);
-          this.offerStoreInstall(contents, nodeId);
+          this.offerStoreInstall(contents);
         }
         options.passwordDetector.attachPage(contents);
         this.tabOfPage.set(contents, nodeId);
@@ -1214,7 +1223,10 @@ export class Browser {
       },
       openSettings: (section) => this.openSettings(section),
       saved: () => options.saved(),
-      changed: () => this.settingsWindow?.update(this.settingsSnapshot()),
+      changed: () => {
+        this.settingsWindow?.update(this.settingsSnapshot());
+        for (const contents of this.homePages()) send(contents, 'store:changed', null);
+      },
     });
     this.histories = new HistorySaver({
       history: (nodeId) => this.tabs.history(nodeId),
@@ -4053,27 +4065,17 @@ export class Browser {
     });
   }
 
-  /** The Web Store's extension pages: Añadir a Mandy in place of its greyed-out Add to Chrome (store-button.ts). */
-  private offerStoreInstall(contents: WebContents, nodeId: NodeId): void {
-    let offered = false;
+  /** The Chrome Web Store's pages: a banner offers Mandy's own store instead (store-banner.ts). Never in a private window. */
+  private offerStoreInstall(contents: WebContents): void {
     const run = () => {
-      if (contents.isDestroyed()) return;
-      const url = contents.getURL();
-      const id = extensionIdFrom(url);
-      if (!id) {
-        if (offered) void contents.executeJavaScriptInIsolatedWorld(STORE_WORLD, [{ code: STORE_RESET_SCRIPT }]).catch(() => undefined);
-        offered = false;
-        return;
-      }
-      offered = true;
-      const state = this.store.state;
-      const profileId = state.chords[nodeOf(state, nodeId)?.chordId ?? '']?.profileId ?? 'default';
-      const installed = state.extensions[extensionKey(profileId, id)] !== undefined;
+      if (contents.isDestroyed() || !isWebStoreUrl(contents.getURL()) || this.windowFor(contents)?.isPrivate) return;
       void contents
-        .executeJavaScriptInIsolatedWorld(STORE_WORLD, [{ code: STORE_RESET_SCRIPT }, { code: storeButtonScript(installed) }])
+        .executeJavaScriptInIsolatedWorld(STORE_WORLD, [{ code: STORE_BANNER_SCRIPT }])
         .then((clicked: unknown) => {
-          if (typeof clicked !== 'string' || contents.isDestroyed() || extensionIdFrom(clicked) !== extensionIdFrom(contents.getURL())) return;
-          void this.extensions.install(profileId, clicked, this.windowFor(contents)?.id).then(run);
+          if (typeof clicked !== 'string' || contents.isDestroyed()) return;
+          const w = this.windowFor(contents);
+          if (w) this.openHome(w, storeHashFor(clicked, extensionIdFrom(clicked)), true);
+          run();
         })
         .catch(() => undefined);
     };
@@ -4692,8 +4694,9 @@ export class Browser {
       case 'app.home':
       case 'app.agentActivity':
       case 'app.scheduledTasks':
+      case 'app.extensionStore':
         this.lastWindowId = w.id;
-        this.showHome(action === 'app.home' ? '' : action === 'app.agentActivity' ? 'actividad' : 'tareas');
+        this.showHome(HOME_PAGES[action]);
         return true;
       case 'view.focusNextRegion':
       case 'view.focusPreviousRegion': {
@@ -5106,6 +5109,54 @@ export class Browser {
     const nodeId = this.tabs.nodeFor(contents);
     const url = resolveInput(text, this.store.state.settings.searchEngine);
     if (nodeId && url) this.store.dispatch({ t: 'tab.navigate', nodeId, url });
+  }
+
+  /** The profile of a home page's chord: the store lists what's in it and installs into it. */
+  private homeProfile(contents: WebContents): string {
+    const state = this.store.state;
+    const nodeId = this.tabs.nodeFor(contents);
+    const node = nodeId ? nodeOf(state, nodeId) : undefined;
+    return (node ? state.chords[node.chordId]?.profileId : undefined) ?? 'default';
+  }
+
+  private installedIn(profileId: string): (id: string) => boolean {
+    const extensions = this.store.state.extensions;
+    return (id) => extensions[extensionKey(profileId, id)] !== undefined;
+  }
+
+  storeList(contents: WebContents, query: string, category: string | null): Promise<StoreItem[]> {
+    return this.extensionStore ? this.extensionStore.list(query, category, this.installedIn(this.homeProfile(contents))) : Promise.resolve([]);
+  }
+
+  storeDetail(contents: WebContents, id: string): Promise<StoreDetail | null> {
+    return this.extensionStore ? this.extensionStore.detail(id, this.installedIn(this.homeProfile(contents))) : Promise.resolve(null);
+  }
+
+  storeInstalled(contents: WebContents): StoreInstalled[] {
+    const profileId = this.homeProfile(contents);
+    return this.extensions
+      .infos()
+      .filter((e) => e.profileId === profileId)
+      .map(({ id, name, version, description, icon, hasOptions, source }) => ({ id, name, version, description, icon, hasOptions, source }));
+  }
+
+  /** Asks first, in the page's window (extensions/index.ts), as Chrome does. */
+  storeInstall(contents: WebContents, id: string): Promise<InstallResult> {
+    return this.extensions.install(this.homeProfile(contents), id, this.windowFor(contents)?.id);
+  }
+
+  storeRemove(contents: WebContents, id: string): void {
+    this.extensions.remove(this.homeProfile(contents), id, this.windowFor(contents)?.id);
+  }
+
+  storeOptions(contents: WebContents, id: string): void {
+    this.extensions.openOptions(this.homeProfile(contents), id);
+  }
+
+  /** The Chrome Web Store's own page for one, in the store's tab. */
+  storeOpenOriginal(contents: WebContents, id: string): void {
+    const nodeId = this.tabs.nodeFor(contents);
+    if (nodeId) this.store.dispatch({ t: 'tab.navigate', nodeId, url: `https://chromewebstore.google.com/detail/${id}` });
   }
 
   /** Inicio's box, asking: the assistant's panel opens beside it with the question. */

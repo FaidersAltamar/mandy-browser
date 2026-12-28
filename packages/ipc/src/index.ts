@@ -652,6 +652,52 @@ export interface ExtensionsBarState {
 /** How an install went. */
 export type InstallResult = { ok: true; name: string } | { ok: false; error: string; canceled?: true };
 
+/** An extension in Mandy's store (chord://home#extensiones), as the Chrome Web Store lists it. Images are chord:// addresses. */
+export interface StoreItem {
+  id: string;
+  name: string;
+  icon: string | null;
+  /** Out of 5; null with no ratings. */
+  rating: number | null;
+  ratings: number;
+  users: number;
+  summary: string;
+  /** The store's category, `productivity/tools`. */
+  category: string | null;
+  installed: boolean;
+}
+
+/** One extension's page in Mandy's store. */
+export interface StoreDetail extends StoreItem {
+  description: string;
+  banner: string | null;
+  screenshots: string[];
+  developer: string | null;
+  website: string | null;
+  version: string | null;
+  /** Milliseconds since 1970. */
+  updated: number | null;
+  size: string | null;
+  languages: string[];
+  /** What it would be able to do, in words (its manifest, before you're asked for real). */
+  permissions: string[];
+  related: StoreItem[];
+}
+
+/** An extension installed in the store page's profile. */
+export interface StoreInstalled {
+  id: string;
+  name: string;
+  version: string;
+  description: string;
+  /** PNG data URL. */
+  icon: string | null;
+  hasOptions: boolean;
+  source: 'store' | 'unpacked';
+}
+
+const storeCategory = z.string().regex(/^[a-z_]{3,30}\/[a-z_]{2,30}$/);
+
 const extensionId = z.string().regex(/^[a-p]{32}$/);
 
 /** A page to read aloud (Listen to this page): its text, a paragraph a line, and its language when it says. */
@@ -2477,6 +2523,21 @@ export const invokeChannels = {
   /** Inicio's box, asked of the assistant: its panel opens in this window and the question goes. */
   'home:ask': { roles: ['home'], request: z.strictObject({ text: z.string().min(1).max(4000) }), response: z.void() },
   'home:importData': { roles: ['home'], request: z.void(), response: z.void() },
+  /** Mandy's store: a search, a category, or (neither) the store's featured ones. */
+  'store:list': {
+    roles: ['home'],
+    request: z.strictObject({ query: z.string().max(200), category: storeCategory.nullable() }),
+    response: z.custom<StoreItem[]>(),
+  },
+  'store:detail': { roles: ['home'], request: z.strictObject({ id: extensionId }), response: z.custom<StoreDetail | null>() },
+  /** The extensions in this page's chord's profile. */
+  'store:installed': { roles: ['home'], request: z.void(), response: z.custom<StoreInstalled[]>() },
+  /** Into this page's chord's profile, asking first in its window (what it can do, as Chrome does). */
+  'store:install': { roles: ['home'], request: z.strictObject({ id: extensionId }), response: z.custom<InstallResult>() },
+  'store:remove': { roles: ['home'], request: z.strictObject({ id: extensionId }), response: z.void() },
+  'store:options': { roles: ['home'], request: z.strictObject({ id: extensionId }), response: z.void() },
+  /** The Chrome Web Store's own page for one, in this tab. */
+  'store:openOriginal': { roles: ['home'], request: z.strictObject({ id: extensionId }), response: z.void() },
   'activity:list': {
     roles: ['home'],
     request: z.strictObject({ query: z.string().max(200), status: z.enum(['all', 'live', 'done', 'failed']), limit: z.number().int().min(1).max(500) }),
@@ -2730,6 +2791,7 @@ export const invokeChannels = {
   'reader:close': { roles: ['reader'], request: z.void(), response: z.void() },
   /** Open a web link from Settings (About, help) in a new tab of the last-used window. */
   'settings:openUrl': { roles: ['internal'], request: z.strictObject({ url: z.url({ protocol: /^https$/ }) }), response: z.void() },
+  'settings:openStore': { roles: ['internal'], request: z.void(), response: z.void() },
 } as const satisfies Record<string, { roles: readonly Role[]; request: z.ZodType; response: z.ZodType; maxBinaryBytes?: number }>;
 
 /** Main → renderer events (`webContents.send`). */
@@ -2777,6 +2839,8 @@ interface EventPayloads {
   /** The agents' sessions changed: the home page lists them again. */
   'activity:changed': null;
   'schedules:changed': null;
+  /** Extensions were added, removed or updated: the store marks what's installed again. */
+  'store:changed': null;
   'mini:state': MiniState;
   'devtools:bar': DevtoolsBar;
   /** Main closed this opening of the overlay itself (Peek, by Esc in its page, ⌘W, or Open in Today). */
@@ -3074,6 +3138,8 @@ export interface SettingsApi {
     /** Settings → Assistant → Dictation. */
     speechModels: SpeechModelsApi;
     openUrl(url: string): Promise<void>;
+    /** Settings → Extensions: Mandy's extension store, on the home page. */
+    openStore(): Promise<void>;
     /** Settings → Privacy → Safe Browsing: available in this build, and how its lists are doing. */
     safeBrowsing(): Promise<SafeBrowsingStatus>;
     /** Settings → Privacy → Block ads and trackers: the lists on this computer. */
@@ -3285,6 +3351,16 @@ export interface HomeApi {
     run(id: string): Promise<void>;
     seen(id: string | null): Promise<void>;
     dismiss(id: string): Promise<void>;
+  };
+  store: {
+    list(query: string, category: string | null): Promise<StoreItem[]>;
+    detail(id: string): Promise<StoreDetail | null>;
+    installed(): Promise<StoreInstalled[]>;
+    install(id: string): Promise<InstallResult>;
+    remove(id: string): Promise<void>;
+    options(id: string): Promise<void>;
+    openOriginal(id: string): Promise<void>;
+    onChange(listener: () => void): () => void;
   };
 }
 

@@ -7,7 +7,7 @@
  * Store page, "Add to Chord" installs the extension shown.
  */
 import type { ExtensionAction, ExtensionsBarState, Rect } from '@chord/ipc';
-import { Plus, Puzzle } from 'lucide-react';
+import { Puzzle } from 'lucide-react';
 import { useEffect, useState, type MouseEvent } from 'react';
 import { inNextFrame } from '../shared/frames';
 import { api } from './api';
@@ -85,26 +85,14 @@ function PuzzleButton() {
   );
 }
 
-function AddButton({ bar }: { bar: ExtensionsBarState }) {
-  if (!bar.offer) return null;
-  const busy = bar.installing === bar.offer.id;
-  return (
-    <button type="button" className={styles.add} disabled={busy} onClick={() => bar.offer && void api.extensions.install(bar.offer.id)}>
-      <Plus size={14} strokeWidth={2.25} aria-hidden />
-      {busy ? 'Agregando…' : 'Agregar a Mandy'}
-    </button>
-  );
-}
-
-/** Whether there's anything to show: extensions in this profile, or a Web Store page to add one from. */
-const hasExtensionsUi = (bar: ExtensionsBarState) => bar.installed > 0 || bar.offer !== null;
+/** Whether there's anything to show: extensions in this profile (the Web Store's pages offer Mandy's store with a banner instead). */
+const hasExtensionsUi = (bar: ExtensionsBarState) => bar.installed > 0;
 
 /** The sidebar's shelf: pinned buttons, then the puzzle piece at the end. */
 export function ExtensionsShelf({ bar }: { bar: ExtensionsBarState }) {
   if (!hasExtensionsUi(bar)) return null;
   return (
     <div className={styles.shelf} role="toolbar" aria-label="Extensiones" data-placement="sidebar">
-      <AddButton bar={bar} />
       {bar.actions
         .filter((a) => a.pinned)
         .map((action) => (
@@ -125,7 +113,6 @@ export function ExtensionButtons({ bar, puzzleOnly }: { bar: ExtensionsBarState;
   if (!hasExtensionsUi(bar)) return null;
   return (
     <div className={styles.group} role="toolbar" aria-label="Extensiones" data-placement="bar">
-      <AddButton bar={bar} />
       {!puzzleOnly &&
         bar.actions
           .filter((a) => a.pinned)

@@ -241,6 +241,7 @@ const ACTIONS: { action: ActionId; title: string; words: string; when?: (state: 
   },
   { action: 'app.home', title: 'Inicio', words: 'home start new tab page inicio portada página pagina' },
   { action: 'app.agentActivity', title: 'Actividad de agentes', words: 'agents activity history cockpit mission control actividad agentes historial sesiones' },
+  { action: 'app.extensionStore', title: 'Tienda de extensiones', words: 'extensions store web store chrome add-ons plugins install tienda extensiones complementos instalar' },
   { action: 'app.scheduledTasks', title: 'Tareas programadas', words: 'scheduled tasks schedule automation recurring tareas programadas programar automatizar' },
   { action: 'tab.next', title: 'Pestaña siguiente', words: 'next tab down siguiente pestaña pestana abajo' },
   { action: 'tab.previous', title: 'Pestaña anterior', words: 'previous tab up anterior pestaña pestana arriba' },

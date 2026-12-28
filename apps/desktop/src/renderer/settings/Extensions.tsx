@@ -1,18 +1,16 @@
 /**
- * Settings → Extensions (ARCHITECTURE.md §12): add an extension from the
- * Chrome Web Store, see what's installed, open an extension's options, and
+ * Settings → Extensions (ARCHITECTURE.md §12): open Mandy's extension store,
+ * add an extension by its link, see what's installed, open an extension's options, and
  * remove one. Removing asks a second time in place, never in a dialog.
  */
 import { DEFAULT_SETTINGS, type ExtensionButtons } from '@chord/core';
 import type { ExtensionInfo, SettingsSnapshot } from '@chord/ipc';
-import { Puzzle, RefreshCw } from 'lucide-react';
+import { Puzzle, RefreshCw, Store } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
 import { api } from './api';
 import { Row, SectionHeader, Segmented } from './controls';
 import styles from './Extensions.module.css';
 import settingsStyles from './Settings.module.css';
-
-const WEB_STORE_URL = 'https://chromewebstore.google.com/category/extensions';
 
 type Status = { kind: 'idle' } | { kind: 'busy'; text: string } | { kind: 'done'; text: string } | { kind: 'error'; text: string };
 
@@ -177,14 +175,18 @@ export function ExtensionsSection({ snapshot }: { snapshot: SettingsSnapshot }) 
       </div>
 
       <h2 className={settingsStyles.groupTitle}>Agregar una extensión</h2>
-      <AddExtension />
-      <p className={styles.hint}>
-        Encuentra una en{' '}
-        <button type="button" className={styles.link} onClick={() => void api.settings.openUrl(WEB_STORE_URL)}>
-          Chrome Web Store
+      <div className={styles.storeCard}>
+        <Store size={20} aria-hidden />
+        <p>
+          <strong>Tienda de extensiones de Mandy</strong>
+          Busca entre todas las extensiones de Chrome Web Store, mira qué permisos piden e instálalas con un clic.
+        </p>
+        <button type="button" className={styles.primary} onClick={() => void api.settings.openStore()}>
+          Abrir la tienda
         </button>
-        . En la página de una extensión ahí, “Agregar a Mandy” aparece junto a tus botones de extensiones; o pega su enlace aquí.
-      </p>
+      </div>
+      <AddExtension />
+      <p className={styles.hint}>¿Ya tienes el enlace o el ID de una extensión? Pégalo aquí arriba.</p>
 
       <div className={styles.listHead}>
         <h2 className={settingsStyles.groupTitle}>Instaladas</h2>

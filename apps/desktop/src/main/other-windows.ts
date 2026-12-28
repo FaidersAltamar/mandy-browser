@@ -44,6 +44,7 @@ const WITH_A_PAGE: Record<ActionId, Elsewhere> = {
   'app.home': 'app',
   'app.agentActivity': 'app',
   'app.scheduledTasks': 'app',
+  'app.extensionStore': 'app',
   'app.quit': 'app',
   'tab.new': 'app',
   'window.new': 'app',

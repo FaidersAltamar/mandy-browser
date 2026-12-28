@@ -83,10 +83,11 @@ export type ActionId =
   | 'page.viewSource'
   | 'app.settings'
   | 'app.history'
-  /** Mandy's home page (chord://home) and its other two pages. */
+  /** Mandy's home page (chord://home) and its other pages. */
   | 'app.home'
   | 'app.agentActivity'
   | 'app.scheduledTasks'
+  | 'app.extensionStore'
   /** The page in front: on your phone (a QR code), read aloud, translated, pointed at for the assistant, watched for changes. */
   | 'page.qr'
   | 'page.listen'
@@ -215,6 +216,7 @@ export const SHORTCUTS: readonly Shortcut[] = [
   s('app.home', 'Inicio', 'page-first', []),
   s('app.agentActivity', 'Actividad de agentes', 'page-first', []),
   s('app.scheduledTasks', 'Tareas programadas', 'page-first', []),
+  s('app.extensionStore', 'Tienda de extensiones', 'page-first', []),
   s('page.qr', 'Abrir en el teléfono', 'page-first', []),
   s('page.listen', 'Escuchar esta página', 'page-first', []),
   s('page.translate', 'Traducir esta página', 'page-first', []),

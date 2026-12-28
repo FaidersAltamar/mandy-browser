@@ -1,6 +1,6 @@
 /**
- * Mandy's home page's preload (chord://home): Inicio's sites and box, the agents' activity, and scheduled tasks. It
- * sees its chord's look. Nothing else.
+ * Mandy's home page's preload (chord://home): Inicio's sites and box, the agents' activity, scheduled tasks, and the
+ * extension store. It sees its chord's look. Nothing else.
  */
 import type { HomeApi } from '@chord/ipc';
 import { contextBridge } from 'electron';
@@ -34,6 +34,16 @@ const api: HomeApi = {
     run: (id) => invoke('schedules:run', { id }),
     seen: (id) => invoke('schedules:seen', { id }),
     dismiss: (id) => invoke('schedules:dismiss', { id }),
+  },
+  store: {
+    list: (query, category) => invoke('store:list', { query, category }),
+    detail: (id) => invoke('store:detail', { id }),
+    installed: () => invoke('store:installed'),
+    install: (id) => invoke('store:install', { id }),
+    remove: (id) => invoke('store:remove', { id }),
+    options: (id) => invoke('store:options', { id }),
+    openOriginal: (id) => invoke('store:openOriginal', { id }),
+    onChange: (listener) => subscribe('store:changed', () => listener()),
   },
 };
 

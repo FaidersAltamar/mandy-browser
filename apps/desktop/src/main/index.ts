@@ -111,7 +111,8 @@ import { foldersInUse, launchProfiles, migratePartitions, partitionFsFailingFor 
 import { ProxyAlerts, proxyStatus, type ProxyChord } from './proxy-alerts';
 import { platform, systemInfo, uiScale } from './platform';
 import { devtoolsPartition } from './devtools';
-import { handleChordProtocol, serveAssistantImages, serveReaderImages } from './protocol';
+import { handleChordProtocol, serveAssistantImages, serveReaderImages, serveStoreImages } from './protocol';
+import { ExtensionStore } from './extension-store';
 import { registerSchemes } from './schemes';
 import { appBadgeShown, watchAppBadge } from './app-badge';
 import { SAFE_BROWSING_KEY } from './safe-browsing/key';
@@ -714,6 +715,7 @@ function registerIpc(): void {
     arch: process.arch,
   }));
   handle('settings:openUrl', ({ url }) => browser!.openUrlInLastWindow(url));
+  handle('settings:openStore', () => browser!.showHome('extensiones'));
   handle('settings:saveTheme', ({ theme }) => browser!.store.dispatch({ t: 'theme.save', theme }));
   handle('settings:deleteTheme', ({ id }) => browser!.store.dispatch({ t: 'theme.delete', id }));
   handle('settings:copyText', ({ text }) => clipboard.writeText(text));
@@ -1044,6 +1046,13 @@ function registerIpc(): void {
   handle('home:go', ({ text }, sender) => browser!.homeGo(sender, text));
   handle('home:ask', ({ text }, sender) => browser!.homeAsk(sender, text));
   handle('home:importData', (_request, sender) => browser!.openSettingsFrom('data', browser!.windowFor(sender)));
+  handle('store:list', ({ query, category }, sender) => browser!.storeList(sender, query, category));
+  handle('store:detail', ({ id }, sender) => browser!.storeDetail(sender, id));
+  handle('store:installed', (_request, sender) => browser!.storeInstalled(sender));
+  handle('store:install', ({ id }, sender) => browser!.storeInstall(sender, id));
+  handle('store:remove', ({ id }, sender) => browser!.storeRemove(sender, id));
+  handle('store:options', ({ id }, sender) => browser!.storeOptions(sender, id));
+  handle('store:openOriginal', ({ id }, sender) => browser!.storeOpenOriginal(sender, id));
   handle('activity:list', async ({ query, status, limit }) => (activity ? activity.list(query, status, limit) : []));
   handle('activity:get', async ({ id }) => (activity ? activity.get(id) : null));
   handle('activity:shot', async ({ id, n }) => (activity ? activity.shot(id, n) : null));
@@ -1632,6 +1641,14 @@ if (!app.requestSingleInstanceLock()) {
     });
     browser.applyAppMenu();
     serveReaderImages((url) => browser!.readers.image(url));
+    const extensionStore = new ExtensionStore({
+      fetch: async (url, init) => {
+        await proxies.ready(session.defaultSession);
+        return net.fetch(url, init);
+      },
+    });
+    browser.extensionStore = extensionStore;
+    serveStoreImages((url) => extensionStore.image(url));
     // Settings → Appearance → Color scheme is Chromium's own theme source, so web pages'
     // prefers-color-scheme follows it, as in Chrome. Development's CHORD_APPEARANCE wins.
     const followScheme = () => {

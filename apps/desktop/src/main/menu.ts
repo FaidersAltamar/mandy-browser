@@ -131,6 +131,7 @@ export function buildAppMenu(run: (action: ActionId, window?: BaseWindow) => voi
           item('Inicio', 'app.home'),
           item('Actividad de agentes', 'app.agentActivity'),
           item('Tareas programadas', 'app.scheduledTasks'),
+          item('Tienda de extensiones', 'app.extensionStore'),
           { type: 'separator' },
           item('Cerrar pestaña', 'tab.close'),
           item('Cerrar ventana', 'window.close'),

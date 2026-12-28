@@ -57,10 +57,17 @@ export function serveReaderImages(serve: (url: string) => Promise<Response>): vo
   readerImages = serve;
 }
 
+/** The extension store's images on the home page (extension-store.ts), from Google's image host only. */
+let storeImages: ((url: string) => Promise<Response>) | null = null;
+export function serveStoreImages(serve: (url: string) => Promise<Response>): void {
+  storeImages = serve;
+}
+
 export function handleChordProtocol(ses: Session): void {
   ses.protocol.handle(CHORD_SCHEME, async (request) => {
     const reader = request.url.startsWith(`${CHORD_SCHEME}://reader/`);
     if (reader && request.url.startsWith(`${CHORD_SCHEME}://reader/image/`)) return readerImages ? readerImages(request.url) : new Response('Not found', { status: 404 });
+    if (request.url.startsWith(`${CHORD_SCHEME}://home/store-image/`)) return storeImages ? storeImages(request.url) : new Response('Not found', { status: 404 });
     if (request.url.startsWith(`${CHORD_SCHEME}://shell/assistant-image/`)) return assistantImages ? assistantImages(request.url) : new Response('Not found', { status: 404 });
     const file = resolveChordUrl(request.url, rendererRoot);
     if (!file) return new Response('Not found', { status: 404 });

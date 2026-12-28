@@ -281,6 +281,10 @@ const AUDITED: Record<string, [Site['kind'], string, string][]> = {
   'ad-blocking/service.ts': [['fetch', '(await this.session())', 'filter lists, through its own session, no credentials: no page of yours or an agent’s']],
   'agents/pickers.ts': [['debugger', 'debug', "an agent tab's debugger, attached for the tab's life: it's what arms the Fetch hold"]],
   'assistant/service.ts': [['fetch', 'net', 'a file you attached, read from disk (file: URL): no network']],
+  'extension-store.ts': [
+    ['fetch', 'this.options', "the extension store's images of Chrome Web Store's listings: no cookies, image types only, 4 MB at most"],
+    ['fetch', 'this.options', "the extension store's pages of Chrome Web Store: no cookies, 6 MB at most, for the home page's Extensiones only"],
+  ],
   'extension-page.ts': [['debugger', 'contents.debugger', "an extension's hidden page of Chord's own, for one call: never a tab, yours or an agent's"]],
   'control/deep.ts': [['debugger', 'debug', "the assistant's deep read, through the tab's debugger queue (debugger-queue.ts); detached unless another client had it"]],
   'control/diagnostics.ts': [['debugger', 'debug', "page_diagnostics' read: Log and Runtime only, let go after the read"]],
@@ -322,6 +326,7 @@ const AUDITED: Record<string, [Site['kind'], string, string][]> = {
   ],
   'index.ts': [
     ['fetch', 'playerFetchSession', "Chord Player's updates: its own in-memory session, no cookies"],
+    ['fetch', 'net', "the extension store's reads of Chrome Web Store (extension-store.ts): no cookies, never from a tab"],
     ['fetch', 'net', "the E2E hook's fetch (CHORD_E2E only)"],
   ],
   'media.ts': [

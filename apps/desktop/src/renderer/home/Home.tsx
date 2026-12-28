@@ -1,10 +1,10 @@
 /**
  * Mandy's home page (chord://home): what a new tab opens on. Inicio greets you, takes an address, a search or a
  * question for the assistant, and shows the sites you visit most; Actividad is what outside agents did, step by step;
- * Tareas are the assistant's scheduled tasks and what they found.
+ * Tareas are the assistant's scheduled tasks and what they found; Extensiones is Mandy's extension store.
  */
 import type { HomeSite, HomeSnapshot, ScheduledResult, SystemInfo } from '@chord/ipc';
-import { ArrowRight, Bot, CalendarClock, Download, House, Search, Sparkles } from 'lucide-react';
+import { ArrowRight, Bot, CalendarClock, Download, House, Puzzle, Search, Sparkles } from 'lucide-react';
 import { useEffect, useState, type CSSProperties } from 'react';
 import { ChordMark } from '../shared/ChordMark';
 import { Favicon } from '../shared/Favicon';
@@ -13,18 +13,21 @@ import { chordStyle, useRootColorScheme } from '../shared/theme';
 import { ActivityView } from './Activity';
 import { api } from './api';
 import styles from './Home.module.css';
+import { StoreView } from './Store';
 import { TasksView } from './Tasks';
 
-type Route = 'inicio' | 'actividad' | 'tareas';
+type Route = 'inicio' | 'actividad' | 'tareas' | 'extensiones';
 
 const ROUTES: { id: Route; label: string; title: string; icon: typeof House }[] = [
   { id: 'inicio', label: 'Inicio', title: 'Inicio', icon: House },
   { id: 'actividad', label: 'Actividad de agentes', title: 'Actividad de agentes', icon: Bot },
   { id: 'tareas', label: 'Tareas programadas', title: 'Tareas programadas', icon: CalendarClock },
+  { id: 'extensiones', label: 'Extensiones', title: 'Tienda de extensiones', icon: Puzzle },
 ];
 
 function routeOf(hash: string): Route {
   const id = decodeURIComponent(hash.replace(/^#/, ''));
+  if (id === 'extensiones' || id.startsWith('extensiones/')) return 'extensiones';
   return id === 'actividad' || id === 'tareas' ? id : 'inicio';
 }
 
@@ -64,6 +67,7 @@ export function HomePage({ info: infoSource, snapshot: snapshotSource }: { info:
       {route === 'inicio' && <Inicio snapshot={snapshot} appearance={appearance} go={go} />}
       {route === 'actividad' && <ActivityView agentsOn={snapshot.agents} />}
       {route === 'tareas' && <TasksView />}
+      {route === 'extensiones' && <StoreView />}
     </div>
   );
 }

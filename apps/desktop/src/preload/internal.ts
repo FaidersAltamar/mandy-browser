@@ -43,6 +43,7 @@ const api: SettingsApi = {
     restartToUpdate: () => invoke('update:restart'),
     about: () => invoke('settings:about'),
     openUrl: (url) => invoke('settings:openUrl', { url }),
+    openStore: () => invoke('settings:openStore'),
     safeBrowsing: () => invoke('safeBrowsing:status'),
     adBlocking: () => invoke('adBlocking:status'),
     retryAdBlocking: (profileId) => invoke('adBlocking:retry', { profileId }),
