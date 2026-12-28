@@ -567,7 +567,7 @@ export function ChordSwitcher({
   windowId: string;
   info: SystemInfo;
   pill: Transition;
-  /** The footer's left slot (the Downloads button), opposite New chord so the switcher stays centered. */
+  /** The footer's controls (Settings, Archive, Downloads, the page's tools), in their own row above the spaces. */
   leading: ReactNode;
   /** Null in a private window, which can't make chords. */
   onCreate: (() => void) | null;
@@ -621,37 +621,41 @@ export function ChordSwitcher({
   }, [current, chords.length]);
   return (
     <footer className={styles.footer}>
-      {leading}
-      <div
-        ref={(el) => {
-          strip.current = el;
-          return roving.ref(el);
-        }}
-        className={styles.switcher}
-        role="tablist"
-        aria-label="Espacios"
-        aria-orientation="horizontal"
-        onKeyDown={roving.onKeyDown}
-        data-fade={fade}
-        // A mouse wheel scrolls up and down; turn that into sideways movement here.
-        onWheel={(e) => {
-          if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) strip.current?.scrollBy({ left: e.deltaY });
-        }}
-      >
-        {chords.map((chord, index) => (
-          <ChordButton
-            key={chord.id}
-            chord={chord}
-            selected={chord.id === current}
-            unread={unread.has(chord.id)}
-            keys={gotoKeys(index, info, state.settings.shortcuts)}
-            info={info}
-            pill={pill}
-            windowId={windowId}
-          />
-        ))}
+      <div className={styles.footerTools} role="group" aria-label="Controles">
+        {leading}
       </div>
-      {onCreate ? <NewMenu info={info} overrides={state.settings.shortcuts} onCreate={onCreate} /> : <span className={styles.iconButton} aria-hidden />}
+      <div className={styles.spacesDock}>
+        <div
+          ref={(el) => {
+            strip.current = el;
+            return roving.ref(el);
+          }}
+          className={styles.switcher}
+          role="tablist"
+          aria-label="Espacios"
+          aria-orientation="horizontal"
+          onKeyDown={roving.onKeyDown}
+          data-fade={fade}
+          // A mouse wheel scrolls up and down; turn that into sideways movement here.
+          onWheel={(e) => {
+            if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) strip.current?.scrollBy({ left: e.deltaY });
+          }}
+        >
+          {chords.map((chord, index) => (
+            <ChordButton
+              key={chord.id}
+              chord={chord}
+              selected={chord.id === current}
+              unread={unread.has(chord.id)}
+              keys={gotoKeys(index, info, state.settings.shortcuts)}
+              info={info}
+              pill={pill}
+              windowId={windowId}
+            />
+          ))}
+        </div>
+        {onCreate ? <NewMenu info={info} overrides={state.settings.shortcuts} onCreate={onCreate} /> : <span className={styles.iconButton} aria-hidden />}
+      </div>
     </footer>
   );
 }

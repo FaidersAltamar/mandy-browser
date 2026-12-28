@@ -1148,12 +1148,33 @@ kbd {
 
 /* ---------- Footer ---------- */
 
+/*
+ * Two rows that read differently: the browser's controls (plain gray icons, left), and below them the spaces, in a
+ * tray of their own with their + so their colored icons aren't taken for more buttons.
+ */
 .footer {
   display: flex;
   flex: none;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding-block: var(--space-1) var(--space-2);
+}
+
+.footerTools {
+  display: flex;
   gap: var(--space-1);
   align-items: center;
-  block-size: var(--size-footer);
+  padding-inline: var(--space-1);
+}
+
+.spacesDock {
+  display: flex;
+  gap: var(--space-1);
+  align-items: center;
+  padding: var(--space-1);
+  border-radius: var(--radius-full);
+  background: var(--color-item-hover);
+  box-shadow: inset 0 0 0 var(--size-hairline) var(--color-divider);
 }
 
 /* ---------- Toasts ---------- */
@@ -1671,7 +1692,7 @@ kbd {
 
 /*
  * The chord switcher: each chord's icon in its own accent; the current one sits on a raised pill.
- * Centered while the chords fit; past that it scrolls sideways (wheel or trackpad), with no scrollbar.
+ * From the start of the tray while the chords fit; past that it scrolls sideways (wheel or trackpad), with no scrollbar.
  */
 .switcher {
   --fade: var(--space-4);
@@ -1680,7 +1701,7 @@ kbd {
   flex: 1;
   gap: var(--space-1);
   align-items: center;
-  justify-content: safe center;
+  justify-content: safe start;
   min-inline-size: 0;
   overflow: auto hidden;
   overscroll-behavior-x: contain;
