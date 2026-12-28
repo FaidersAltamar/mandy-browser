@@ -795,6 +795,12 @@ kbd {
   content: 'Mover aquí';
 }
 
+/* Held over that folder: only its plate, so the folder's name and "Mover aquí" read through it. */
+.item[data-going-in] > *,
+.favoriteItem[data-going-in] > * {
+  opacity: 0;
+}
+
 /* Shown while dragging when nothing is pinned yet. */
 .pinZone {
   display: grid;
@@ -879,6 +885,22 @@ kbd {
 
 .item[data-drop-into] .folderEmpty {
   visibility: hidden;
+}
+
+/* A dropped row's picture on its way to another list or folder (landing.ts); the row keeps its place there, unseen. */
+.landing {
+  position: fixed;
+  z-index: var(--z-drag);
+  margin: 0;
+  background: var(--color-item-active-bg);
+  box-shadow: var(--shadow-lift);
+  backdrop-filter: blur(0.5rem);
+  list-style: none;
+  pointer-events: none;
+}
+
+.item[data-landing] {
+  opacity: 0;
 }
 
 /* Renaming: laid over the folder's title (the row's padding, chevron, glyph and gaps come before it). */

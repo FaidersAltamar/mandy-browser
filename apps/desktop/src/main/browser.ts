@@ -177,7 +177,7 @@ import { liveOf, Peeks } from './peek';
 import type { Going } from './agents/chords';
 import { noLongerShared, sharesEnded } from './agents/shares';
 import { AgentPages } from './agents/agent-pages';
-import { buildAgentTabMenu, buildAppMenu, buildChordMenu, buildFavoriteMenu, buildFolderMenu, buildSplitMenu, buildTabMenu, OPTIONS_MENU_WIDTH, type AgentShareMenu } from './menu';
+import { buildAgentTabMenu, buildAppMenu, buildChordMenu, buildFavoriteMenu, buildFolderMenu, buildSplitMenu, buildTabMenu, OPTIONS_MENU_WIDTH, type AgentShareMenu, type FolderMoves } from './menu';
 import { AppLinks, type AppLinksDeps } from './app-links/broker';
 import { handedOver } from './load-gate';
 import type { PermissionBroker } from './permissions';
@@ -3699,6 +3699,38 @@ export class Browser {
     this.windowFor(contents)?.popupMenu(this.appMenu, anchor, OPTIONS_MENU_WIDTH);
   }
 
+  /** For a row's menu: its chord's other folders, never itself nor one inside it, and the way out of its own. */
+  private folderMoves(nodeId: NodeId): FolderMoves {
+    const state = this.store.state;
+    const node = nodeOf(state, nodeId);
+    const folders: FolderMoves['folders'] = [];
+    if (!node || isPrivateChord(state, node.chordId)) return { folders, moveInto: () => {}, moveOut: null };
+    const walk = (parentId: NodeId | null, depth: number) => {
+      for (const child of children(state, node.chordId, 'pinned', parentId)) {
+        if (child.kind !== 'folder' || child.id === nodeId) continue;
+        if (child.id !== node.parentId) folders.push({ id: child.id, title: child.title, depth });
+        walk(child.id, depth + 1);
+      }
+    };
+    walk(null, 0);
+    const parent = node.parentId ? nodeOf(state, node.parentId) : undefined;
+    return {
+      folders,
+      moveInto: (folderId) => {
+        this.store.dispatch({ t: 'folder.toggle', nodeId: folderId, collapsed: false });
+        this.store.dispatch({ t: 'node.move', nodeId, section: 'pinned', index: Number.MAX_SAFE_INTEGER, parentId: folderId });
+      },
+      // Right after the folder.
+      moveOut:
+        parent?.kind === 'folder'
+          ? () => {
+              const at = children(this.store.state, parent.chordId, 'pinned', parent.parentId).findIndex((n) => n.id === parent.id);
+              this.store.dispatch({ t: 'node.move', nodeId, section: 'pinned', index: at + 1, parentId: parent.parentId });
+            }
+          : null,
+    };
+  }
+
   openTabMenu(contents: WebContents, nodeId: NodeId, at: { x: number; y: number }): void {
     const w = this.windowFor(contents);
     const node = nodeOf(this.store.state, nodeId);
@@ -3711,6 +3743,7 @@ export class Browser {
           rename: () => send(w.shell.webContents, 'sidebar:rename', { nodeId }),
           newTabInside: () => w.openOverlay('new', '', null, 'shell', undefined, undefined, nodeId),
           newFolderInside: () => this.createFolder(w, node.chordId, null, nodeId),
+          folderMoves: this.folderMoves(nodeId),
           delete: () => this.deleteFolder(w, nodeId),
         }),
         { ...at, width: 0, height: 0 },
@@ -3725,6 +3758,7 @@ export class Browser {
           pinned,
           canPin: !isPrivateChord(this.store.state, node.chordId),
           togglePin: () => first && this.store.dispatch({ t: pinned ? 'tab.unpin' : 'tab.pin', nodeId: first.id }),
+          folderMoves: this.folderMoves(nodeId),
           separate: () => this.separateSplit(w, nodeId),
           close: () =>
             this.closeTabs(
@@ -3781,6 +3815,8 @@ export class Browser {
         close: () => this.yours({ t: 'tab.close', windowId: w.id, nodeId }, w),
         addFavorite: this.canFavorite(tab) ? () => this.store.dispatch({ t: 'favorite.add', favoriteId: uuidv7(), nodeId }) : null,
         newFolder: () => this.createFolder(w, tab.chordId, nodeId),
+        // A split's tabs go together, as its row does.
+        folderMoves: this.folderMoves(ownSplit?.id ?? nodeId),
         openInSplit: canSplit && shown ? () => this.store.dispatch({ t: 'split.add', windowId: w.id, withId: shown.id, nodeId }) : null,
         splitHidden: Boolean(tab.sandbox),
         removeFromSplit: ownSplit ? () => this.store.dispatch({ t: 'split.remove', nodeId }) : null,

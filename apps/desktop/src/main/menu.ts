@@ -302,7 +302,26 @@ export function buildChordMenu(a: ChordMenuActions): Menu {
   ]);
 }
 
+/** The folders a row can go in, and out of the one it's in (null when it isn't in one). */
+export interface FolderMoves {
+  /** In the sidebar's order; `depth` is how deep the folder is. */
+  folders: { id: string; title: string; depth: number }[];
+  moveInto(folderId: string): void;
+  moveOut: (() => void) | null;
+}
+
+/** What dragging the row to a folder does, for whoever doesn't drag. */
+function folderItems(a: FolderMoves): MenuItemConstructorOptions[] {
+  return [
+    ...(a.folders.length > 0
+      ? [{ label: 'Mover a carpeta', submenu: a.folders.map((f) => ({ label: `${'    '.repeat(f.depth)}${f.title.replaceAll('&', '&&')}`, click: () => a.moveInto(f.id) })) }]
+      : []),
+    ...(a.moveOut ? [{ label: 'Sacar de la carpeta', click: () => a.moveOut?.() }] : []),
+  ];
+}
+
 export interface TabMenuActions {
+  folderMoves: FolderMoves;
   url: string;
   pinned: boolean;
   /** False in a private window, where nothing pins. */
@@ -379,6 +398,7 @@ export function buildTabMenu(a: TabMenuActions): Menu {
     { label: 'Agregar a favoritos', enabled: a.addFavorite !== null, click: () => a.addFavorite?.() },
     // A folder pins its tabs, so it goes where pinning does.
     { label: 'Nueva carpeta con la pestaña', enabled: a.canPin, click: a.newFolder },
+    ...folderItems(a.folderMoves),
     { label: 'Mover a', enabled: moveTo.length > 0, submenu: moveTo.length > 0 ? moveTo : [{ label: 'No hay otros espacios', enabled: false }] },
     { type: 'separator' },
     ...(a.removeFromSplit
@@ -416,23 +436,25 @@ export function buildAgentTabMenu(a: { url: string; copyLink(): void; reload(): 
 }
 
 /** Right-click on a folder row. */
-export function buildFolderMenu(a: { collapsed: boolean; toggle(): void; rename(): void; newTabInside(): void; newFolderInside(): void; delete(): void }): Menu {
+export function buildFolderMenu(a: { collapsed: boolean; toggle(): void; rename(): void; newTabInside(): void; newFolderInside(): void; folderMoves: FolderMoves; delete(): void }): Menu {
   return Menu.buildFromTemplate([
     { label: a.collapsed ? 'Abrir carpeta' : 'Cerrar carpeta', click: a.toggle },
     { label: 'Cambiar nombre', click: a.rename },
     { type: 'separator' },
     { label: 'Nueva pestaña dentro', click: a.newTabInside },
     { label: 'Nueva carpeta dentro', click: a.newFolderInside },
+    ...folderItems(a.folderMoves),
     { type: 'separator' },
     { label: 'Eliminar carpeta', click: a.delete },
   ]);
 }
 
 /** Right-click on a split's row in the sidebar. */
-export function buildSplitMenu(a: { pinned: boolean; canPin: boolean; togglePin(): void; separate(): void; close(): void }): Menu {
+export function buildSplitMenu(a: { pinned: boolean; canPin: boolean; togglePin(): void; folderMoves: FolderMoves; separate(): void; close(): void }): Menu {
   return Menu.buildFromTemplate([
     { label: 'Separar pestañas', accelerator: acceleratorFor('split.separate'), click: a.separate },
     { label: a.pinned ? 'Dejar de fijar vista dividida' : 'Fijar vista dividida', enabled: a.canPin, click: a.togglePin },
+    ...folderItems(a.folderMoves),
     { type: 'separator' },
     { label: a.pinned ? 'Cerrar pestañas (siguen fijadas)' : 'Cerrar vista dividida', click: a.close },
   ]);

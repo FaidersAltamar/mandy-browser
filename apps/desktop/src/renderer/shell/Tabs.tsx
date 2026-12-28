@@ -51,7 +51,7 @@ import {
 } from '@chord/core';
 import { CollisionPriority } from '@dnd-kit/abstract';
 import { pointerIntersection } from '@dnd-kit/collision';
-import { Accessibility, AutoScroller, type DragDropManager, type Draggable, type Droppable, KeyboardSensor, PointerActivationConstraints, PointerSensor } from '@dnd-kit/dom';
+import { Accessibility, AutoScroller, type DragDropManager, type Draggable, type Droppable, Feedback, KeyboardSensor, PointerActivationConstraints, PointerSensor } from '@dnd-kit/dom';
 import { DragDropProvider, useDraggable, useDragDropMonitor, useDroppable } from '@dnd-kit/react';
 import { isSortable, useSortable } from '@dnd-kit/react/sortable';
 import type { SystemInfo } from '@chord/ipc';
@@ -93,6 +93,7 @@ import { AssistantReadTabs } from './assistant-context';
 import { EdgeScroller } from './edge-scroll';
 import { useKeys } from './keys';
 import { SPLIT_DROP, splitDropFor, type SplitDrop } from './split-drop';
+import { Landing, LANDING } from './landing';
 import { usePinnedCollapsed } from './pinned-collapse';
 import { CHORD_DROP, dropsInto, flattenPinned, type Nodes, levelsFor, MAX_VISUAL_DEPTH, projectAcross, projectDrop, type Drop, type FlatRow } from './tree';
 import { useListWindow } from './useListWindow';
@@ -108,6 +109,8 @@ const todayIds = (state: State, chordId: ChordId) =>
     .map((n) => n.id);
 /** What each kind of row takes as a drop (constant, so dnd-kit sees the same options every render). */
 const ROW_ACCEPTS = ['tab', 'folder', 'split'];
+/** A folder takes favorites too: their page goes in it. */
+const FOLDER_ACCEPTS = [...ROW_ACCEPTS, 'favorite'];
 const FRAME_ACCEPTS = ['tab'];
 const FAVORITE_ACCEPTS = ['favorite', 'tab'];
 /** Hovering a closed folder this long while dragging opens it (DESIGN.md §6.5). */
@@ -183,6 +186,7 @@ export function SidebarDnd({
   onLift,
   onDragging,
   current,
+  tabMotion,
   children: content,
 }: {
   state: State;
@@ -194,6 +198,8 @@ export function SidebarDnd({
   onDragging(on: boolean, inside: boolean): void;
   /** The state as the mirror has it now, drawn or not (`mirror.get`): whether a newer one is waiting to be drawn. */
   current(): State;
+  /** How a dropped row goes to its place (Settings → Appearance, and reduced motion). */
+  tabMotion: MotionMode;
   children: ReactNode;
 }) {
   const [drag, setDrag] = useState<DragState>({ active: null, projected: null, order: null });
@@ -261,6 +267,37 @@ export function SidebarDnd({
    */
   const ended = useRef(false);
 
+  /** A row let go for another list or folder, on its way there (landing.ts), and where it was. */
+  const landing = useRef<{ flight: Landing; from: string; timer: ReturnType<typeof setTimeout> } | null>(null);
+  const placeOf = (id: string, s: State) => {
+    const node = nodeOf(s, id);
+    return node ? `${node.section} ${node.parentId ?? ''} ${node.rank}` : '';
+  };
+  const arrive = () => {
+    if (!landing.current) return;
+    const { flight, timer } = landing.current;
+    clearTimeout(timer);
+    landing.current = null;
+    flight.arrive(tabMotion === 'on');
+  };
+  const land = (source: Draggable, manager: DragDropManager) => {
+    arrive();
+    const row = source.element;
+    if (!(row instanceof HTMLElement)) return;
+    const id = String(source.id);
+    // A move main refused draws nothing: it goes back to its place after a moment.
+    landing.current = { flight: new Landing(id, row), from: placeOf(id, latest.current.state), timer: setTimeout(arrive, LET_GO_MS) };
+    // dnd-kit's own way back is for a row that stays in its list. Asked for again at the next drag's start.
+    const feedback = manager.registry.plugins.get(Feedback);
+    if (feedback) feedback.dropAnimation = null;
+  };
+  // The lists are drawn with the move, and not painted yet.
+  useLayoutEffect(() => {
+    const now = landing.current;
+    if (now && placeOf(now.flight.id, state) !== now.from) arrive();
+  }, [state]);
+  useEffect(() => () => arrive(), []);
+
   /** A closed folder right above the dragged row opens after a moment. */
   const springLoad = (folderId: string | null) => {
     if (springTimer.current?.id === folderId) return;
@@ -315,25 +352,51 @@ export function SidebarDnd({
     if (intoFolder.current) row(intoFolder.current)?.removeAttribute('data-drop-into');
     intoFolder.current = id;
     if (id) row(id)?.setAttribute('data-drop-into', '');
+    // The folder's name reads through the row held over it.
+    for (const held of document.querySelectorAll('[data-dnd-dragging]')) held.toggleAttribute('data-going-in', id !== null);
   };
-  const intoCandidate = (source: Draggable, target: Droppable, y: number): string | null => {
+  /** `y`: the pointer's place on the folder's row, from 0 (its top) to 1. */
+  const goesInto = (source: Draggable, folderId: string, y: number): string | null => {
     const id = String(source.id);
-    const folderId = String(target.id);
     const { state: s, chordId: c, drag: d } = latest.current;
     const folder = nodeOf(s, folderId);
-    const box = target.shape?.boundingRectangle;
     // One already in the folder passes it freely, on its way out.
-    if (folder?.kind !== 'folder' || folderId === id || !box?.height || source.type === 'favorite' || nodeOf(s, id)?.parentId === folderId) return null;
+    if (folder?.kind !== 'folder' || folderId === id || nodeOf(s, id)?.parentId === folderId) return null;
+    if (source.type === 'favorite') return y >= 0 && y <= 1 ? folderId : null;
     let passing: 'down' | 'up' | null = null;
     if (isSortable(source) && source.group === 'pinned') {
       const ids = orderOf(d.order, 'pinned', c, pinnedRows().map((r) => r.id));
       passing = ids.indexOf(id) < ids.indexOf(folderId) ? 'down' : 'up';
     }
-    return dropsInto((y - box.top) / box.height, passing, folder.collapsed) ? folderId : null;
+    return dropsInto(y, passing, folder.collapsed) ? folderId : null;
+  };
+  /** Inside a folder, after what it holds. It opens first, so the row has its place there when it comes. */
+  const moveInto = (nodeId: string, folderId: string): Promise<unknown> => {
+    const { state: s, chordId: c } = latest.current;
+    const folder = nodeOf(s, folderId);
+    if (folder?.kind === 'folder' && folder.collapsed) void api.state.dispatch({ t: 'folder.toggle', nodeId: folderId, collapsed: false });
+    return api.state.dispatch({ t: 'node.move', nodeId, section: 'pinned', index: childrenShared(s, c, 'pinned', folderId).length, parentId: folderId });
+  };
+  const intoCandidate = (source: Draggable, target: Droppable, y: number): string | null => {
+    const box = target.shape?.boundingRectangle;
+    return box?.height ? goesInto(source, String(target.id), (y - box.top) / box.height) : null;
+  };
+  /**
+   * The row of Pinned in the slot under the pointer, for one dragged within it: from the rows' order, as they may still be
+   * sliding there. dnd-kit doesn't look while the rows make room, so a quick move's end isn't heard. Measures the list.
+   */
+  const slotUnder = (source: Draggable, at: { x: number; y: number }): { id: string; y: number } | null => {
+    if (!isSortable(source) || source.group !== 'pinned') return null;
+    const list = source.element?.closest<HTMLElement>('[data-edge-scroll]');
+    if (!list || !holds(list, at)) return null;
+    const { drag: d, chordId: c } = latest.current;
+    const slot = (at.y - list.getBoundingClientRect().top + list.scrollTop) / size.row;
+    const id = orderOf(d.order, 'pinned', c, pinnedRows().map((r) => r.id))[Math.floor(slot)];
+    return id && id !== String(source.id) ? { id, y: slot % 1 } : null;
   };
 
   /** Within a list, the dragged row moves to where `targetId` is, and the rows between make room. */
-  const makeRoom = (source: Draggable, targetId: string, position: { initial: { x: number }; current: { x: number } }, manager: DragDropManager) => {
+  const makeRoom = (source: Draggable, targetId: string, position: { initial: { x: number }; current: { x: number } }, manager: DragDropManager, followUp = true) => {
     if (!isSortable(source)) return;
     const { state: s, chordId: c, drag: d } = latest.current;
     const section = source.group as Section;
@@ -353,7 +416,15 @@ export function SidebarDnd({
     manager.collisionObserver.disable();
     void manager.renderer.rendering
       .then(() => manager.actions.setDropTarget(source.id))
-      .finally(() => manager.collisionObserver.enable());
+      .finally(() => {
+        manager.collisionObserver.enable();
+        // The pointer may have gone on meanwhile, and stopped. Once: the slot is where it stopped, however far.
+        const under = !followUp || ended.current || section !== 'pinned' ? null : slotUnder(source, manager.dragOperation.position.current);
+        if (!under) return;
+        const into = goesInto(source, under.id, under.y);
+        markInto(into);
+        if (!into) makeRoom(source, under.id, manager.dragOperation.position, manager, false);
+      });
   };
 
   /** The Pinned rows as drawn while dragging (a dragged folder travels closed). */
@@ -433,12 +504,17 @@ export function SidebarDnd({
           // A few pixels of travel before a drag starts, so clicks stay clicks.
           PointerSensor.configure({ activationConstraints: () => [new PointerActivationConstraints.Distance({ value: 4 })] }),
         ]}
-        onDragStart={(event) => {
+        onDragStart={(event, manager) => {
           const source = event.operation.source;
           if (!source) return;
           ended.current = false;
+          const feedback = manager.registry.plugins.get(Feedback);
+          if (feedback) feedback.dropAnimation = undefined;
           const type = source.type === 'folder' || source.type === 'favorite' || source.type === 'split' ? source.type : 'tab';
-          setDrag({ active: { id: String(source.id), type, member: type === 'tab' && !isSortable(source) }, projected: null, order: null });
+          const lifted: DragState = { active: { id: String(source.id), type, member: type === 'tab' && !isSortable(source) }, projected: null, order: null };
+          // At once: a quick move comes before React draws, and a folder's own rows aren't places for it.
+          latest.current = { ...latest.current, drag: lifted };
+          setDrag(lifted);
           // A tab can be dropped on the page, so the shell goes over it to show where.
           if (type === 'tab') onLift(true);
           onDragging(true, true);
@@ -491,7 +567,7 @@ export function SidebarDnd({
           const node = target ? nodeOf(latest.current.state, String(target.id)) : undefined;
           if (isSortable(source) && source.group !== 'pinned') springLoad(node?.kind === 'folder' && node.collapsed ? node.id : null);
         }}
-        onDragEnd={(event) => {
+        onDragEnd={(event, manager) => {
           // From the rows as rendered, not the reorders still waiting in a transition (#547): the drop, and shownAt below.
           latest.current = { ...latest.current, drag: rendered.current };
           ended.current = true;
@@ -500,7 +576,9 @@ export function SidebarDnd({
           projectedX.current = null;
           const mergeWith = merging.current;
           markMerge(null);
-          const into = intoFolder.current;
+          const { source: dropped } = event.operation;
+          const under = dropped && !intoFolder.current ? slotUnder(dropped, event.operation.position.current) : null;
+          const into = intoFolder.current ?? (dropped && under ? goesInto(dropped, under.id, under.y) : null);
           markInto(null);
           if (latest.current.drag.active?.type === 'tab') onLift(false);
           onDragging(false, holds(sidebarShown(), event.operation.position.current));
@@ -520,6 +598,16 @@ export function SidebarDnd({
             return box ? position.current.y > box.top + box.height / 2 : false;
           };
 
+          // A favorite onto a folder: its page goes inside (its tab, if it's open), and it stays a favorite, as a tab made one
+          // stays a tab.
+          if (source.type === 'favorite' && into) {
+            const favorite = s.favorites[String(source.id).slice(FAVORITE.length)];
+            const tab = favorite && tabForFavorite(s, c, favorite.url);
+            if (tab?.parentId === into) return;
+            if (tab) moveInto(tab.id, into);
+            else if (favorite) void api.state.dispatch({ t: 'tab.open', windowId: w, url: favorite.url, background: true, folderId: into });
+            return;
+          }
           // Favorites: reorder among themselves.
           if (source.type === 'favorite') {
             if (isSortable(source) && source.group === 'favorites') {
@@ -557,6 +645,7 @@ export function SidebarDnd({
             return;
           }
           if (targetId === PINNED_ZONE) {
+            land(source, manager);
             void api.state.dispatch({ t: 'node.move', nodeId, section: 'pinned', index: 0, parentId: null });
             return;
           }
@@ -566,12 +655,10 @@ export function SidebarDnd({
             // Pinned's rows stay as the drag left them until main has the move, as below.
             const held = order?.chordId === c && order.section === 'pinned' ? order : null;
             if (held) setDrag((d) => ({ ...d, order: held }));
-            void api.state
-              .dispatch({ t: 'node.move', nodeId, section: 'pinned', index: childrenShared(s, c, 'pinned', folder.id).length, parentId: folder.id })
-              .finally(() => {
-                if (held) letGo(held);
-              });
-            if (folder.collapsed) void api.state.dispatch({ t: 'folder.toggle', nodeId: folder.id, collapsed: false });
+            land(source, manager);
+            void moveInto(nodeId, folder.id).finally(() => {
+              if (held) letGo(held);
+            });
             return;
           }
           // A split's tab dragged from under its row isn't one of the list's rows: it lands beside one, leaving
@@ -588,6 +675,7 @@ export function SidebarDnd({
 
           // Onto the tab above, a level in: a new folder with both.
           if (mergeWith && node.kind === 'tab' && from && (to === from || to === null)) {
+            land(source, manager);
             void api.sidebar.folderWith(nodeId, mergeWith);
             return;
           }
@@ -628,7 +716,9 @@ export function SidebarDnd({
           // comes from our own order; dnd-kit's index can lag behind after earlier drops.
           if (to === 'today') {
             const at = childrenShared(s, c, 'today', null).findIndex((n) => n.id === targetId);
-            if (at >= 0) void api.state.dispatch({ t: 'node.move', nodeId, section: 'today', index: at + (below() ? 1 : 0) });
+            if (at < 0) return;
+            land(source, manager);
+            void api.state.dispatch({ t: 'node.move', nodeId, section: 'today', index: at + (below() ? 1 : 0) });
             return;
           }
           if (to === 'pinned') {
@@ -636,6 +726,7 @@ export function SidebarDnd({
             const at = rows.findIndex((r) => r.id === targetId);
             if (at < 0) return;
             const drop = projectAcross(rows, at, below(), levelsFor(position.current.x - position.initial.x));
+            land(source, manager);
             void api.state.dispatch({ t: 'node.move', nodeId, section: 'pinned', index: drop.index, parentId: drop.parentId });
           }
         }}
@@ -784,7 +875,7 @@ interface RowSortableProps {
  * its handle by ref, and says when the row is dragged or would take a drop.
  */
 function RowSortable({ id, index, group, type, element, handle, onChange }: RowSortableProps) {
-  const { isDragging, isDropTarget } = useSortable({ id, index, group, type, accept: ROW_ACCEPTS, element, handle });
+  const { isDragging, isDropTarget } = useSortable({ id, index, group, type, accept: type === 'folder' ? FOLDER_ACCEPTS : ROW_ACCEPTS, element, handle });
   useLayoutEffect(() => onChange(isDragging || isDropTarget ? { dragging: isDragging, target: isDropTarget } : RESTING), [isDragging, isDropTarget, onChange]);
   return null;
 }
@@ -1389,6 +1480,8 @@ const busy = (el: HTMLElement) => el.matches(DND_BUSY);
  * favicon flies to the Archive button (DESIGN.md §6.5, today-motion.ts).
  */
 function playExit(layer: HTMLElement, el: HTMLElement, top: number, kind: Leaving, flight: number | null): void {
+  // Dropped elsewhere: its picture is on the way there.
+  if (el.hasAttribute(LANDING)) return;
   const icon = flight === null ? null : el.querySelector(`.${styles.row} > :first-child`);
   // No longer a row: out of the tree, out of the keyboard's way, and not what anything looking for rows finds.
   for (const name of ['data-row', 'data-id', 'role', 'tabindex']) el.removeAttribute(name);
@@ -1585,6 +1678,28 @@ function moveKeys(event: KeyboardEvent<HTMLElement>, ctx: TreeKeys, moving: Movi
       }
       return;
     }
+    case 'ArrowRight': {
+      // Into the folder above it among its siblings, or else the one below.
+      event.preventDefault();
+      if (node.section !== 'pinned') return;
+      const at = siblings.findIndex((s) => s.id === node.id);
+      const [above, below] = [siblings[at - 1], siblings[at + 1]];
+      const folder = above?.kind === 'folder' ? above : below?.kind === 'folder' ? below : null;
+      if (!folder) return;
+      if (folder.collapsed) void api.state.dispatch({ t: 'folder.toggle', nodeId: folder.id, collapsed: false });
+      move(folder === above ? children(ctx.state, node.chordId, 'pinned', folder.id).length : 0, folder.id);
+      announce(`Dentro de ${nameOf(ctx.state, folder.id)}`);
+      return;
+    }
+    case 'ArrowLeft': {
+      // Out of its folder, to just after it.
+      event.preventDefault();
+      const parent = node.parentId ? nodeOf(ctx.state, node.parentId) : undefined;
+      if (parent?.kind !== 'folder') return;
+      move(children(ctx.state, node.chordId, 'pinned', parent.parentId).findIndex((s) => s.id === parent.id) + 1, parent.parentId);
+      announce(`Fuera de ${nameOf(ctx.state, parent.id)}`);
+      return;
+    }
     case ' ':
     case 'Enter': {
       event.preventDefault();
@@ -1668,7 +1783,7 @@ function treeKeys(event: KeyboardEvent<HTMLElement>, ctx: TreeKeys) {
       event.preventDefault();
       const index = children(ctx.state, node.chordId, node.section, node.parentId).findIndex((s) => s.id === id);
       ctx.setMoving({ id, section: node.section, parentId: node.parentId, index });
-      announce(`Tomaste ${nameOf(ctx.state, id)}. Las flechas arriba y abajo lo mueven, Espacio lo suelta y Escape lo devuelve a su lugar.`);
+      announce(`Tomaste ${nameOf(ctx.state, id)}. Las flechas arriba y abajo lo mueven, derecha e izquierda lo meten y lo sacan de una carpeta, Espacio lo suelta y Escape lo devuelve a su lugar.`);
       return;
     }
     case 'F2':
