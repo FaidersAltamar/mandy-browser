@@ -92,7 +92,7 @@ function ProfileSwitch({
   started: string[];
   onPick(id: string): void;
 }) {
-  const pet = (p: ProfileChord) => petOf(p.id, identityOf(settings, p).about);
+  const about = (p: ProfileChord) => identityOf(settings, p).about;
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState('');
   const ref = useRef<HTMLDivElement>(null);
@@ -112,7 +112,7 @@ function ProfileSwitch({
   return (
     <div ref={ref} className={styles.switch} onKeyDown={(e) => e.key === 'Escape' && setOpen(false)}>
       <button type="button" className={styles.switchButton} aria-expanded={open} title="Cambiar de perfil" onClick={() => setOpen(!open)}>
-        <Avatar pet={pet(profile)} theme={profile.theme} started={started.includes(profile.id)} />
+        <Avatar pet={petOf(profile.id, about(profile))} theme={profile.theme} platform={about(profile)?.platform} started={started.includes(profile.id)} />
         <span className={styles.name}>{profile.name}</span>
         <ChevronDown size={14} strokeWidth={2} aria-hidden />
       </button>
@@ -130,7 +130,7 @@ function ProfileSwitch({
           />
           {shown.map((p) => (
             <button key={p.id} type="button" className={styles.switchItem} aria-current={p.id === profile.id || undefined} onClick={() => pick(p.id)}>
-              <Avatar pet={pet(p)} theme={p.theme} started={started.includes(p.id)} />
+              <Avatar pet={petOf(p.id, about(p))} theme={p.theme} platform={about(p)?.platform} started={started.includes(p.id)} />
               <span className={styles.name}>{p.name}</span>
             </button>
           ))}

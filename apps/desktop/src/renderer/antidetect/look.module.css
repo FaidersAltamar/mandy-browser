@@ -18,16 +18,21 @@
   block-size: calc(var(--size-row) * 1.6);
 }
 
-/* Started: a page of it is open. */
-.dot {
+/* Started: a page of it is open. All around, so its foot is free for what it's for. */
+.ring {
   position: absolute;
-  inset-block-end: calc(var(--size-focus-ring) * -1);
-  inset-inline-end: calc(var(--size-focus-ring) * -1);
-  inline-size: var(--space-2);
-  block-size: var(--space-2);
-  border: var(--size-focus-ring) solid var(--color-base);
+  inset: calc(var(--size-focus-ring) * -2);
+  border: var(--size-focus-ring) solid var(--color-started);
   border-radius: var(--radius-full);
-  background: var(--color-started);
+}
+
+.platform {
+  position: absolute;
+  inset-block-end: calc(var(--space-1) * -1);
+  inset-inline-end: calc(var(--space-1) * -1);
+  display: grid;
+  border-radius: var(--radius-full);
+  box-shadow: 0 0 0 var(--size-hairline) var(--color-surface);
 }
 
 .tag {

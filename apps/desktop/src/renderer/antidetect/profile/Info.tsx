@@ -1,12 +1,13 @@
 /** Información de perfil: what's yours to say of it. No site is told any of this. Saved with its button. */
-import { marksUsed, MAX_GROUP, MAX_LABEL, petOf, platformOf, PLATFORMS, startPage, tagName, tagOf, TAGS } from '@chord/core';
+import { marksUsed, MAX_GROUP, petOf, startPage, tagOf } from '@chord/core';
 import { presetStops, type PresetId } from '@chord/tokens';
 import { useState } from 'react';
 import { api } from '../../settings/api';
 import settings from '../../settings/Settings.module.css';
-import { Favicon } from '../../shared/Favicon';
 import styles from '../antidetect.module.css';
-import { Avatar, TagMark } from '../look';
+import { Avatar } from '../look';
+import { PLATFORM_CHOICES } from '../Platforms';
+import { useTagBox } from '../Tags';
 import pages from '../pages.module.css';
 import { COLORS } from '../colors';
 import { Form, Line, LookBox, PickBox, TextBox } from './Boxes';
@@ -41,14 +42,14 @@ export function InfoPage(props: PageProps) {
   const [tokens, setTokens] = useState(0);
   /** Its boxes go back to their lists as it's saved. */
   const [saves, setSaves] = useState(0);
-  const edit = (change: Partial<typeof was>) => setDraft({ ...draft, ...change });
+  const edit = (change: Partial<typeof was>) => setDraft((now) => ({ ...now, ...change }));
   const start = startPage(draft.start);
   const badStart = Boolean(draft.start.trim()) && !start;
   const usable = Boolean(draft.name.trim()) && !badStart;
   const changed = JSON.stringify(draft) !== key;
   const tag = tagOf(draft.tag);
   const theme = { stops: draft.color ? presetStops(draft.color) : chord.theme.stops };
-  const site = platformOf(draft.platform)?.sites[0];
+  const tags = useTagBox(snapshot, draft.tag, (next) => edit({ tag: next }));
   const save = async () => {
     if (!usable) return;
     if (changed) {
@@ -79,16 +80,10 @@ export function InfoPage(props: PageProps) {
       >
         <Form>
           <Line>
-            <Avatar pet={draft.pet} theme={theme} large />
+            <Avatar pet={draft.pet} theme={theme} platform={draft.platform} large />
             <TextBox label="Nombre del perfil" value={draft.name} max={64} onChange={(name) => edit({ name })} />
           </Line>
-          <PickBox
-            label="Plataforma"
-            value={draft.platform}
-            options={[{ value: '', label: 'General' }, ...PLATFORMS.map((p) => ({ value: p.id, label: p.name }))]}
-            mark={site && <Favicon url={site.url} title={site.title} favicon={null} appearance="dark" />}
-            onChange={(platform) => edit({ platform })}
-          />
+          <PickBox label="Plataforma" value={draft.platform} options={PLATFORM_CHOICES} onChange={(platform) => edit({ platform })} />
           <TwoFactor
             chordId={chord.id}
             typed={token}
@@ -100,16 +95,7 @@ export function InfoPage(props: PageProps) {
             }}
           />
           <Line>
-            <PickBox
-              key={`tag ${saves}`}
-              label="Etiqueta"
-              value={draft.tag}
-              options={[...TAGS.map((t) => ({ value: t.id, label: t.name })), ...used.tags.filter((t) => !TAGS.some((own) => own.id === t)).map((t) => ({ value: t, label: tagName(t) }))]}
-              mark={tag && <TagMark tag={tag} theme={theme} />}
-              other="Otra etiqueta…"
-              max={MAX_LABEL}
-              onChange={(next) => edit({ tag: next })}
-            />
+            {tags.box}
             <LookBox color={draft.color} stops={chord.theme.stops} pet={draft.pet} onColor={(next) => edit({ color: next })} onPet={(next) => edit({ pet: next })} />
           </Line>
           <PickBox
@@ -117,8 +103,7 @@ export function InfoPage(props: PageProps) {
             label="Grupo"
             value={draft.group}
             options={used.groups.map((g) => ({ value: g, label: g }))}
-            other="Nuevo grupo…"
-            max={MAX_GROUP}
+            more={{ label: 'Crear nuevo grupo', max: MAX_GROUP }}
             onChange={(group) => edit({ group })}
           />
           <TextBox label="Página de inicio" value={draft.start} max={2000} placeholder="Una pestaña nueva" onChange={(next) => edit({ start: next })} />
@@ -132,6 +117,7 @@ export function InfoPage(props: PageProps) {
           Guardar ediciones
         </button>
       </form>
+      {tags.dialog}
     </>
   );
 }

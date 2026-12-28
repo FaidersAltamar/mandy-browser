@@ -51,7 +51,7 @@ export function ProfileCard({ snapshot, chord }: { snapshot: SettingsSnapshot; c
       }}
     >
       <header className={pages.cardHead}>
-        <Avatar pet={petOf(chord.id, about)} theme={chord.theme} started={started} />
+        <Avatar pet={petOf(chord.id, about)} theme={chord.theme} platform={about.platform} started={started} />
         <span className={pages.cardText}>
           <span className={pages.name}>{chord.name}</span>
           <span className={pages.quiet}>{started ? 'Comenzado por ti' : 'En pausa'}</span>
@@ -73,11 +73,11 @@ export function ProfileCard({ snapshot, chord }: { snapshot: SettingsSnapshot; c
       <dl className={pages.facts}>
         <dt>Etiqueta</dt>
         <dd>
-          {tag && <TagMark tag={tag} theme={chord.theme} />}
+          {tag && <TagMark tag={tag} own={antidetectOptions(snapshot.settings).tags} theme={chord.theme} />}
           <Select
             label="Etiqueta"
             value={tag}
-            options={[{ value: '', label: 'Sin etiqueta' }, ...tags.map((t) => ({ value: t, label: tagName(t) })), { value: NEW, label: 'Otra…' }]}
+            options={[{ value: '', label: 'Sin etiqueta' }, ...tags.map((t) => ({ value: t, label: tagName(t) })), { value: NEW, label: 'Crear nueva etiqueta…' }]}
             onChange={(t) => (t === NEW ? open('tag') : mark({ tag: t || undefined }))}
           />
         </dd>

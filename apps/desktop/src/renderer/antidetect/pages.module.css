@@ -535,6 +535,9 @@
 }
 
 .tile {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
   min-inline-size: 8rem;
   padding: var(--space-3) var(--space-4);
   border-radius: var(--radius-sm);
@@ -555,6 +558,24 @@
   justify-content: center;
   max-inline-size: 34rem;
   text-align: center;
+}
+
+/* ---------- The tags you made ---------- */
+
+.ownTags {
+  margin-block-start: var(--space-5);
+}
+
+.ownTag {
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+  min-block-size: var(--size-row);
+  padding-block: var(--space-1);
+}
+
+.ownTag > .name {
+  flex: 1;
 }
 
 /* ---------- A profile's card ---------- */

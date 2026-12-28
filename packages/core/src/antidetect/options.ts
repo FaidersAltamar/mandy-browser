@@ -5,7 +5,7 @@
 import type { ActionId } from '../shortcuts';
 import { cleanEvery, cleanFolders, type EveryFavorite, type FavoriteFolder } from './favorites';
 import { cleanLooks, type SiteLook } from './site-look';
-import { cleanStates, type ProfileState } from './labels';
+import { cleanStates, cleanTags, type OwnTag, type ProfileState } from './labels';
 
 export const MEDIA_LIMITS = ['none', 'video', 'all'] as const;
 /** `video`: videos and sound don't load; `all`: images neither. For a proxy or a phone that's paid by the megabyte. */
@@ -41,11 +41,13 @@ export interface AntidetectOptions {
   looks: Record<string, SiteLook>;
   /** The states a profile can be in (labels.ts): none, until you set them up. */
   states: ProfileState[];
+  /** The tags you made (labels.ts): one stays with no profile that has it. */
+  tags: OwnTag[];
   /** The groups shown closed in the panel, by name. */
   folded: string[];
 }
 
-export const DEFAULT_ANTIDETECT_OPTIONS: AntidetectOptions = { favoritesBar: true, notes: false, card: true, locked: false, media: 'none', blocked: [], order: 'mine', view: 'groups', groups: [], every: [], folders: [], looks: {}, states: [], folded: [] };
+export const DEFAULT_ANTIDETECT_OPTIONS: AntidetectOptions = { favoritesBar: true, notes: false, card: true, locked: false, media: 'none', blocked: [], order: 'mine', view: 'groups', groups: [], every: [], folders: [], looks: {}, states: [], tags: [], folded: [] };
 export const MAX_BLOCKED = 500;
 
 const HOST = /^(?=.{1,253}$)([a-z\d]([a-z\d-]*[a-z\d])?\.)+[a-z\d-]{2,}$/;
@@ -82,6 +84,7 @@ export function cleanOptions(value: unknown): AntidetectOptions {
     folders: cleanFolders(v['folders']),
     looks: cleanLooks(v['looks']),
     states: cleanStates(v['states']),
+    tags: cleanTags(v['tags']),
     folded: names(v['folded']),
   };
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cleanIdentity, cleanStates, MAX_STATES, namesFrom, STATE_TEMPLATES, suggestedSites, tagName, tagOf } from '../../src';
+import { cleanIdentity, cleanStates, cleanTags, DEFAULT_IDENTITY_SETTINGS, dropTag, marksUsed, putTag, MAX_STATES, namesFrom, STATE_TEMPLATES, suggestedSites, tagName, tagOf } from '../../src';
 
 describe('how profiles are told apart', () => {
   it('a tag is one of Mandy’s by its name, or your own words', () => {
@@ -29,5 +29,26 @@ describe('how profiles are told apart', () => {
 
   it('numbers new names from where you say', () => {
     expect(namesFrom(' Tienda ', 5, ['a', 'b'])).toEqual({ a: 'Tienda #5', b: 'Tienda #6' });
+  });
+});
+
+describe('tags of your own', () => {
+  it('are kept once each, with an icon there is, and never as one of Mandy’s', () => {
+    expect(cleanTags([{ name: ' VIP ', icon: 'user' }, { name: 'VIP', icon: 'ok' }, { name: 'Otro' }, { name: '' }, { name: 'B', icon: 'x' }, null])).toEqual([
+      { name: 'VIP', icon: 'user' },
+      { name: 'B', icon: 'none' },
+    ]);
+  });
+
+  it('stay to choose from with no profile, and go from those that had them', () => {
+    const made = putTag(putTag({ ...DEFAULT_IDENTITY_SETTINGS, chords: { a: { ...cleanIdentity({}), about: { tag: 'VIP', group: 'G' } } } }, { name: 'VIP', icon: 'ok' }), {
+      name: 'VIP',
+      icon: 'user',
+    });
+    expect(made.options?.tags).toEqual([{ name: 'VIP', icon: 'user' }]);
+    expect(marksUsed({ identity: { ...made, chords: {} } } as never).tags).toContain('VIP');
+    const gone = dropTag(made, 'VIP');
+    expect(gone.options?.tags).toEqual([]);
+    expect(gone.chords['a']?.about).toEqual({ group: 'G' });
   });
 });

@@ -24,6 +24,8 @@ import {
   MAX_STATES,
   PROFILE_ORDERS,
   STATE_COLORS,
+  TAG_ICONS,
+  MAX_TAGS,
   PET_IDS,
   PROXY_LOGIN_MAX,
   type Host,
@@ -100,6 +102,7 @@ export const IdentitySettingsSchema = z.strictObject({
       folders: Folders,
       looks: Looks,
       states: z.array(z.strictObject({ id: z.string().max(64), name: z.string().max(MAX_LABEL), color: z.enum(STATE_COLORS) })).max(MAX_STATES),
+      tags: z.array(z.strictObject({ name: z.string().max(MAX_LABEL), icon: z.enum(TAG_ICONS) })).max(MAX_TAGS),
       folded: z.array(z.string().max(100)).max(500),
     })
     .optional(),

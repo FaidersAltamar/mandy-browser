@@ -164,10 +164,10 @@ export const PlacesStep = ({ onNext }: { onNext(): void }) => (
 );
 
 /** The rest of the panel, so it reads as what it's for. */
-const OTHERS: { name: string; color: PresetId; pet: PetId; tag: string; started: boolean }[] = [
-  { name: 'Tienda MX', color: 'ember', pet: 'wiri', tag: 'ads', started: true },
-  { name: 'Cliente 2', color: 'meadow', pet: 'lulu', tag: 'social', started: false },
-  { name: 'Cuenta nueva', color: 'dusk', pet: 'odin', tag: 'warming', started: false },
+const OTHERS: { name: string; color: PresetId; pet: PetId; tag: string; platform: string; started: boolean }[] = [
+  { name: 'Tienda MX', color: 'ember', pet: 'wiri', tag: 'ads', platform: 'tiktok', started: true },
+  { name: 'Cliente 2', color: 'meadow', pet: 'lulu', tag: 'social', platform: 'google', started: false },
+  { name: 'Cuenta nueva', color: 'dusk', pet: 'odin', tag: 'warming', platform: 'x', started: false },
 ];
 
 /** Beside the cards, as OnboardingPreview.tsx is for the normal version: a small window of this one. Decoration only. */
@@ -192,10 +192,10 @@ export function AntidetectPreview({ chord, info, profile }: { chord: Chord; info
         <div className={styles.heading}>
           Perfiles <span>{OTHERS.length + 1}</span>
         </div>
-        {[{ name, color: profile.color, pet: profile.pet, tag: 'social', started: true }, ...OTHERS].map((p, i) => (
+        {[{ name, color: profile.color, pet: profile.pet, tag: 'social', platform: 'meta', started: true }, ...OTHERS].map((p, i) => (
           <div key={i} className={`${card.previewRow} ${styles.row}`} data-current={i === 0 || undefined}>
             <span className={styles.avatar}>
-              <Avatar pet={p.pet} theme={theme(p.color)} started={p.started} />
+              <Avatar pet={p.pet} theme={theme(p.color)} platform={p.platform} started={p.started} />
             </span>
             <span className={styles.rowName}>{p.name}</span>
             <span className={styles.rowTag}>

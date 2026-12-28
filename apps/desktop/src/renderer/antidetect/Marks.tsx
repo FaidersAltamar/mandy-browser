@@ -1,15 +1,15 @@
 /** The boxes for one profile or several: its tag, its group, its name, its note, and the two ways of deleting it. */
-import { identityOf, marksUsed, MAX_GROUP, MAX_LABEL, MAX_NOTE_COUNT, MAX_NOTE_TITLE, MAX_NOTES, namesFrom, tagName, tagOf, TRASH_DAYS, type ProfileNote } from '@chord/core';
+import { identityOf, marksUsed, MAX_GROUP, MAX_NOTE_COUNT, MAX_NOTE_TITLE, MAX_NOTES, namesFrom, TRASH_DAYS, type ProfileNote } from '@chord/core';
 import type { SettingsSnapshot } from '@chord/ipc';
 import { useState, type ReactNode } from 'react';
 import { api } from '../settings/api';
 import { RadioGroup } from '../settings/controls';
 import styles from './antidetect.module.css';
 import { Dialog } from './Dialog';
-import { TagMark } from './look';
 import { Field } from './parts';
 import pages from './pages.module.css';
 import { markProfiles, type ProfileChord } from './profile/shared';
+import { NewTag, tagChoices } from './Tags';
 
 interface Props {
   snapshot: SettingsSnapshot;
@@ -55,31 +55,24 @@ function Choices({ label, value, choices, onChange }: { label: string; value: st
 
 export function TagDialog(props: Props) {
   const { snapshot, chosen, onClose } = props;
-  const [value, setValue] = useState<string | null>(() => shared(props, 'tag'));
-  const [own, setOwn] = useState('');
-  const tag = value === OTHER ? tagOf(own) : value;
+  const [tag, setTag] = useState<string | null>(() => shared(props, 'tag'));
+  const [making, setMaking] = useState(false);
   const save = () => {
     if (tag === null) return;
     markProfiles(snapshot, chosen, { tag: tag || undefined });
     onClose();
   };
   return (
-    <Dialog title="Cambiar etiqueta" onClose={onClose} onSubmit={save} foot={<Buttons can={tag !== null} onClose={onClose} />}>
-      <p className={pages.lead}>Establece una etiqueta para {counted(chosen)}.</p>
-      <Choices
-        label="Etiqueta"
-        value={value}
-        choices={[
-          ...marksUsed(snapshot.settings).tags.map((t) => ({ value: t, label: tagName(t), mark: chosen[0] && <TagMark tag={t} theme={chosen[0].theme} /> })),
-          { value: OTHER, label: 'Otro' },
-          { value: '', label: 'Sin etiqueta' },
-        ]}
-        onChange={setValue}
-      />
-      {value === OTHER && (
-        <input className={styles.input} value={own} maxLength={MAX_LABEL} placeholder="Nombre de la etiqueta" aria-label="Nombre de la etiqueta" autoFocus onChange={(e) => setOwn(e.target.value)} />
-      )}
-    </Dialog>
+    <>
+      <Dialog title="Cambiar etiqueta" onClose={onClose} onSubmit={save} foot={<Buttons can={tag !== null} onClose={onClose} />}>
+        <p className={pages.lead}>Establece una etiqueta para {counted(chosen)}.</p>
+        <Choices label="Etiqueta" value={tag} choices={[...tagChoices(snapshot.settings), { value: '', label: 'Sin etiqueta' }]} onChange={setTag} />
+        <button type="button" className={styles.button} onClick={() => setMaking(true)}>
+          Crear nueva etiqueta
+        </button>
+      </Dialog>
+      {making && <NewTag snapshot={snapshot} onMade={setTag} onClose={() => setMaking(false)} />}
+    </>
   );
 }
 

@@ -3476,7 +3476,7 @@ export class Browser {
       duplicate: () => void this.options.antidetect.handlers.duplicate({ chordId }),
       togglePinned: () => mark({ pinned: identity.about?.pinned ? null : true }),
       marks: [
-        { label: 'Etiqueta', none: 'Sin etiqueta', now: identity.about?.tag, choices: tags.map((tag) => ({ value: tag, label: tagName(tag) })), choose: (tag) => mark({ tag }), more: { label: 'Otra…', open: () => show('tag') } },
+        { label: 'Etiqueta', none: 'Sin etiqueta', now: identity.about?.tag, choices: tags.map((tag) => ({ value: tag, label: tagName(tag) })), choose: (tag) => mark({ tag }), more: { label: 'Crear nueva etiqueta…', open: () => show('tag') } },
         { label: 'Estado', none: 'Sin estado', now: identity.about?.state, choices: antidetectOptions(settings).states.map((s) => ({ value: s.id, label: s.name })), choose: (state) => mark({ state }), more: { label: 'Configurar estados…', open: () => show('states') } },
         { label: 'Mover a un grupo', none: 'Sin grupo', now: identity.about?.group, choices: groups.map((g) => ({ value: g, label: g })), choose: (group) => mark({ group }), more: { label: 'Grupo nuevo…', open: () => show('group') } },
       ],
@@ -5439,7 +5439,7 @@ export class Browser {
       interface: state.settings.interface,
       chord: chord ? { id: chord.id, name: chord.name, icon: chord.icon } : null,
       antidetect: isAntidetect(chord),
-      profile: chord && isAntidetect(chord) ? { device: identityLabel(identityOf(state.settings, chord)), proxy: chord.proxy ? proxyLabel(chord.proxy) : null, suggestions: suggestedSites(identityOf(state.settings, chord).about?.platform), pet: petOf(chord.id, identityOf(state.settings, chord).about) } : null,
+      profile: chord && isAntidetect(chord) ? { device: identityLabel(identityOf(state.settings, chord)), proxy: chord.proxy ? proxyLabel(chord.proxy) : null, suggestions: suggestedSites(identityOf(state.settings, chord).about?.platform), pet: petOf(chord.id, identityOf(state.settings, chord).about), platform: identityOf(state.settings, chord).about?.platform ?? null } : null,
       assistant: Boolean(w && this.assistant?.offersSelection(w.id)),
       importHint: !isAntidetect(chord) && Object.keys(state.imports).length === 0 && tabs <= 3,
       agents: !isAntidetect(chord) && state.settings.agentsEnabled,

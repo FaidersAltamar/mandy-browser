@@ -1,8 +1,9 @@
-/** A profile's round avatar: its pet on its own colors, as its space wears them. */
-import { tagName, type ChordThemeSpec, type PetId, type StateColor } from '@chord/core';
+/** A profile's round avatar: its pet on its own colors, as its space wears them, with what it's for at its foot and a ring while it's started. */
+import { tagName, type ChordThemeSpec, type OwnTag, type PetId, type StateColor, type TagIcon } from '@chord/core';
 import { cssOklch } from '@chord/tokens';
-import { Ban, Flame, Hourglass, Megaphone, Tag, ThumbsUp, type LucideIcon } from 'lucide-react';
+import { Ban, Circle, CircleAlert, CircleCheck, Flame, Hourglass, Megaphone, Tag, ThumbsUp, TriangleAlert, User, type LucideIcon } from 'lucide-react';
 import type { CSSProperties } from 'react';
+import { Logo, platformLogo, platformName } from './logos';
 import styles from './look.module.css';
 import cookie from './pets/cookie.png';
 import lulu from './pets/lulu.png';
@@ -19,24 +20,34 @@ function avatarStyle({ stops }: Pick<ChordThemeSpec, 'stops'>): CSSProperties {
   return { background: colors.length > 1 ? `linear-gradient(135deg, ${colors.join(', ')})` : colors[0] };
 }
 
-export function Avatar({ pet, theme, started, large }: { pet: PetId; theme: Pick<ChordThemeSpec, 'stops'>; started?: boolean; large?: boolean }) {
+export function Avatar({ pet, theme, platform, started, large }: { pet: PetId; theme: Pick<ChordThemeSpec, 'stops'>; platform?: string | null; started?: boolean; large?: boolean }) {
+  const logo = platformLogo(platform);
   return (
     <span className={styles.avatar} data-large={large || undefined} style={avatarStyle(theme)}>
       <img className={styles.picture} src={PICTURES[pet]} alt="" draggable={false} />
-      {started && <span className={styles.dot} role="img" aria-label="Iniciado" />}
+      {started && <span className={styles.ring} role="img" aria-label="Iniciado" />}
+      {logo && (
+        <span className={styles.platform} role="img" aria-label={platformName(platform)}>
+          <Logo id={logo} size={large ? 20 : 14} />
+        </span>
+      )}
     </span>
   );
 }
 
-const TAG_ICONS: Record<string, LucideIcon> = { social: ThumbsUp, warming: Flame, ads: Megaphone, waiting: Hourglass, blocked: Ban };
+const TAGS_AS: Record<string, LucideIcon> = { social: ThumbsUp, warming: Flame, ads: Megaphone, waiting: Hourglass, blocked: Ban, other: Circle };
+const OWN_AS: Record<TagIcon, LucideIcon> = { none: Circle, attention: TriangleAlert, ok: CircleCheck, info: CircleAlert, user: User, tag: Tag };
 
-/** A profile's tag, in its own color. */
-export function TagMark({ tag, theme }: { tag: string; theme: Pick<ChordThemeSpec, 'stops'> }) {
-  const Icon = TAG_ICONS[tag] ?? Tag;
-  const [first] = theme.stops;
+export const TagGlyph = ({ icon }: { icon: TagIcon }) => <Glyph icon={OWN_AS[icon]} />;
+/** A plain circle is full: empty, it reads as nothing chosen. */
+const Glyph = ({ icon: Icon }: { icon: LucideIcon }) => <Icon size={15} strokeWidth={2} fill={Icon === Circle ? 'currentColor' : 'none'} aria-hidden />;
+
+/** A profile's tag, in the profile's color; with no `theme`, in that of the words beside it. `own`: the tags you made. */
+export function TagMark({ tag, own = [], theme }: { tag: string; own?: readonly OwnTag[]; theme?: Pick<ChordThemeSpec, 'stops'> }) {
+  const first = theme?.stops[0];
   return (
     <span className={styles.tag} role="img" aria-label={`Etiqueta: ${tagName(tag)}`} title={tagName(tag)} style={first && { color: cssOklch({ ...first, l: 0.68 }) }}>
-      <Icon size={15} strokeWidth={2} aria-hidden />
+      <Glyph icon={TAGS_AS[tag] ?? OWN_AS[own.find((t) => t.name === tag)?.icon ?? 'tag']} />
     </span>
   );
 }

@@ -10,6 +10,7 @@ import { Favicon } from '../shared/Favicon';
 import { Hints } from './Hints';
 import styles from './home.module.css';
 import { Avatar } from './look';
+import { Logo, siteLogo } from './logos';
 
 export function AntidetectHome({ snapshot, appearance }: { snapshot: HomeSnapshot; appearance: Appearance }) {
   const [text, setText] = useState('');
@@ -36,30 +37,31 @@ export function AntidetectHome({ snapshot, appearance }: { snapshot: HomeSnapsho
             Sugerencias
           </h2>
           <ul className={styles.sites}>
-            {profile.suggestions.map((site) => (
-              <li key={site.url}>
-                <a
-                  className={styles.site}
-                  href={site.url}
-                  title={`${site.title}\n${site.url}`}
-                  onClick={(e) => {
-                    e.preventDefault();
-                    void api.home.go(site.url);
-                  }}
-                >
-                  <span className={styles.siteIcon}>
-                    <Favicon url={site.url} title={site.title} favicon={null} appearance={appearance} />
-                  </span>
-                  <span className={styles.siteName}>{site.title}</span>
-                </a>
-              </li>
-            ))}
+            {profile.suggestions.map((site) => {
+              const logo = siteLogo(site.url);
+              return (
+                <li key={site.url}>
+                  <a
+                    className={styles.site}
+                    href={site.url}
+                    title={`${site.title}\n${site.url}`}
+                    onClick={(e) => {
+                      e.preventDefault();
+                      void api.home.go(site.url);
+                    }}
+                  >
+                    <span className={styles.siteIcon}>{logo ? <Logo id={logo} size={28} /> : <Favicon url={site.url} title={site.title} favicon={null} appearance={appearance} />}</span>
+                    <span className={styles.siteName}>{site.title}</span>
+                  </a>
+                </li>
+              );
+            })}
           </ul>
         </section>
       )}
       {chord && theme && profile && (
         <p className={styles.who} title={`${chord.name}\n${profile.device}\n${profile.proxy ?? 'Sin proxy propio: los sitios ven tu IP'}`}>
-          <Avatar pet={profile.pet} theme={theme} />
+          <Avatar pet={profile.pet} theme={theme} platform={profile.platform} />
           <span>{chord.name}</span>
         </p>
       )}

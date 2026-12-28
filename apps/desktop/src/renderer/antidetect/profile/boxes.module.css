@@ -75,12 +75,107 @@
   font: var(--text-body);
 }
 
-/* The system's own list, over the box it's drawn as. */
+/* All of the box is its button: what it's drawn as is under it. */
 .pick {
   position: absolute;
   inset: 0;
+  border: 0;
+  border-radius: inherit;
+  outline: 0;
+  background: transparent;
+}
+
+.box[data-small] {
+  flex: none;
+}
+
+/* Under its box, or over it where there's no room. */
+.menu {
+  position: fixed;
+  inset: auto;
+  position-area: block-end span-inline-start;
+  position-try-fallbacks: flip-block;
+  box-sizing: border-box;
+  inline-size: max(anchor-size(inline), 12rem);
+  min-block-size: min(calc(var(--size-row) * 6), 100%);
+  max-block-size: calc(100% - var(--space-4));
+  margin: var(--space-2) 0;
+  padding: var(--space-2);
+  border: var(--size-hairline) solid var(--color-divider);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-raised);
+  box-shadow: var(--shadow-lift);
+  color: var(--color-fg);
+}
+
+.menu:popover-open {
+  display: flex;
+  flex-direction: column;
+}
+
+.options {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-block-size: 0;
+  max-block-size: calc(var(--size-row) * 12);
+  overflow: hidden auto;
+  scrollbar-color: var(--color-divider) transparent;
+  scrollbar-width: thin;
+}
+
+.option,
+.more {
+  flex: none;
+  box-sizing: border-box;
+  block-size: calc(var(--size-row) * 1.2);
+  padding-inline: var(--space-3);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-fg);
+  font: var(--text-body);
+}
+
+.option {
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+  text-align: start;
+}
+
+.option:hover,
+.option:focus-visible {
+  background: var(--color-item-hover);
+}
+
+.option[aria-selected='true'] {
+  background: var(--color-accent);
+  color: var(--color-accent-fg);
+}
+
+.mark {
+  display: grid;
+  flex: none;
+  place-items: center;
+  inline-size: 1.125rem;
+}
+
+.optionName {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.more {
+  flex: none;
   inline-size: 100%;
-  opacity: 0;
+  margin-block-start: var(--space-2);
+  background: var(--color-item-hover);
+}
+
+.more:hover {
+  background: var(--color-item-active-bg);
 }
 
 .help {

@@ -11,6 +11,7 @@ export const TAGS = [
   { id: 'ads', name: 'Anunciando' },
   { id: 'waiting', name: 'En espera' },
   { id: 'blocked', name: 'Bloqueado' },
+  { id: 'other', name: 'Otro' },
 ] as const;
 export type TagId = (typeof TAGS)[number]['id'];
 export const MAX_LABEL = 30;
@@ -23,6 +24,29 @@ export function tagOf(text: string): string | null {
   return TAGS.find((t) => t.id === own || plain(t.name) === plain(own))?.id ?? (own || null);
 }
 export const tagName = (tag: string): string => TAGS.find((t) => t.id === tag)?.name ?? tag;
+
+/** What a tag of your own can be drawn as. */
+export const TAG_ICONS = ['none', 'attention', 'ok', 'info', 'user', 'tag'] as const;
+export type TagIcon = (typeof TAG_ICONS)[number];
+export interface OwnTag {
+  name: string;
+  icon: TagIcon;
+}
+export const MAX_TAGS = 100;
+
+/** From anything saved or sent. */
+export function cleanTags(value: unknown): OwnTag[] {
+  if (!Array.isArray(value)) return [];
+  const out: OwnTag[] = [];
+  for (const raw of value as unknown[]) {
+    const v = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+    const name = typeof v['name'] === 'string' ? tagOf(v['name']) : null;
+    if (!name || TAGS.some((t) => t.id === name) || out.some((t) => t.name === name)) continue;
+    out.push({ name, icon: TAG_ICONS.find((i) => i === v['icon']) ?? 'none' });
+    if (out.length === MAX_TAGS) break;
+  }
+  return out;
+}
 
 /* ---------- States ---------- */
 
@@ -145,6 +169,15 @@ export interface PlatformSite {
 /** What a profile is for: its home offers these, and the first is its start page until you choose another. */
 export const PLATFORMS: readonly { id: string; name: string; sites: readonly PlatformSite[] }[] = [
   {
+    id: 'tiktok',
+    name: 'TikTok Ads',
+    sites: [
+      { title: 'TikTok Ads', url: 'https://ads.tiktok.com/' },
+      { title: 'TikTok', url: 'https://www.tiktok.com/' },
+      { title: 'TikTok Shop', url: 'https://seller.tiktokglobalshop.com/' },
+    ],
+  },
+  {
     id: 'meta',
     name: 'Meta Ads',
     sites: [
@@ -165,15 +198,6 @@ export const PLATFORMS: readonly { id: string; name: string; sites: readonly Pla
       { title: 'Analytics', url: 'https://analytics.google.com/' },
       { title: 'Merchant', url: 'https://merchants.google.com/' },
       { title: 'YouTube', url: 'https://www.youtube.com/' },
-    ],
-  },
-  {
-    id: 'tiktok',
-    name: 'TikTok Ads',
-    sites: [
-      { title: 'TikTok Ads', url: 'https://ads.tiktok.com/' },
-      { title: 'TikTok', url: 'https://www.tiktok.com/' },
-      { title: 'TikTok Shop', url: 'https://seller.tiktokglobalshop.com/' },
     ],
   },
   {

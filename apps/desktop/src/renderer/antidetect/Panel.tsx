@@ -22,6 +22,7 @@ import {
 import { ChevronDown, ChevronRight, Ellipsis, EllipsisVertical, FolderInput, Lock, LockOpen, Menu, RotateCcw, Search, Tag, Trash2, X } from 'lucide-react';
 import { useEffect, useRef, useState, type DragEvent, type MouseEvent, type ReactNode } from 'react';
 import { api } from '../shell/api';
+import { platformName } from './logos';
 import { Avatar, StateDot, TagMark } from './look';
 import { dueAmong, listProfiles, ORDERS, VIEWS, type Order } from './order';
 import { startProfile, under } from './ShellParts';
@@ -423,6 +424,7 @@ function Card({
   const card = [
     chord.name,
     started ? 'Iniciado' : 'En pausa',
+    identity.about?.platform && `Plataforma: ${platformName(identity.about.platform)}`,
     tag && `Etiqueta: ${tagName(tag)}`,
     own && `Estado: ${own.name}${due === 'late' ? ' (plazo vencido)' : due === 'today' ? ' (vence hoy)' : ''}`,
     identityLabel(identity),
@@ -473,13 +475,13 @@ function Card({
     >
       <button type="button" className={styles.cardOpen} aria-current={current || undefined} aria-pressed={picked ?? undefined} title={hover ? undefined : card} onClick={(e) => onOpen(e.metaKey || e.ctrlKey)}>
         <span title={started ? 'Iniciado' : 'En pausa'} data-dot={started ? 'started' : 'none'}>
-          <Avatar pet={petOf(chord.id, identity.about)} theme={chord.theme} started={started} />
+          <Avatar pet={petOf(chord.id, identity.about)} theme={chord.theme} platform={identity.about?.platform} started={started} />
         </span>
         <span className={styles.cardText}>
           <span className={styles.cardName}>{chord.name}</span>
           {notes && note && <span className={styles.cardNote}>{note}</span>}
         </span>
-        {tag && <TagMark tag={tag} theme={chord.theme} />}
+        {tag && <TagMark tag={tag} own={antidetectOptions(state.settings).tags} theme={chord.theme} />}
       </button>
       {picked === null && (
         <>
@@ -579,7 +581,7 @@ export function TrashPanel({ state, toasts }: { state: State; toasts: ReactNode 
         {shown.map((c) => (
           <div key={c.id} className={styles.card}>
             <div className={styles.cardOpen}>
-              <Avatar pet={petOf(c.id, identityOf(state.settings, c).about)} theme={c.theme} />
+              <Avatar pet={petOf(c.id, identityOf(state.settings, c).about)} theme={c.theme} platform={identityOf(state.settings, c).about?.platform} />
               <span className={styles.cardText}>
                 <span className={styles.cardName}>{c.name}</span>
                 <span className={styles.cardNote}>{left(c) === 1 ? 'Queda 1 día' : `Quedan ${left(c)} días`}</span>

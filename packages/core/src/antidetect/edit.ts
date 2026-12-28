@@ -1,8 +1,8 @@
 /** Several antidetect profiles changed at once: what the panel's selection, a profile's menu and Settings do. */
 import type { Draft } from 'immer';
 import type { State } from '../model';
-import { antidetectOptions, cleanIdentity, identityOf, type SpaceNotes } from './identity';
-import { TAGS } from './labels';
+import { antidetectOptions, cleanIdentity, identityOf, type Identity, type IdentitySettings, type SpaceNotes } from './identity';
+import { TAGS, type OwnTag } from './labels';
 import { isAntidetectProfile } from './profile';
 
 /** Null takes it away; what's left out stays. */
@@ -40,8 +40,29 @@ export const namesFrom = (base: string, first: number, chordIds: readonly string
 export function marksUsed(settings: State['settings']): { tags: string[]; groups: string[] } {
   const about = Object.values(settings.identity.chords).map((i) => i.about ?? {});
   const said = (list: (string | undefined)[]) => [...new Set(list.filter((v) => v !== undefined))].sort((a, b) => a.localeCompare(b, 'es', { numeric: true }));
-  const own = said(about.map((a) => a.tag)).filter((tag) => !TAGS.some((t) => t.id === tag));
+  const own = said([...antidetectOptions(settings).tags.map((t) => t.name), ...about.map((a) => a.tag)]).filter((tag) => !TAGS.some((t) => t.id === tag));
   return { tags: [...TAGS.map((t) => t.id), ...own], groups: said([...antidetectOptions(settings).groups, ...about.map((a) => a.group)]) };
+}
+
+/** A tag of your own, made or drawn another way. */
+export function putTag(identity: IdentitySettings, tag: OwnTag): IdentitySettings {
+  const options = antidetectOptions({ identity });
+  const has = options.tags.some((t) => t.name === tag.name);
+  return { ...identity, options: { ...options, tags: has ? options.tags.map((t) => (t.name === tag.name ? tag : t)) : [...options.tags, tag] } };
+}
+/** Gone, from the profiles that had it too. */
+export function dropTag(identity: IdentitySettings, name: string): IdentitySettings {
+  const options = antidetectOptions({ identity });
+  const without = (own: Identity): Identity => {
+    if (own.about?.tag !== name) return own;
+    const { tag: _, ...about } = own.about;
+    return { ...own, about };
+  };
+  return {
+    ...identity,
+    options: { ...options, tags: options.tags.filter((t) => t.name !== name) },
+    chords: Object.fromEntries(Object.entries(identity.chords).map(([id, own]) => [id, without(own)])),
+  };
 }
 
 /** A group by another name, or gone (null): its profiles go with the name, or are left in none. */
