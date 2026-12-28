@@ -26,8 +26,16 @@
  * `setDeviceMetricsOverride`, which would shrink the viewport the way responsive
  * mode does: a space keeps its real window, and reports another device's screen.
  *
- * **Not covered yet:** frames of another site and workers, which have debugger
- * sessions of their own, still show this computer.
+ * **Frames of another site, and workers**, are debugger targets of their own. A
+ * second session on the page, this file's alone, attaches to each as it starts,
+ * held until it's covered. Never the page's first session's auto-attach: that's
+ * the assistant's (user-watch.ts), which turns it off as it ends, and which
+ * leaves this one's sessions alone (`ofIdentity`). Each client's hold stands by
+ * itself: this one letting a frame go never frees one the assistant holds
+ * (measured, Electron 45.8.2).
+ *
+ * **Not covered:** shared workers, which no page's session attaches to as they
+ * start.
  *
  * A space with its identity off is never touched: its real device shows.
  */
@@ -38,10 +46,23 @@ import { keepOwnAgent } from './google-sign-in-agent';
 interface Spoofed {
   /** This arming attached the debugger (no client had it): only then would it ever be ours to let go. */
   mine: boolean;
+  /** What to put back on each session when another page's end takes it off: a process has one timezone and one locale. */
+  sessions: Map<string | undefined, () => void>;
 }
 
+/** The debugger sessions this file made, by page: no other client's business. */
+const made = new WeakMap<object, Set<string>>();
+
+/** Whether a debugger message is about an identity's own session (or came from one), so another client leaves it alone. */
+export function ofIdentity(contents: object, sessionId: string | undefined): boolean {
+  return sessionId !== undefined && Boolean(made.get(contents)?.has(sessionId));
+}
+
+const CHILDREN = ['iframe', 'worker', 'service_worker'];
+const AUTO_ATTACH = { autoAttach: true, waitForDebuggerOnStart: true, flatten: true, filter: CHILDREN.map((type) => ({ type, exclude: false })) };
+
 export class Fingerprint {
-  private readonly pages = new WeakMap<WebContents, Spoofed>();
+  private readonly pages = new Map<WebContents, Spoofed>();
 
   /**
    * A page is made (browser.ts' onContentsCreated, your tabs only): if its space's identity is on, it's spoofed for its
@@ -56,8 +77,12 @@ export class Fingerprint {
       keepOwnAgent(contents, resolved.ua);
       contents.setUserAgent(resolved.ua);
     }
-    const spoofed: Spoofed = { mine: false };
+    const spoofed: Spoofed = { mine: false, sessions: new Map() };
     this.pages.set(contents, spoofed);
+    contents.once('destroyed', () => {
+      this.pages.delete(contents);
+      this.putBack();
+    });
     this.arm(contents, resolved, spoofed);
   }
 
@@ -78,21 +103,77 @@ export class Fingerprint {
       console.error('Identity: the page’s debugger couldn’t be attached:', error);
       return;
     }
-    const send = (method: string, params: object = {}) =>
-      void debug.sendCommand(method, params).catch((error: unknown) => {
-        if (!contents.isDestroyed()) console.error(`Identity: ${method} failed:`, error);
+    const send = (method: string, params: object = {}, sessionId?: string): Promise<unknown> =>
+      debug.sendCommand(method, params, sessionId).catch((error: unknown) => {
+        // A frame or a worker can go at any moment, its session with it.
+        if (!sessionId && !contents.isDestroyed()) console.error(`Identity: ${method} failed:`, error);
       });
-    if (r.ua || r.acceptLanguage) {
-      send('Emulation.setUserAgentOverride', {
-        userAgent: r.ua ?? contents.getUserAgent(),
-        ...(r.acceptLanguage ? { acceptLanguage: r.acceptLanguage } : {}),
-        ...(r.platform ? { platform: r.platform } : {}),
-        ...(r.metadata ? { userAgentMetadata: r.metadata } : {}),
-      });
-    }
-    if (r.timezone) send('Emulation.setTimezoneOverride', { timezoneId: r.timezone });
-    if (r.locale) send('Emulation.setLocaleOverride', { locale: r.locale });
-    send('Page.enable');
-    send('Page.addScriptToEvaluateOnNewDocument', { source: fingerprintScript(r), runImmediately: true });
+    const source = fingerprintScript(r);
+    const agent = {
+      userAgent: r.ua ?? contents.getUserAgent(),
+      ...(r.acceptLanguage ? { acceptLanguage: r.acceptLanguage } : {}),
+      ...(r.platform ? { platform: r.platform } : {}),
+      ...(r.metadata ? { userAgentMetadata: r.metadata } : {}),
+    };
+    /** The page (no session), or a frame of another site. */
+    const coverPage = (sessionId?: string): Promise<unknown>[] => {
+      // One of each to a process: refused while another page there has it on, and put on here as that one goes (putBack).
+      const place = () => [
+        ...(r.timezone ? [debug.sendCommand('Emulation.setTimezoneOverride', { timezoneId: r.timezone }, sessionId).catch(() => undefined)] : []),
+        ...(r.locale ? [debug.sendCommand('Emulation.setLocaleOverride', { locale: r.locale }, sessionId).catch(() => undefined)] : []),
+      ];
+      spoofed.sessions.set(sessionId, () => void place());
+      return [
+        ...(r.ua || r.acceptLanguage ? [send('Emulation.setUserAgentOverride', agent, sessionId)] : []),
+        ...place(),
+        send('Page.enable', {}, sessionId),
+        send('Page.addScriptToEvaluateOnNewDocument', { source, runImmediately: true }, sessionId),
+      ];
+    };
+    const coverWorker = (sessionId: string): Promise<unknown>[] => [
+      // What a worker sends has an agent and languages of its own, not its page's.
+      ...(r.ua || r.acceptLanguage ? [send('Network.setUserAgentOverride', agent, sessionId)] : []),
+      send('Runtime.evaluate', { expression: source }, sessionId),
+    ];
+    const own = new Set<string>();
+    made.set(contents, own);
+    debug.on('message', (_event, method: string, params: unknown, from?: string) => {
+      const p = params as { sessionId?: string; targetInfo?: { type?: string } };
+      if (!from || !own.has(from) || !p.sessionId) return;
+      const { sessionId } = p;
+      if (method === 'Target.detachedFromTarget') {
+        // Once every client has heard it: they ask whose it was (ofIdentity).
+        setImmediate(() => own.delete(sessionId));
+        if (spoofed.sessions.delete(sessionId)) this.putBack();
+      } else if (method === 'Target.attachedToTarget') {
+        own.add(sessionId);
+        void Promise.all(p.targetInfo?.type === 'iframe' ? coverPage(sessionId) : coverWorker(sessionId));
+        // Let go only once it has answered: told to run before its process is there, a frame never runs. This one's
+        // answer, the last sent: a held service worker answers no script until it's let go (both measured).
+        void send('Target.setAutoAttach', AUTO_ATTACH, sessionId).then(() => send('Runtime.runIfWaitingForDebugger', {}, sessionId));
+      }
+    });
+    debug.on('detach', () => {
+      own.clear();
+      spoofed.sessions.clear();
+    });
+    void Promise.all(coverPage());
+    void this.watchChildren(debug, own, send);
+  }
+
+  /** This file's own session on the page, attached to its frames and workers as they start. The browser answers it, before any page is there. */
+  private async watchChildren(debug: Electron.Debugger, own: Set<string>, send: (method: string, params?: object, sessionId?: string) => Promise<unknown>): Promise<void> {
+    const info = (await send('Target.getTargetInfo')) as { targetInfo?: { targetId?: string } } | undefined;
+    const targetId = info?.targetInfo?.targetId;
+    if (!targetId || !debug.isAttached()) return;
+    const session = (await send('Target.attachToTarget', { targetId, flatten: true })) as { sessionId?: string } | undefined;
+    if (!session?.sessionId) return;
+    own.add(session.sessionId);
+    await send('Target.setAutoAttach', AUTO_ATTACH, session.sessionId);
+  }
+
+  /** A page or a frame went, and its process's timezone and locale with it: on again for whoever else is there. */
+  private putBack(): void {
+    for (const [contents, { sessions }] of this.pages) if (!contents.isDestroyed() && contents.debugger.isAttached()) for (const again of sessions.values()) again();
   }
 }

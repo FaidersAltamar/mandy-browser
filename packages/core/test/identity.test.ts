@@ -47,4 +47,12 @@ describe('a space’s identity', () => {
   it('the page’s script is one that parses', () => {
     for (const p of DEVICE_PRESETS) expect(() => new Function(fingerprintScript(resolveIdentity(on(p.id))!))).not.toThrow();
   });
+
+  it('runs in a worker too, where there is no page: its navigator says the same device', () => {
+    const r = resolveIdentity({ ...newIdentity('a1b2c3d4e5f60718'), on: true, preset: 'win-chrome' })!;
+    class WorkerNavigator {}
+    const scope = { WorkerNavigator };
+    new Function('self', 'WorkerNavigator', 'Navigator', 'document', 'Screen', fingerprintScript(r))(scope, WorkerNavigator, undefined, undefined, undefined);
+    expect(new WorkerNavigator()).toMatchObject({ userAgent: r.ua, platform: r.platform, language: r.languages![0], hardwareConcurrency: r.hardwareConcurrency });
+  });
 });

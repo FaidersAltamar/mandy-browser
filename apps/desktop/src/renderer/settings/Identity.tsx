@@ -176,7 +176,7 @@ export function IdentitySection({ snapshot }: { snapshot: SettingsSnapshot }) {
         {identity.every.on && <IdentityEditor identity={identity.every} onChange={setEvery} />}
       </div>
       <p className={styles.groupNote}>
-        Lo usan todos los espacios sin identidad propia. Los cambios se aplican a las pestañas que abras desde ahora. Los marcos de otros sitios y los workers todavía muestran tu dispositivo real. Una huella que cambia en cada visita es, en sí misma, una señal: por eso la semilla la mantiene estable.
+        Lo usan todos los espacios sin identidad propia. Los cambios se aplican a las pestañas que abras desde ahora. También cubren los marcos de otros sitios y los workers, salvo los compartidos (SharedWorker), que todavía muestran tu dispositivo real. Una huella que cambia en cada visita es, en sí misma, una señal: por eso la semilla la mantiene estable.
       </p>
 
       <h2 className={styles.groupTitle}>Cada espacio</h2>

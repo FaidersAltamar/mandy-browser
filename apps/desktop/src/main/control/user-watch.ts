@@ -40,6 +40,7 @@ function unpackaged(): boolean {
 import { withDebugger } from '../debugger-queue';
 import { isReleaseAlert } from '../dialog-release';
 import { navigationUnderWay, reachConflict, reachMembers, reachReady, reachSiteKnown, reachSiteOf, reachSites, reachUnknown, type ReachConflict } from './reach';
+import { ofIdentity } from '../fingerprint';
 import { frameSessionsOf, onTrip, tabTripped, tripTab } from './frame-sends';
 import { answerSend, failHeld, failHeldFrom, holdSends, holding, sendHoldDeps, sendsGoingFrom, unholdSends, type SendHoldDeps } from './sends';
 import { FRAME_PATTERNS, FrameResponses, onAgentActed, TAIL_MS, type HeldAction } from './frame-response-hold';
@@ -970,6 +971,8 @@ async function setUp(contents: WebContents, owner: string, deps: UserTabDeps, me
   /** #620: the tab's frames in other processes (frame-sends.ts: kept for the tab, across leases). */
   const frames = frameSessionsOf(contents);
   lease.onMessage = (_event, method, params, sessionId) => {
+    // A space's identity has sessions of its own on the page's frames and workers (fingerprint.ts): never the lease's.
+    if (ofIdentity(contents, sessionId)) return;
     // #642: a session gone (a frame's, a window of the group's frame's): what it held is no one's to answer.
     if (method === 'Target.detachedFromTarget') {
       const gone = (params as { sessionId?: unknown }).sessionId;

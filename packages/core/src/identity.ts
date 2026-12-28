@@ -455,7 +455,8 @@ export function cleanIdentitySettings(value: unknown): IdentitySettings {
 
 /**
  * The script main runs in a page's main world before its own scripts (CDP
- * `Page.addScriptToEvaluateOnNewDocument`). It overrides the JS a site reads
+ * `Page.addScriptToEvaluateOnNewDocument`), in each of its frames', and in its
+ * workers as they start (`Runtime.evaluate`), so it asks what's there first. It overrides the JS a site reads
  * for its fingerprint — hardware, screen, WebGL, languages — and farbles
  * canvas, audio and text metrics with imperceptible, seed-stable noise. It
  * never throws: every override is wrapped, so a page keeps working.
@@ -463,6 +464,8 @@ export function cleanIdentitySettings(value: unknown): IdentitySettings {
 export function fingerprintScript(r: ResolvedIdentity): string {
   const cfg = JSON.stringify({
     seed: r.seedNum,
+    ua: r.ua,
+    metadata: r.metadata,
     platform: r.platform,
     languages: r.languages,
     hardwareConcurrency: r.hardwareConcurrency,
@@ -477,12 +480,23 @@ export function fingerprintScript(r: ResolvedIdentity): string {
   const C = ${cfg};
   const def = (obj, prop, get) => { try { Object.defineProperty(obj, prop, { get, configurable: true, enumerable: true }); } catch {} };
 
-  if (C.platform != null) def(Navigator.prototype, 'platform', () => C.platform);
-  if (C.languages != null) { def(Navigator.prototype, 'languages', () => Object.freeze(C.languages.slice())); def(Navigator.prototype, 'language', () => C.languages[0]); }
-  if (C.hardwareConcurrency != null) def(Navigator.prototype, 'hardwareConcurrency', () => C.hardwareConcurrency);
-  if (C.deviceMemory != null) def(Navigator.prototype, 'deviceMemory', () => C.deviceMemory);
+  const worker = typeof WorkerNavigator !== 'undefined' && typeof Navigator === 'undefined';
+  const N = worker ? WorkerNavigator.prototype : Navigator.prototype;
+  const langs = C.languages && Object.freeze(C.languages.slice());
+  if (C.platform != null) def(N, 'platform', () => C.platform);
+  if (langs) { def(N, 'languages', () => langs); def(N, 'language', () => langs[0]); }
+  if (C.hardwareConcurrency != null) def(N, 'hardwareConcurrency', () => C.hardwareConcurrency);
+  if (C.deviceMemory != null && 'deviceMemory' in N) def(N, 'deviceMemory', () => C.deviceMemory);
+  // A page's agent and client hints are the browser's own (setUserAgentOverride); a service worker's aren't reached by it.
+  if (worker && C.ua != null) {
+    def(N, 'userAgent', () => C.ua); def(N, 'appVersion', () => C.ua.replace(/^Mozilla\\//, ''));
+    if (C.metadata && self.NavigatorUAData) { const U = NavigatorUAData.prototype, M = C.metadata; const low = () => ({ brands: M.brands.map((b) => ({ ...b })), mobile: M.mobile, platform: M.platform });
+      def(U, 'brands', () => low().brands); def(U, 'mobile', () => M.mobile); def(U, 'platform', () => M.platform); U.toJSON = function toJSON() { return low(); };
+      U.getHighEntropyValues = function getHighEntropyValues(hints) { const all = { architecture: M.architecture, bitness: M.bitness, formFactors: [M.mobile ? 'Mobile' : 'Desktop'], fullVersionList: M.fullVersionList.map((b) => ({ ...b })), model: M.model, platformVersion: M.platformVersion, uaFullVersion: M.fullVersion, wow64: M.wow64 };
+        const out = low(); for (const h of hints) if (h in all) out[h] = all[h]; return Promise.resolve(out); }; }
+  }
 
-  if (C.screen) {
+  if (C.screen && typeof Screen !== 'undefined') {
     const sc = C.screen;
     def(Screen.prototype, 'width', () => sc.width); def(Screen.prototype, 'height', () => sc.height);
     def(Screen.prototype, 'availWidth', () => sc.width); def(Screen.prototype, 'availHeight', () => sc.height);
@@ -500,17 +514,18 @@ export function fingerprintScript(r: ResolvedIdentity): string {
   if (C.noise) {
     // By place and seed alone, never a running generator: the same canvas or sound read twice says the same.
     const at = (n) => { let t = Math.imul((n + C.seed) ^ 0x9e3779b9, 0x85ebca6b); t = Math.imul(t ^ (t >>> 13), 0xc2b2ae35); return (t ^ (t >>> 16)) >>> 0; };
-    const read = CanvasRenderingContext2D.prototype.getImageData;
+    const reads = [];
     // One step of one color in about one pixel of 32, and only in what's drawn (a clear pixel stays clear).
     const farble = (img, x0, y0) => { const a = img.data, w = img.width; for (let i = 0, p = 0; i < a.length; i += 4, p++) { if (a[i + 3] !== 255) continue;
       const h = at(Math.imul(y0 + ((p / w) | 0), 65537) + x0 + (p % w)); if (h & 31) continue; const c = i + ((h >>> 5) % 3); a[c] += a[c] === 255 || (a[c] > 0 && (h & 1024)) ? -1 : 1; } return img; };
-    try { CanvasRenderingContext2D.prototype.getImageData = function(x, y, w, h, ...rest) {
-      const img = read.call(this, x, y, w, h, ...rest); try { farble(img, (w < 0 ? x + w : x) | 0, (h < 0 ? y + h : y) | 0); } catch {} return img; }; } catch {}
+    for (const K of [self.CanvasRenderingContext2D, self.OffscreenCanvasRenderingContext2D]) { if (!K) continue; const read = K.prototype.getImageData; reads.push([K, read]);
+      K.prototype.getImageData = function(x, y, w, h, ...rest) { const img = read.call(this, x, y, w, h, ...rest); try { farble(img, (w < 0 ? x + w : x) | 0, (h < 0 ? y + h : y) | 0); } catch {} return img; }; }
     // Saved from a copy: the page's own canvas is never drawn on. One that can't be read fails as it would have.
-    const copy = (c) => { try { if (!c.width || !c.height) return c; const to = document.createElement('canvas'); to.width = c.width; to.height = c.height; const x = to.getContext('2d'); x.drawImage(c, 0, 0);
-      x.putImageData(farble(read.call(x, 0, 0, c.width, c.height), 0, 0), 0, 0); return to; } catch { return c; } };
+    const copy = (c) => { try { if (!c.width || !c.height) return c; const off = self.OffscreenCanvas && c instanceof OffscreenCanvas; const to = off ? new OffscreenCanvas(c.width, c.height) : document.createElement('canvas'); to.width = c.width; to.height = c.height; const x = to.getContext('2d'); x.drawImage(c, 0, 0);
+      const read = reads.find(([K]) => x instanceof K)[1]; x.putImageData(farble(read.call(x, 0, 0, c.width, c.height), 0, 0), 0, 0); return to; } catch { return c; } };
     try { const url = HTMLCanvasElement.prototype.toDataURL; HTMLCanvasElement.prototype.toDataURL = function(...args) { return url.apply(copy(this), args); }; } catch {}
     try { const blob = HTMLCanvasElement.prototype.toBlob; HTMLCanvasElement.prototype.toBlob = function(...args) { return blob.apply(copy(this), args); }; } catch {}
+    try { const blob = OffscreenCanvas.prototype.convertToBlob; OffscreenCanvas.prototype.convertToBlob = function(...args) { return blob.apply(copy(this), args); }; } catch {}
     // A sound's samples, once for each channel: far below what's heard.
     try { const get = AudioBuffer.prototype.getChannelData, from = AudioBuffer.prototype.copyFromChannel, done = new WeakMap();
       const own = (b, ch) => { const d = get.call(b, ch); let seen = done.get(b); if (!seen) done.set(b, (seen = new Set())); if (!seen.has(ch)) { seen.add(ch); for (let i = 0; i < d.length; i += 7) d[i] *= 1 + (at(i) / 4294967296 - 0.5) * 1e-5; } return d; };
@@ -521,7 +536,7 @@ export function fingerprintScript(r: ResolvedIdentity): string {
 
   if (C.fonts) {
     // Font enumeration measures text width; an imperceptible, text-stable sub-pixel jitter defeats it without moving layout.
-    try { const mt = CanvasRenderingContext2D.prototype.measureText; CanvasRenderingContext2D.prototype.measureText = function(t) {
+    for (const K of [self.CanvasRenderingContext2D, self.OffscreenCanvasRenderingContext2D]) try { const mt = K.prototype.measureText; K.prototype.measureText = function(t) {
       const m = mt.call(this, t); try { let hs = C.seed >>> 0; const str = String(t) + (this.font || ''); for (let i = 0; i < str.length; i++) { hs = Math.imul(hs ^ str.charCodeAt(i), 0x01000193) >>> 0; }
         const w = m.width + ((hs / 4294967296) - 0.5) * 0.0002; def(m, 'width', () => w); } catch {} return m; }; } catch {}
   }
