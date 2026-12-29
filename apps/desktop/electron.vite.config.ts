@@ -11,6 +11,9 @@ import { asksWhereItIs } from './src/main/folders-hold';
 import { bundleAgent } from './src/passwords/build';
 import { asciiOnly } from './src/preload/build-ascii';
 
+/** Mandy Ligera (src/main/lite.ts): the same code, built with MANDY_LITE=1. */
+const lite = { __MANDY_LITE__: JSON.stringify(process.env['MANDY_LITE'] === '1') };
+
 const src = (path: string) => resolve(import.meta.dirname, 'src', path);
 
 /** The preloads' output in ASCII (src/preload/build-ascii.ts, #926). */
@@ -88,6 +91,7 @@ export default defineConfig({
     // A preview installer for the owner (the chord-preview skill) may turn the assistant's acting on before its release
     // flag does (S18 M2e: CHORD_PREVIEW_ACTING=1); the release workflow never sets it (assistant-preview.test.ts).
     define: {
+      ...lite,
       __CHORD_SAFE_BROWSING_KEY__: JSON.stringify(process.env['CHORD_SAFE_BROWSING_KEY'] ?? ''),
       __CHORD_PREVIEW_ACTING__: JSON.stringify(process.env['CHORD_PREVIEW_ACTING'] === '1'),
     },
@@ -180,6 +184,7 @@ export default defineConfig({
   },
   renderer: {
     root: src('renderer'),
+    define: lite,
     // Absolute asset URLs resolve under chord://<surface>/assets/… (see main/protocol.ts).
     base: '/',
     build: {

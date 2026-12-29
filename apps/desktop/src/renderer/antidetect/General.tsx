@@ -1,5 +1,5 @@
 /** Configuración general: what the antidetect version does whatever the profile. The normal version has none of this. */
-import { antidetectOptions, blockedHost, DEFAULT_ANTIDETECT_OPTIONS, MAX_BLOCKED, type AntidetectOptions, type ColorScheme, type MediaLimit } from '@chord/core';
+import { antidetectOptions, blockedHost, DEFAULT_ANTIDETECT_OPTIONS, LITE, MAX_BLOCKED, type AntidetectOptions, type ColorScheme, type MediaLimit } from '@chord/core';
 import type { SettingsSnapshot } from '@chord/ipc';
 import { ChevronRight, Eraser, Globe, ImageOff, Zap, X, type LucideIcon } from 'lucide-react';
 import { useEffect, useState } from 'react';
@@ -178,7 +178,7 @@ export function GeneralPage({ snapshot }: { snapshot: SettingsSnapshot }) {
   );
   return (
     <>
-      <SectionHeader title="Configuración general" description="Para todos los perfiles antidetect. La versión normal tiene sus propios ajustes." />
+      <SectionHeader title="Configuración general" description={`Para todos los perfiles antidetect.${LITE ? '' : ' La versión normal tiene sus propios ajustes.'}`} />
 
       <div className={settings.group}>
         <Opens icon={ImageOff} title="Restricciones de descarga de medios" about={MEDIA.find((m) => m.value === options.media)?.label ?? ''} onClick={() => setOpen('media')} />
@@ -196,7 +196,7 @@ export function GeneralPage({ snapshot }: { snapshot: SettingsSnapshot }) {
         <Opens icon={Zap} title="Recuperar rendimiento" about="Vuelve a crear la caché y reinicia Mandy." onClick={() => setOpen('recover')} />
         <Row
           label="Ahorro inteligente de memoria"
-          description="Las pestañas que no miras durante una hora liberan su memoria. Vale también para la versión normal."
+          description={`Las pestañas que no miras durante una hora liberan su memoria.${LITE ? '' : ' Vale también para la versión normal.'}`}
           control={<Switch label="Ahorro inteligente de memoria" checked={sleepTabs} onChange={(on) => void api.settings.set({ sleepTabs: on })} />}
         />
       </div>
@@ -205,7 +205,7 @@ export function GeneralPage({ snapshot }: { snapshot: SettingsSnapshot }) {
       <div className={settings.group}>
         <Row
           label="Colores"
-          description="Vale también para la versión normal."
+          description={LITE ? 'Los de las ventanas de Mandy.' : 'Vale también para la versión normal.'}
           control={<Segmented label="Colores" value={colorScheme} options={SCHEMES} onChange={(next) => void api.settings.set({ colorScheme: next })} />}
         />
       </div>

@@ -2,7 +2,7 @@
  * The antidetect version's menus: the application's, ⋮, a profile's and a tab's. None has anything of the normal
  * version's, nor the other way round (menu.ts); the keys are the same shortcuts, but for those it doesn't have.
  */
-import { NORMAL_ONLY, SHORTCUTS, type ActionId } from '@chord/core';
+import { LITE, NORMAL_ONLY, SHORTCUTS, type ActionId } from '@chord/core';
 import { Menu, type BaseWindow, type MenuItemConstructorOptions } from 'electron';
 import type { PanelMenuItem } from '@chord/ipc';
 import { acceleratorsFor, NOT_BUILT } from '../menu';
@@ -81,7 +81,7 @@ function items(host: AntidetectMenuHost) {
   ];
   const favorites: Item = { label: 'Barra de favoritos', type: 'checkbox', checked: host.favoritesBar, click: () => host.toggleFavoritesBar() };
   const zoom = [item('Acercar', 'view.zoomIn'), item('Alejar', 'view.zoomOut'), item('Tamaño real', 'view.zoomReset')];
-  const normal: Item = { label: 'Ir a la versión normal', click: () => host.toNormal() };
+  const normal: Item = { label: 'Ir a la versión normal', visible: !LITE, click: () => host.toNormal() };
   return { item, hidden, profiles, favorites, zoom, normal };
 }
 

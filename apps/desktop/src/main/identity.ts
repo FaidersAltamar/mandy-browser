@@ -1,9 +1,11 @@
 import { join } from 'node:path';
+import { LITE } from '@chord/core';
 import { app } from 'electron';
+import { LITE_APP_ID, LITE_NAME } from './lite-name';
 import { userDataOverride } from './user-data';
 
 /** Fixed forever: data paths, Flatpak and default-browser registration use it (ARCHITECTURE.md §15.0). */
-export const APP_ID = 'com.mandyos.Mandy';
+export const APP_ID = LITE ? LITE_APP_ID : 'com.mandyos.Mandy';
 
 /** Flatpak sets FLATPAK_ID inside every sandbox it starts. Flathub, not Mandy, updates such a copy. */
 export const inFlatpak = process.platform === 'linux' && Boolean(process.env['FLATPAK_ID']);
@@ -13,7 +15,7 @@ export const inFlatpak = process.platform === 'linux' && Boolean(process.env['FL
  * so working on Mandy never touches your real profile.
  */
 export function configureAppIdentity(): void {
-  const name = app.isPackaged ? 'Mandy' : 'Mandy Dev';
+  const name = LITE ? LITE_NAME : app.isPackaged ? 'Mandy' : 'Mandy Dev';
   app.setName(name);
   if (process.platform === 'win32') app.setAppUserModelId(APP_ID);
 

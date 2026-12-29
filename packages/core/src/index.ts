@@ -28,6 +28,7 @@ export * from './dictation';
 export * from './input';
 export * from './keywords';
 export * from './links';
+export * from './lite';
 export * from './media';
 export * from './merge';
 export * from './never-sites';

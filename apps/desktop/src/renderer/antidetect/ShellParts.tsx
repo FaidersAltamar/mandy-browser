@@ -1,5 +1,5 @@
 /** What both versions' windows have of the antidetect one (ARCHITECTURE.md §9, *Identidad*): the button between them, and how a profile is made or started. */
-import { tabsInOrder, type State } from '@chord/core';
+import { LITE, tabsInOrder, type State } from '@chord/core';
 import type { PagesBar } from '@chord/ipc';
 import { useEffect, useState } from 'react';
 import { api } from '../shell/api';
@@ -38,8 +38,9 @@ export function under(button: HTMLElement): { x: number; y: number; width: numbe
   return { x: left, y: top, width: 0, height };
 }
 
-/** `any`: there's an antidetect space to go to; without one, the button makes the first. */
+/** `any`: there's an antidetect space to go to; without one, the button makes the first. Mandy Ligera has no other version to go to. */
 export function ModeButton({ antidetect, any, onSwitch }: { antidetect: boolean; any: boolean; onSwitch(to: boolean): void }) {
+  if (LITE) return null;
   return (
     <button
       type="button"

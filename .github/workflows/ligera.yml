@@ -1,0 +1,49 @@
+# Mandy Ligera para Linux: solo antidetect, para un servidor personal (apps/desktop/src/main/lite.ts). Se lanza a mano.
+# No publica nada: el archivo queda en la propia ejecución, y Mandy y sus instaladores no cambian.
+name: Mandy Ligera
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ligera
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    name: Linux x64
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @chord/desktop package:ligera --linux --x64
+
+      - name: Instalar sin sudo y abrir
+        run: |
+          sudo apt-get -o DPkg::Lock::Timeout=300 update -qq
+          sudo apt-get -o DPkg::Lock::Timeout=300 install -y -qq --no-install-recommends xvfb
+          # Ubuntu no deja aislar a un programa sin instalar; Debian, el de la caja, sí.
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          tar xzf apps/desktop/release-ligera/*.tar.gz -C "$RUNNER_TEMP"
+          "$RUNNER_TEMP"/Mandy-Ligera-*/instalar.sh
+          xvfb-run -a node scripts/ci/smoke-instalador.mjs "$HOME/apps/mandy-ligera/mandy-ligera" captura-ligera.png
+          pnpm --filter @chord/desktop exec node scripts/check-fuses.mjs "$HOME/apps/mandy-ligera/mandy-ligera"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mandy-ligera-linux-x64
+          if-no-files-found: error
+          path: |
+            apps/desktop/release-ligera/*.tar.gz
+            captura-ligera.png

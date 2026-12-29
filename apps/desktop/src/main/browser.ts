@@ -66,6 +66,7 @@ import {
   nodesOfChord,
   favoritesFor,
   isAntidetect,
+  LITE,
   chordsLike,
   nodeList,
   patchTouchesNode,
@@ -237,6 +238,7 @@ import { elsewhere, type OtherKind, type OtherWindow } from './other-windows';
 import { DIALOG_WORLD, runInWorld } from './page-world';
 import { platform, setUiScale, systemInfo, uiScale } from './platform';
 import { SettingsWindow } from './settings-window';
+import { LiteStore } from './lite';
 import { Store, type Change } from './store';
 import { internalSurface, madeBy, TabManager, type AgentHeld } from './tabs';
 import { pageOf } from './view-page';
@@ -585,7 +587,7 @@ export class Browser {
   appMenu: Menu;
 
   constructor(private readonly options: BrowserOptions) {
-    this.store = new Store(options.initial);
+    this.store = LITE ? new LiteStore(options.initial) : new Store(options.initial);
     setShortcutOverrides(this.store.state.settings.shortcuts);
     this.safeBrowsing = new SafeBrowsingGuard(this.warnings());
     this.effects = new Effects({

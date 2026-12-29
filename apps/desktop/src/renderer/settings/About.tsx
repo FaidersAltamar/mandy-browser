@@ -1,5 +1,5 @@
 /** Settings → About, in both versions: which Mandy this is, its updates, and what it's made with. */
-import { DEFAULT_SETTINGS } from '@chord/core';
+import { DEFAULT_SETTINGS, LITE } from '@chord/core';
 import type { AboutInfo, SettingsSnapshot, UpdateStatus } from '@chord/ipc';
 import { useEffect, useState } from 'react';
 import { ChordMark } from '../shared/ChordMark';
@@ -103,10 +103,10 @@ export function About({ about, snapshot }: { about: AboutInfo; snapshot: Setting
     <>
       <div className={styles.aboutHero}>
         <ChordMark antidetect={snapshot.antidetect} className={styles.aboutMark} cutClassName={styles.aboutMarkCut!} />
-        <h1 className={styles.aboutName}>Mandy</h1>
+        <h1 className={styles.aboutName}>{LITE ? 'Mandy Ligera' : 'Mandy'}</h1>
         <p className={styles.sectionDescription}>Versión {about.version}</p>
       </div>
-      <Updates enabled={snapshot.settings.checkForUpdates} />
+      {!LITE && <Updates enabled={snapshot.settings.checkForUpdates} />}
       <div className={styles.group}>
         <Row label="Basado en Chord" description="Mandy está basado en Chord, un navegador libre y de código abierto." control={<span className={styles.value}>Chord</span>} />
         <Row label="Motor" control={<span className={styles.value}>Chromium {about.chromium}</span>} />

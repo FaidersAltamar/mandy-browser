@@ -10,6 +10,7 @@
  * this asks rarely, backs off after a failure, and never retries in a loop.
  * Failures are silent; Settings → About shows the last answer.
  */
+import { LITE } from '@chord/core';
 import type { UpdateStatus } from '@chord/ipc';
 import { app, session, type Session } from 'electron';
 import { inFlatpak } from './identity';
@@ -46,7 +47,7 @@ export interface UpdateCheckerOptions {
 
 export class UpdateChecker {
   /** Development and E2E only: a local feed, checked a second after launch. A Flatpak doesn't check at all. */
-  private readonly feed = inFlatpak ? undefined : app.isPackaged ? FEED : process.env['CHORD_UPDATE_FEED'];
+  private readonly feed = inFlatpak || LITE ? undefined : app.isPackaged ? FEED : process.env['CHORD_UPDATE_FEED'];
   private last: UpdateStatus = this.feed ? { state: 'idle' } : { state: inFlatpak ? 'managed' : 'unavailable' };
   private timer: ReturnType<typeof setTimeout> | undefined;
   private failures = 0;

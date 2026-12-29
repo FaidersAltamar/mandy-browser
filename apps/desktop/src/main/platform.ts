@@ -3,6 +3,7 @@
  * Renderers learn about the platform only through `SystemInfo`.
  */
 import { release } from 'node:os';
+import { LITE } from '@chord/core';
 import type { SystemInfo } from '@chord/ipc';
 import { hexToRgb, oklchToRgb, rgbToHex, size, windowBackground } from '@chord/tokens';
 import { nativeTheme, systemPreferences, type BaseWindow, type BaseWindowConstructorOptions } from 'electron';
@@ -130,7 +131,7 @@ export function systemInfo(): SystemInfo {
     platform,
     appearance: appearance(),
     accentColor: accentColor(),
-    prefersReducedMotion: systemPreferences.getAnimationSettings().prefersReducedMotion,
+    prefersReducedMotion: LITE || systemPreferences.getAnimationSettings().prefersReducedMotion,
     prefersReducedTransparency: nativeTheme.prefersReducedTransparency,
     forcedColors: nativeTheme.inForcedColorsMode,
     material: usesTranslucentMaterial() ? 'translucent' : 'solid',

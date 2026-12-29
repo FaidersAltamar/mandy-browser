@@ -26,6 +26,7 @@
     "perf:baseline": "node scripts/perf-baseline.mjs",
     "test:packaged": "playwright test --config playwright.packaged.config.ts",
     "package": "node scripts/electron-vite.mjs build && electron-builder --config electron-builder.config.ts --publish never",
+    "package:ligera": "MANDY_LITE=1 node scripts/electron-vite.mjs build && electron-builder --config electron-builder.ligera.config.ts --publish never",
     "package:dir": "node scripts/electron-vite.mjs build && electron-builder --config electron-builder.config.ts --publish never --dir",
     "lists": "node scripts/update-filter-lists.mjs"
   },

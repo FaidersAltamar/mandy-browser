@@ -3,7 +3,7 @@
  * function made from the user's Settings → Motion switches (§6.8), so
  * switching one off makes it instant everywhere at once, with no restart.
  */
-import { motionEnabled, type MotionSettings, type Settings } from '@chord/core';
+import { LITE, motionEnabled, type MotionSettings, type Settings } from '@chord/core';
 import { springs, type SpringName } from '@chord/tokens';
 import type { Transition } from 'motion/react';
 
@@ -46,4 +46,4 @@ export function applyMotion(settings: Settings, osReducedMotion: boolean): void 
 }
 
 /** Motion's own reduced-motion handling follows the same "Follow system" switch. */
-export const reducedMotionMode = (settings: Settings): 'user' | 'never' => (settings.motion.followSystem ? 'user' : 'never');
+export const reducedMotionMode = (settings: Settings): 'user' | 'never' | 'always' => (LITE ? 'always' : settings.motion.followSystem ? 'user' : 'never');

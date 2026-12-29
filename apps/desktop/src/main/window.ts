@@ -12,6 +12,7 @@
  * At launch, popover, preview and overlay load once the shell has painted (`deferViews`).
  */
 import { join } from 'node:path';
+import { LITE_CSS } from './lite';
 import { registerWindowShown, shownIn, unregisterWindowShown } from './window-shown';
 import {
   AGENT_BAR_HEIGHT,
@@ -19,6 +20,7 @@ import {
   DEFAULT_DEVTOOLS,
   devtoolsLayout,
   devtoolsSize,
+  LITE,
   paneRects,
   peekArea,
   type Bounds,
@@ -274,6 +276,7 @@ export function createUiView(uiSession: Session, surface: UiSurface, hash?: stri
   registerCaller(view.webContents, role, [origin]);
   lockToOrigins(view.webContents, [origin]);
   if (surface !== 'archive' && surface !== 'home') reloadOnCrash(contents, surface);
+  if (LITE) contents.on('dom-ready', () => void contents.insertCSS(LITE_CSS));
   if (load) void view.webContents.loadURL(hash ? `${url}#${encodeURIComponent(hash)}` : url);
   return view;
 }
@@ -480,19 +483,20 @@ export class AppWindow extends WindowKeyboard {
     const load = !deferViews;
     this.popover = createUiView(uiSession, 'popover', undefined, { load });
     this.popover.setVisible(false);
-    this.preview = createUiView(uiSession, 'preview', undefined, { load });
+    // Mandy Ligera never shows a page's preview nor the extensions' panel: each would be a process kept for nothing.
+    this.preview = createUiView(uiSession, 'preview', undefined, { load: load && !LITE });
     this.preview.setVisible(false);
     this.overlay = createUiView(uiSession, 'overlay', undefined, { load });
     this.overlay.setVisible(false);
-    this.extensionDock = createUiView(uiSession, 'dock', undefined, { load: load && !isPrivate });
+    this.extensionDock = createUiView(uiSession, 'dock', undefined, { load: load && !isPrivate && !LITE });
     this.extensionDock.setVisible(false);
     // The command bar first: it's the one most likely to be wanted soon.
     if (deferViews)
       this.deferred = [
         { view: this.overlay, surface: 'overlay' },
         { view: this.popover, surface: 'popover' },
-        { view: this.preview, surface: 'preview' },
-        ...(isPrivate ? [] : [{ view: this.extensionDock, surface: 'dock' as const }]),
+        ...(LITE ? [] : [{ view: this.preview, surface: 'preview' as const }]),
+        ...(isPrivate || LITE ? [] : [{ view: this.extensionDock, surface: 'dock' as const }]),
       ];
     // A press in the panel isn't the keyboard going there: it goes back where it was.
     this.extensionDock.webContents.on('focus', () => setTimeout(() => this.settleKeys(), 0));

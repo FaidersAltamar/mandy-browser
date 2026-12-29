@@ -22,6 +22,7 @@ import {
   uuidv7,
   nodeList,
   isAntidetectProfile,
+  LITE,
   nodeOf,
   ownRecords,
   sortedChords,
@@ -83,6 +84,7 @@ import type { AgentInputEvent } from './control/input';
 import { pageOf } from './view-page';
 import { defaultBrowserStatus, makeDefaultBrowser } from './default-browser';
 import { Exporter } from './export';
+import { liteStart } from './lite';
 import { APP_ID, configureAppIdentity, inFlatpak } from './identity';
 import { ImportGate, Importer } from './import';
 import { FileImporter } from './import-file';
@@ -1212,10 +1214,12 @@ if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
   // Links from other apps (Chord as the default browser) can arrive before the window does.
-  const pendingUrls = urlsFromArgv(process.argv);
+  // (Mandy Ligera opens none: outside a profile it'd go with this computer's address.)
+  const pendingUrls = LITE ? [] : urlsFromArgv(process.argv);
   let windowsOpen = false;
   const openUrls = (urls: string[]) => {
     if (quitting.startedAgain(urls)) return;
+    if (LITE) return void browser?.focusFirstWindow();
     // Not while its extensions load: the page would be without their content scripts (#721 r1, N1).
     if (browser && windowsOpen) browser.openExternalUrls(urls);
     else pendingUrls.push(...urls);
@@ -1490,7 +1494,7 @@ if (!app.requestSingleInstanceLock()) {
     // computer's tidying (Persistence.recordRepairs), never stamped as yours, so sync never carries it. With sync on, the
     // merged copy can still have what was pruned: its values are pruned again as they're applied (#496 r2).
     const repaired: Repaired = { nodes: [], settings: [] };
-    const initial = restoreState(
+    let initial = restoreState(
       opened.saved,
       {
         now: Date.now(),
@@ -1506,6 +1510,10 @@ if (!app.requestSingleInstanceLock()) {
       repaired,
     );
     persistence.recordRepairs(repaired, initial);
+    if (LITE) {
+      initial = liteStart(initial, !opened.saved);
+      if (opened.saved?.chords.length) persistence.recordAll(initial);
+    }
     if (!opened.saved || opened.saved.chords.length === 0) {
       // Development and performance runs only: a full sidebar and a used history to measure against.
       const perfTabs = devNumber('CHORD_PERF_TABS') ?? 0;
@@ -1872,7 +1880,7 @@ if (!app.requestSingleInstanceLock()) {
     });
     const watching = schedules;
     browser.watchPage = (page) => watching.watch(page);
-    afterLaunch.run(() => schedules!.start());
+    if (!LITE) afterLaunch.run(() => schedules!.start());
     const live = new LiveFolders({
       file: join(app.getPath('userData'), 'live-folders.json'),
       state: () => browser!.store.state,
@@ -1881,7 +1889,7 @@ if (!app.requestSingleInstanceLock()) {
     });
     liveFolders = live;
     browser.liveFolders = live;
-    afterLaunch.run(() => live.start());
+    if (!LITE) afterLaunch.run(() => live.start());
     browser.hasDictation = dictationBuilt({ packaged: app.isPackaged });
     assistant.dictation = { has: dictationOn, shown: (windowId) => tellDictation((d) => d.shown(windowId)) };
     // Outside agents (S18): Settings → Agents off (the default), nothing; on, one pipe and one token file, started without
@@ -1991,7 +1999,7 @@ if (!app.requestSingleInstanceLock()) {
       void assistant?.stopAll();
       tellDictation((d) => d.stopAll());
     };
-    afterLaunch.run(() => void assistant!.afterLaunch());
+    if (!LITE) afterLaunch.run(() => void assistant!.afterLaunch());
     // The tabs-with-an-icon index reads every tab, so no navigation waits for it: a slice of buckets a turn, the first
     // on a turn of its own (tens of ms in one pass at 35,000 nodes, a few ms a slice), never right after the task above.
     afterLaunch.run(() => browser!.tabs.warmIcons());
@@ -2111,7 +2119,7 @@ if (!app.requestSingleInstanceLock()) {
       });
     });
     // The key is read once launch is over: safeStorage can ask the OS's keychain, which mustn't hold up the first page.
-    afterLaunch.run(() => void syncService!.afterLaunch());
+    if (!LITE) afterLaunch.run(() => void syncService!.afterLaunch());
     registerIpc();
     // End-to-end tests only (never when packaged): what extensions add to a page's
     // right-click menu, read without opening a native menu; and launch timing.
@@ -2516,7 +2524,7 @@ if (!app.requestSingleInstanceLock()) {
     proxyToasts();
     afterLaunch.opened();
     updates.start();
-    browser.player.startUpdates();
+    if (!LITE) browser.player.startUpdates();
   });
 
   app.on('window-all-closed', () => {
