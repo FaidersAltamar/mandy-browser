@@ -2,6 +2,10 @@
 
 Newest first. Entries are only ever added, never rewritten. Each release's GitHub page links here.
 
+## 0.19.8 · preview · 2026-12-29
+
+- **Actualizaciones:** Mandy encuentra la versión nueva aunque compartas tu dirección de internet con mucha gente, como con una VPN o un proxy. Antes GitHub podía no contestarle.
+
 ## 0.19.7 · preview · 2026-12-28
 
 - **Actualizaciones:**

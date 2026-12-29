@@ -75,6 +75,9 @@
 
   <!-- Newest first; one entry per release (docs/releasing/patch-runbook.md). -->
   <releases>
+    <release version="0.19.8" date="2026-12-29" type="development">
+      <url type="details">https://github.com/FaidersAltamar/mandy-browser/blob/main/RELEASE_NOTES.md</url>
+    </release>
     <release version="0.19.7" date="2026-12-28" type="development">
       <url type="details">https://github.com/FaidersAltamar/mandy-browser/blob/main/RELEASE_NOTES.md</url>
     </release>

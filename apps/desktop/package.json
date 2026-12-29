@@ -1,7 +1,7 @@
 {
   "name": "@chord/desktop",
   "private": true,
-  "version": "0.19.7",
+  "version": "0.19.8",
   "description": "Mandy: un navegador tranquilo y colorido",
   "homepage": "https://github.com/FaidersAltamar/mandy-browser",
   "author": {
