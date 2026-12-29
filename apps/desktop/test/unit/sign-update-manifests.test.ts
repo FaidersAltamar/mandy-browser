@@ -17,6 +17,7 @@ describe('sign-update-manifests.mjs (the release workflow step)', () => {
     const manifest = 'version: 0.2.0\npath: Chord-0.2.0-win-x64-setup.exe\n';
     writeFileSync(join(dir, 'latest-win-x64.yml'), manifest);
     writeFileSync(join(dir, 'latest-linux.yml'), 'version: 0.2.0\n');
+    writeFileSync(join(dir, 'latest-mac-arm64.yml'), 'version: 0.2.0\n');
     writeFileSync(join(dir, 'latest-mac.yml'), 'version: 0.2.0\n');
     execFileSync(process.execPath, [script, dir], {
       env: { ...process.env, CHORD_UPDATE_SIGNING_KEY: privateKey.export({ type: 'pkcs8', format: 'pem' }).toString() },
@@ -25,7 +26,8 @@ describe('sign-update-manifests.mjs (the release workflow step)', () => {
     const publicPem = publicKey.export({ type: 'spki', format: 'pem' }).toString();
     expect(verifyManifest(manifest, readFileSync(join(dir, 'latest-win-x64.yml.sig'), 'utf8'), publicPem)).toBe(true);
     expect(existsSync(join(dir, 'latest-linux.yml.sig'))).toBe(true);
-    // macOS stays notify-only, so its manifest isn't signed.
+    expect(existsSync(join(dir, 'latest-mac-arm64.yml.sig'))).toBe(true);
+    // One that doesn't say its architecture is no copy's.
     expect(existsSync(join(dir, 'latest-mac.yml.sig'))).toBe(false);
   });
 

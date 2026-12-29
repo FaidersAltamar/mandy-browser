@@ -1,19 +1,22 @@
 /**
- * In-app updates on Windows (the per-user installer) and the Linux AppImage
+ * In-app updates on macOS, Windows (the per-user installer) and the Linux AppImage
  * (ARCHITECTURE.md §14.4). When the update check (updates.ts) finds a newer
  * release, this downloads it in the background, but only once the release's
  * manifest passes Chord's Ed25519 check (update-signing.ts). electron-updater
  * then checks the download against the manifest's sha512, and "Restart to
  * update" installs it and reopens Chord.
  *
- * macOS (unsigned apps can't update in place, and signed ones need a Mac
- * updater that isn't built: docs/releasing/signing.md), the .deb and .rpm
- * (their package managers should update them), copies run from an unpacked
- * folder, and any build without the signing key stay notify-only.
+ * On macOS, Squirrel also checks that the new copy is signed by who signed this
+ * one, so an ad-hoc build only says a new version is out. It needs no notarizing:
+ * what Mandy downloads itself isn't quarantined.
+ *
+ * The .deb and .rpm (their package managers should update them), copies run from
+ * an unpacked folder or a disk image, and any build without the signing key stay
+ * notify-only.
  */
-import { existsSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { app, session } from 'electron';
+import { accessSync, constants, existsSync, writeFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { app, autoUpdater as squirrel, session } from 'electron';
 import { autoUpdater, Provider, type AppUpdater, type ProgressInfo, type ResolvedUpdateFileInfo, type UpdateInfo } from 'electron-updater';
 import { NET_SESSION_NAME } from 'electron-updater/out/electronHttpExecutor';
 import { parseUpdateInfo, resolveFiles, type ProviderRuntimeOptions } from 'electron-updater/out/providers/Provider';
@@ -22,6 +25,9 @@ import { proxies } from './proxy';
 import type { Release } from './releases';
 import { UPDATE_PUBLIC_KEY } from './update-key';
 import { RELEASE_DOWNLOADS, downloadsFor, manifestFor, signatureFile, verifyManifest } from './update-signing';
+
+/** Squirrel unpacks the download and checks its signature: seconds, but on a busy old Mac. */
+const SQUIRREL_LIMIT_MS = 5 * 60_000;
 
 interface ChordFeed {
   provider: 'custom';
@@ -57,6 +63,45 @@ class SignedReleaseProvider extends Provider<UpdateInfo> {
   }
 }
 
+/** Whether the .app around this executable can be swapped: not on its disk image, nor where macOS runs a copy just downloaded from. */
+function replaceable(execPath: string): boolean {
+  const bundle = resolve(execPath, '../../..');
+  if (!bundle.endsWith('.app') || bundle.startsWith('/Volumes/') || bundle.includes('/AppTranslocation/')) return false;
+  try {
+    accessSync(bundle, constants.W_OK);
+    accessSync(dirname(bundle), constants.W_OK);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Squirrel's word that it has the update, checked and ready: electron-updater's own promise ends as it hands over the file. Listened for from before the download. */
+function squirrelTakes(): { taken(): Promise<void>; stop(): void } {
+  let took = () => undefined as void;
+  let failed = (_error: Error) => undefined as void;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const answer = new Promise<void>((resolve, reject) => {
+    took = () => resolve();
+    failed = (error) => reject(error);
+  });
+  // Heard even when the download fails first.
+  answer.catch(() => undefined);
+  squirrel.once('update-downloaded', took);
+  squirrel.once('error', failed);
+  return {
+    taken: () => {
+      timer = setTimeout(() => failed(new Error('Squirrel didn’t answer')), SQUIRREL_LIMIT_MS);
+      return answer;
+    },
+    stop: () => {
+      clearTimeout(timer);
+      squirrel.off('update-downloaded', took);
+      squirrel.off('error', failed);
+    },
+  };
+}
+
 export class UpdateInstaller {
   private readonly manifest = manifestFor(process.platform, process.arch);
   /** Development and E2E only: a test key and a local download folder. */
@@ -88,6 +133,7 @@ export class UpdateInstaller {
     updater.setFeedURL(feed as unknown as Parameters<AppUpdater['setFeedURL']>[0]);
     const progress = (info: ProgressInfo) => onProgress(Math.round(info.percent));
     updater.on('download-progress', progress);
+    const mac = process.platform === 'darwin' ? squirrelTakes() : null;
     try {
       // electron-updater downloads through a session of its own, made here first so the proxy for every chord is in
       // place before its first request (otherwise it would make it lazily, and ask at once).
@@ -95,16 +141,29 @@ export class UpdateInstaller {
       const result = await updater.checkForUpdates();
       if (!result?.isUpdateAvailable || !result.downloadPromise) throw new Error(`Release ${release.tag} has no update for this build`);
       await result.downloadPromise;
+      await mac?.taken();
       this.readyVersion = release.version;
     } finally {
+      mac?.stop();
       updater.off('download-progress', progress);
     }
   }
 
   /** Quit, install the downloaded update, and reopen Chord. Development builds stop at "ready": their download is a test file. */
   restart(): void {
-    if (app.isPackaged && this.readyVersion && this.updater) this.updater.quitAndInstall(true, true);
+    if (!app.isPackaged || !this.readyVersion || !this.updater) return;
+    if (process.platform !== 'darwin') return this.updater.quitAndInstall(true, true);
+    this.restarting = true;
+    app.quit();
   }
+
+  /** macOS, after *Restart to update*: Squirrel ends Chord, puts the new one in its place and opens it. False: nothing to install so. */
+  installAtQuit(): boolean {
+    if (!this.restarting || !this.updater) return false;
+    this.updater.quitAndInstall();
+    return true;
+  }
+  private restarting = false;
 
   /**
    * Chord was started again as it quits (#826): which file to start once it's gone; null when an update's installer does it.
@@ -112,9 +171,11 @@ export class UpdateInstaller {
    * - **After *Restart to update*** Windows' installer waits for Chord to go and opens the new one. An AppImage is replaced at
    *   once, and the new one starts while the old still saves. That one finds Chord running, ends, and is how Chord got here:
    *   so it's started again, where it is now.
+   * - **On macOS** Squirrel waits for Chord to go, and one started meanwhile would be replaced as it runs: it isn't started.
    * - **One that only waits** would be installed as Chord goes, from under the one that starts. It waits for the next quit.
    */
   startAgain(): { execPath?: string } | null {
+    if (process.platform === 'darwin' && this.readyVersion) return null;
     const updater = app.isPackaged && this.readyVersion ? (this.updater as (AppUpdater & { quitAndInstallCalled?: boolean }) | null) : null;
     if (updater?.quitAndInstallCalled) {
       if (process.platform === 'win32') return null;
@@ -126,10 +187,11 @@ export class UpdateInstaller {
   /** Where an update has put this AppImage, if it isn't where it was (its name has the version). */
   private appImage: string | null = null;
 
-  /** An installed copy: the Windows installer's uninstaller sits beside Chord.exe; an AppImage says where it is. */
+  /** An installed copy: the Windows installer's uninstaller sits beside Chord.exe; an AppImage says where it is; a Mac one is in a folder it can be replaced in. */
   private installable(): boolean {
     if (!app.isPackaged) return process.platform === 'win32'; // E2E stops at "ready", so nothing is installed
     if (process.platform === 'win32') return existsSync(join(dirname(process.execPath), `Uninstall ${app.getName()}.exe`));
+    if (process.platform === 'darwin') return replaceable(process.execPath);
     return process.platform === 'linux' && ownAppImage() !== undefined;
   }
 
@@ -142,7 +204,8 @@ export class UpdateInstaller {
     // Only the blocks that changed are downloaded (the installer's .blockmap; an AppImage carries its
     // own). What they make is still checked against the signed manifest's SHA-512, and anything that
     // goes wrong falls back to the whole file. The web installer isn't used.
-    updater.disableDifferentialDownload = false;
+    // On a Mac that would keep a second copy of every download.
+    updater.disableDifferentialDownload = process.platform === 'darwin';
     updater.disableWebInstaller = true;
     updater.logger = null;
     // electron-updater reports failures as 'error' events too; prepare() already rejects with them.

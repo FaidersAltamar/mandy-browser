@@ -59,7 +59,7 @@ export function macSigning(env: Env): Pick<MacConfiguration, 'identity' | 'harde
     entitlements: join(BUILD, 'entitlements.developer-id.plist'),
     entitlementsInherit: join(BUILD, 'entitlements.developer-id.inherit.plist'),
   };
-  // Signed, not notarized: instaladores.yml asks for it, out loud, while Apple refuses to notarize for the account.
+  // Signed, not notarized: mandy-descargas' instaladores.yml asks for it, out loud, while Apple refuses to notarize for the account.
   if (valueOf(env, 'CHORD_NOTARIZE') === 'no') return { ...signed, notarize: false };
   // Notarization, by electron-builder's notarytool integration. An App Store Connect API key is
   // what electron-builder recommends for CI; an Apple ID works too.
@@ -160,7 +160,7 @@ const config: Configuration = {
   // pass --publish never; the release workflow uploads), but this makes electron-builder write
   // each installer's manifest (latest*.yml) and the app's app-update.yml. Chord reads the
   // manifests through its own signature-checking provider (src/main/update-installer.ts).
-  publish: { provider: 'github', owner: 'FaidersAltamar', repo: 'mandy-browser' },
+  publish: { provider: 'github', owner: 'FaidersAltamar', repo: 'mandy-descargas' },
 
   // ARCHITECTURE.md §14.1. Flipped right before signing. electron-builder
   // 26.18 bundles @electron/fuses 1.8, which doesn't know WasmTrapHandlers;

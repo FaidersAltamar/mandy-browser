@@ -60,8 +60,8 @@ function startSite(): Promise<{ server: Server; origin: string }> {
       res.writeHead(200, { 'content-type': 'application/json' });
       res.end(
         JSON.stringify([
-          { tag_name: `v${NEWER}`, name: `Chord ${NEWER}`, html_url: `https://github.com/FaidersAltamar/mandy-browser/releases/tag/v${NEWER}`, draft: false, prerelease: false },
-          { tag_name: 'v9.0.0', name: 'Draft', html_url: 'https://github.com/FaidersAltamar/mandy-browser/releases/tag/v9.0.0', draft: true, prerelease: false },
+          { tag_name: `v${NEWER}`, name: `Chord ${NEWER}`, html_url: `https://github.com/FaidersAltamar/mandy-descargas/releases/tag/v${NEWER}`, draft: false, prerelease: false },
+          { tag_name: 'v9.0.0', name: 'Draft', html_url: 'https://github.com/FaidersAltamar/mandy-descargas/releases/tag/v9.0.0', draft: true, prerelease: false },
         ]),
       );
       return;

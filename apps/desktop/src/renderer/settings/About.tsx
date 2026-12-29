@@ -7,7 +7,7 @@ import { api } from './api';
 import { Row, Switch } from './controls';
 import styles from './Settings.module.css';
 
-const REPO_URL = 'https://github.com/FaidersAltamar/mandy-browser';
+const REPO_URL = 'https://github.com/FaidersAltamar/mandy-descargas';
 const AUTHOR_URL = 'https://www.instagram.com/faidersaltamar';
 
 const relativeTime = new Intl.RelativeTimeFormat('es', { numeric: 'auto' });
@@ -141,9 +141,9 @@ export function About({ about, snapshot }: { about: AboutInfo; snapshot: Setting
           Creado por Faider Altamar · @faidersaltamar en Instagram
         </button>
         <button type="button" className={styles.linkButton} onClick={() => void api.settings.openUrl(REPO_URL)}>
-          Código de Mandy en GitHub
+          Descargas y novedades
         </button>
-        <button type="button" className={styles.linkButton} onClick={() => void api.settings.openUrl(`${REPO_URL}/blob/main/LICENSES/THIRD-PARTY-NOTICES.md`)}>
+        <button type="button" className={styles.linkButton} onClick={() => void api.settings.openUrl(`${REPO_URL}/blob/main/licencias/THIRD-PARTY-NOTICES.md`)}>
           Avisos de terceros
         </button>
         <button type="button" className={styles.linkButton} onClick={() => void api.settings.openUrl(`${REPO_URL}/issues/new`)}>

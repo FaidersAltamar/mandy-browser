@@ -55,7 +55,7 @@ test.beforeAll(async () => {
   const server = createServer((req, res) => {
     if (req.url?.startsWith('/releases')) {
       res.writeHead(200, { 'content-type': 'application/json' });
-      res.end(JSON.stringify([{ tag_name: TAG, name: 'Chord 99.0.0', draft: false, html_url: `https://github.com/FaidersAltamar/mandy-browser/releases/tag/${TAG}` }]));
+      res.end(JSON.stringify([{ tag_name: TAG, name: 'Chord 99.0.0', draft: false, html_url: `https://github.com/FaidersAltamar/mandy-descargas/releases/tag/${TAG}` }]));
       return;
     }
     const file = files[req.url ?? ''];

@@ -41,7 +41,7 @@ export function acceleratorFor(id: ActionId, p: Platform = platform): string | u
   return acceleratorsFor(id, p)[0];
 }
 
-const ISSUES_URL = 'https://github.com/FaidersAltamar/mandy-browser/issues/new';
+const ISSUES_URL = 'https://github.com/FaidersAltamar/mandy-descargas/issues/new';
 
 /** Page-first actions Chord can't do yet: they get no key here, so the page keeps it. */
 export const NOT_BUILT: ReadonlySet<ActionId> = new Set(['nav.stop', 'page.save', 'app.downloads']);

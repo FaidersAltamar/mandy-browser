@@ -1,5 +1,5 @@
 // Signs a release's update manifests (ARCHITECTURE.md §14.4). For each
-// manifest Chord installs from (latest-win-<arch>.yml, latest-linux*.yml) in
+// manifest Chord installs from (latest-win-<arch>.yml, latest-mac-<arch>.yml, latest-linux*.yml) in
 // the folder, writes <manifest>.sig: the base64 Ed25519 signature of the file's
 // exact bytes. The release workflow runs it with the private key from the
 // CHORD_UPDATE_SIGNING_KEY secret.
@@ -28,7 +28,7 @@ if (privateKey.asymmetricKeyType !== 'ed25519') {
 const publicKey = createPublicKey(privateKey);
 const fingerprint = createHash('sha256').update(publicKey.export({ type: 'spki', format: 'der' })).digest('hex').slice(0, 16);
 
-const manifests = readdirSync(folder).filter((name) => /^latest-(win-(x64|arm64)|linux(-arm64)?)\.yml$/.test(name));
+const manifests = readdirSync(folder).filter((name) => /^latest-((win|mac)-(x64|arm64)|linux(-arm64)?)\.yml$/.test(name));
 if (manifests.length === 0) {
   console.error(`No update manifests in ${folder}.`);
   process.exit(1);

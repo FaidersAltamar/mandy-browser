@@ -2,6 +2,16 @@
 
 Newest first. Entries are only ever added, never rewritten. Each release's GitHub page links here.
 
+## 0.19.7 · preview · 2026-12-28
+
+- **Actualizaciones:**
+  - En Mac, Mandy descarga sola la versión nueva y la instala al reiniciarla o al cerrarla, como ya hacía en Windows y en el AppImage de Linux.
+  - Las versiones salen ahora de `mandy-descargas`, un repositorio solo con los instaladores.
+- **Grupos de perfiles:**
+  - Se ven como carpetas, con sus perfiles dentro, y se ordenan arrastrándolos o con *Subir* y *Bajar*. Los que no tienen grupo van al final.
+  - Cada grupo tiene a mano *Nuevo perfil* y sus opciones, y *Todos* al seleccionar. La lista los abre o los cierra todos a la vez.
+- **Eliminar perfiles:** el botón rojo vuelve a mostrar su texto.
+
 ## 0.19.6 · preview · 2026-12-26
 
 - **Command bar:**

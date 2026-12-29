@@ -21,7 +21,7 @@ declare function atob(data: string): string;
 
 /** Every later Chord reads every earlier format (S15 §2, *Versions*). Within 1, changes are additions only. */
 export const DATA_FORMAT = 1;
-export const DATA_FORMAT_ABOUT = 'https://github.com/FaidersAltamar/mandy-browser/blob/main/docs/data-format.md';
+export const DATA_FORMAT_ABOUT = 'https://github.com/FaidersAltamar/mandy-descargas/blob/main/docs/data-format.md';
 
 /** What a file holds, in the order it holds it: setup, then Today tabs and icons, then history, then the assistant, then passwords (an encrypted file's only). */
 export type DataPart = 'setup' | 'today' | 'history' | 'assistant' | 'passwords';

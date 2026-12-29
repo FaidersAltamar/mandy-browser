@@ -142,9 +142,9 @@ Chord Player (ARCHITECTURE.md §9, `apps/player`) runs on castLabs ECS. Streamin
 
 ---
 
-## macOS in-app updates: not built yet
+## macOS in-app updates
 
-A signed Mac copy could replace itself, but Chord doesn't do that yet. It would need per-architecture manifests (`latest-mac-<arch>.yml`, uploaded with the `.zip`, since Squirrel.Mac never installs the `.dmg`) signed and trusted in `apps/desktop/scripts/sign-update-manifests.mjs` and `manifestFor('darwin', …)`; `installable()` true only for a Developer ID-signed copy in a writable location (`app.isInApplicationsFolder()`); and Squirrel.Mac accepting the update only with the same Team ID and bundle ID ✅. Ad-hoc copies can't make the jump, so their first signed release is a one-time manual install. The code lives in `apps/desktop/src/main/update-installer.ts` and `update-signing.ts`.
+A signed Mac copy replaces itself (`update-installer.ts`), notarized or not: each architecture has its manifest (`latest-mac-<arch>.yml`) and its `.zip`, since Squirrel.Mac never installs the `.dmg`. Squirrel takes an update only with the same Team ID and bundle ID ✅. Ad-hoc copies can't make the jump: their first signed release is a manual install, once.
 
 ---
 

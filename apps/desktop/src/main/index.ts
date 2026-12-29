@@ -148,7 +148,7 @@ import { PlayerInstaller } from './player/installer';
 import { playerRoot } from './player/paths';
 import { UPDATE_PUBLIC_KEY } from './update-key';
 import { takeUpdateFailure } from './update-outcome';
-import { RELEASE_DOWNLOADS } from './update-signing';
+import { RELEASE_DOWNLOADS, RELEASES_API } from './update-signing';
 import { brokenTimers, isTimerCallbackError, startTimerDiagnostic, timerDiagnosticWanted } from './timer-diagnostic';
 
 // A bug in main must never put up Electron's "JavaScript error" box (a native dialog that
@@ -461,7 +461,7 @@ let playerFetchSession: Session | null = null;
 const playerInstaller = new PlayerInstaller({
   root: playerRootDir,
   target: playerUsable() ? targetFor(process.platform, process.arch) : null,
-  feed: app.isPackaged ? 'https://api.github.com/repos/FaidersAltamar/mandy-browser/releases?per_page=30' : (devEnv('CHORD_PLAYER_FEED') ?? null),
+  feed: app.isPackaged ? `${RELEASES_API}?per_page=30` : (devEnv('CHORD_PLAYER_FEED') ?? null),
   downloads: app.isPackaged ? RELEASE_DOWNLOADS : (devEnv('CHORD_PLAYER_DOWNLOADS') ?? null),
   publicKey: app.isPackaged ? UPDATE_PUBLIC_KEY : (devEnv('CHORD_PLAYER_PUBLIC_KEY') ?? ''),
   // Its own in-memory session: no cookies sent, nothing kept. Through the proxy for every chord, once it's in place.
@@ -1329,7 +1329,8 @@ if (!app.requestSingleInstanceLock()) {
         close: () => data.close(),
       };
     },
-    quit: () => app.quit(),
+    // Squirrel closes the windows before Electron says it's quitting: only once all is saved.
+    quit: () => void (updates.installAtQuit() || app.quit()),
     // (An update that waits is installed as Chord ends with 0.)
     exit: () => app.exit(0),
     kill: () => void process.kill(process.pid, 'SIGKILL'),

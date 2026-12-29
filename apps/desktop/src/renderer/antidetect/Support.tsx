@@ -6,7 +6,7 @@ import styles from './antidetect.module.css';
 import pages from './pages.module.css';
 import type { ProfilePage } from './views';
 
-const ISSUES_URL = 'https://github.com/FaidersAltamar/mandy-browser/issues/new';
+const ISSUES_URL = 'https://github.com/FaidersAltamar/mandy-descargas/issues/new';
 
 const HELP: readonly { asked: string; answer: string; page: ProfilePage | 'proxies' | 'general'; button: string }[] = [
   {

@@ -9,8 +9,7 @@
  * their users should still hear about the next one.
  */
 
-/** Where release pages live; anything else in a reply is ignored, since the toast opens it. */
-const RELEASES_PAGE = 'https://github.com/FaidersAltamar/mandy-browser/releases/';
+import { RELEASES_PAGE } from './update-signing';
 
 export interface Release {
   version: string;
@@ -63,7 +62,7 @@ export function newerRelease(reply: unknown, current: string): Release | null {
     if (!item || typeof item !== 'object' || item['draft'] === true) continue;
     const tag = item['tag_name'];
     const url = item['html_url'];
-    if (typeof tag !== 'string' || typeof url !== 'string' || !url.startsWith(RELEASES_PAGE)) continue;
+    if (typeof tag !== 'string' || typeof url !== 'string' || /* the toast opens it */ !url.startsWith(RELEASES_PAGE)) continue;
     const version = parseVersion(tag);
     if (!version || (version.pre.length > 0 && !runningPreRelease)) continue;
     const plain = tag.trim().replace(/^v/, '');

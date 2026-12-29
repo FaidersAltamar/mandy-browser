@@ -1,5 +1,5 @@
 // Abre una copia instalada de Mandy, espera a que cargue su ventana, le hace una captura y la cierra
-// (.github/workflows/instaladores.yml). Sin dependencias: habla con Mandy por el puerto de depuración de Chromium.
+// (instaladores.yml, en mandy-descargas). Sin dependencias: habla con Mandy por el puerto de depuración de Chromium.
 //
 //   node scripts/ci/smoke-instalador.mjs <ejecutable> <captura.png> [argumentos de Mandy…]
 import { spawn } from 'node:child_process';

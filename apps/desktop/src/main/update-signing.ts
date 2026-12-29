@@ -11,18 +11,27 @@
  */
 import { createPublicKey, verify } from 'node:crypto';
 
+/** The public repository Mandy is released from: its installers alone, as the source's own may be private (ARCHITECTURE.md §14.4). */
+const RELEASES_REPO = 'FaidersAltamar/mandy-descargas';
+
+/** Its releases, as GitHub's API lists them. */
+export const RELEASES_API = `https://api.github.com/repos/${RELEASES_REPO}/releases`;
+
+/** Where release pages live. */
+export const RELEASES_PAGE = `https://github.com/${RELEASES_REPO}/releases/`;
+
 /** Where a release's files are downloaded from. */
-export const RELEASE_DOWNLOADS = 'https://github.com/FaidersAltamar/mandy-browser/releases/download/';
+export const RELEASE_DOWNLOADS = `${RELEASES_PAGE}download/`;
 
 /**
  * The manifest for this build, or null where Chord can't install updates
- * itself: macOS (no Mac updater yet, docs/releasing/signing.md) and anything else.
- * Linux names are electron-builder's own; Windows builds of each architecture
- * are made on their own runners, so the release workflow renames their
- * `latest.yml` to keep them apart.
+ * itself. Linux names are electron-builder's own; Windows and Mac builds of each
+ * architecture are made on their own runners, so the release workflow renames
+ * their `latest.yml` and `latest-mac.yml` to keep them apart.
  */
 export function manifestFor(platform: NodeJS.Platform, arch: string): string | null {
   if (platform === 'win32' && (arch === 'x64' || arch === 'arm64')) return `latest-win-${arch}.yml`;
+  if (platform === 'darwin' && (arch === 'x64' || arch === 'arm64')) return `latest-mac-${arch}.yml`;
   if (platform === 'linux' && arch === 'x64') return 'latest-linux.yml';
   if (platform === 'linux' && arch === 'arm64') return 'latest-linux-arm64.yml';
   return null;

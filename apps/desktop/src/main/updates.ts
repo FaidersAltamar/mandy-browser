@@ -1,8 +1,8 @@
 /**
  * The update check (ARCHITECTURE.md §14.4). An installed Chord asks GitHub
  * Releases shortly after launch and then once a day whether a newer version
- * is out. Where it can install updates itself (update-installer.ts: Windows'
- * installer and the AppImage, with a signed manifest), it downloads the new
+ * is out. Where it can install updates itself (update-installer.ts: a signed Mac
+ * copy, Windows' installer and the AppImage, with a signed manifest), it downloads the new
  * version in the background and offers "Restart to update". Elsewhere it
  * says the version is out, with a link to the release.
  *
@@ -16,17 +16,19 @@ import { app, session, type Session } from 'electron';
 import { inFlatpak } from './identity';
 import { proxies } from './proxy';
 import { newerRelease, type Release } from './releases';
+import { RELEASES_API } from './update-signing';
 
 /** What updates.ts needs from update-installer.ts (an interface, so tests can stand in for it). */
 interface Installer {
   readonly supported: boolean;
   prepare(release: Release, onProgress: (percent: number) => void): Promise<void>;
   restart(): void;
+  installAtQuit(): boolean;
   startAgain(): { execPath?: string } | null;
 }
 
-/** Mandy's own releases (.github/workflows/instaladores.yml publishes them). */
-const FEED = 'https://api.github.com/repos/FaidersAltamar/mandy-browser/releases?per_page=20';
+/** Mandy's own releases (mandy-descargas' instaladores.yml publishes them). */
+const FEED = `${RELEASES_API}?per_page=20`;
 const HOUR_MS = 3_600_000;
 const DAY_MS = 24 * HOUR_MS;
 /** Let launch settle before the first check. */
@@ -81,6 +83,11 @@ export class UpdateChecker {
   /** Settings → About and the toast's "Restart to update". */
   restart(): void {
     if (this.last.state === 'ready') this.options.installer?.restart();
+  }
+
+  /** Everything is saved, and *Restart to update* was asked: true if the installer ends Chord from here (macOS). */
+  installAtQuit(): boolean {
+    return this.options.installer?.installAtQuit() ?? false;
   }
 
   /** Chord was started again as it quits (#826): which file to start, if it isn't this one. Null when an update's installer does it. */
