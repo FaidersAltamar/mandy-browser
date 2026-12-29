@@ -19,6 +19,7 @@
     "preview": "node scripts/electron-vite.mjs preview",
     "typecheck": "tsc -b tsconfig.json",
     "icons": "node scripts/build-icons.mjs",
+    "dmg-background": "node scripts/build-dmg-background.mjs",
     "test:e2e": "playwright test",
     "test:e2e:linux": "node ../../scripts/e2e-linux/run.mjs",
     "test:perf": "playwright test perf",

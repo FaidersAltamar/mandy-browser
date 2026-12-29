@@ -17,6 +17,7 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Configuration, MacConfiguration, WindowsConfiguration } from 'electron-builder';
+import { DMG } from './dmg-layout.ts';
 
 type Env = Readonly<Record<string, string | undefined>>;
 export type Signing = 'none' | 'developer-id' | 'artifact-signing' | 'certificate';
@@ -238,6 +239,18 @@ const config: Configuration = {
       NSLocationUsageDescription: 'Los sitios que permitas pueden ver aproximadamente dónde estás, para mapas y resultados locales.',
       NSLocationWhenInUseUsageDescription: 'Los sitios que permitas pueden ver aproximadamente dónde estás, para mapas y resultados locales.',
     },
+  },
+
+  // The window the .dmg opens (dmg-layout.ts; `pnpm dmg-background` draws it). Not notarized, it says how to open Mandy.
+  dmg: {
+    title: '${productName} ${version}',
+    background: `build/dmg/background${macSigning(process.env).notarize ? '' : '-open-anyway'}.png`,
+    iconSize: DMG.iconSize,
+    iconTextSize: 13,
+    contents: [
+      { ...DMG.app, type: 'file' },
+      { ...DMG.applications, type: 'link', path: '/Applications', name: 'Aplicaciones' },
+    ],
   },
 
   linux: {
