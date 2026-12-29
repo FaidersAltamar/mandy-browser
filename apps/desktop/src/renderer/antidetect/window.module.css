@@ -406,30 +406,80 @@
   scrollbar-width: thin;
 }
 
-.group {
-  display: flex;
-  gap: var(--space-1);
-  align-items: center;
-  box-sizing: border-box;
-  inline-size: 100%;
-  margin: var(--space-2) 0 var(--space-1);
-  padding: 0 var(--space-2);
-  border: 0;
-  border-radius: var(--radius-xs);
-  background: transparent;
-  color: var(--color-fg-subtle);
-  font: var(--text-small);
-  text-align: start;
+.section {
+  margin-block-end: var(--space-2);
 }
 
-button.group[data-over] {
+.group {
+  position: relative;
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  min-block-size: var(--size-row);
+  padding-inline: var(--space-2);
+  border-radius: var(--radius-sm);
+  color: var(--color-fg-muted);
+  font: var(--text-label);
+}
+
+/* Pinned: a heading, with no arrow to open. */
+div.group:not(:has(> .groupOpen)) {
+  gap: var(--space-2);
+}
+
+.group:has(> .groupOpen) {
+  padding-inline: 0 var(--space-1);
+}
+
+.group:has(> .groupOpen):hover,
+.group[data-current] {
+  background: var(--color-item-hover);
+  color: var(--color-fg);
+}
+
+.group[data-over="into"] {
+  background: var(--color-item-hover);
   box-shadow: inset 0 0 0 var(--size-focus-ring) var(--color-accent);
   color: var(--color-fg);
 }
 
-button.group:hover {
-  background: var(--color-item-hover);
-  color: var(--color-fg);
+.group[data-over="before"]::after,
+.group[data-over="after"]::after {
+  position: absolute;
+  inset-block-start: calc(var(--space-1) * -1);
+  inset-inline: var(--space-2);
+  block-size: var(--size-focus-ring);
+  background: var(--color-accent);
+  content: "";
+}
+
+.group[data-over="after"]::after {
+  inset-block: auto calc(var(--space-1) * -1);
+}
+
+.groupOpen {
+  display: flex;
+  flex: 1;
+  gap: var(--space-2);
+  align-items: center;
+  align-self: stretch;
+  min-inline-size: 0;
+  padding: 0 var(--space-1) 0 var(--space-2);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+}
+
+.groupArrow {
+  color: var(--color-fg-subtle);
+  transition: rotate var(--duration-fade-base) var(--ease-standard);
+}
+
+.groupOpen[aria-expanded="true"] > .groupArrow {
+  rotate: 90deg;
 }
 
 .groupName {
@@ -437,6 +487,37 @@ button.group:hover {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.groupCount {
+  flex: none;
+  color: var(--color-fg-subtle);
+  font: var(--text-small);
+  font-variant-numeric: tabular-nums;
+}
+
+/* One of those it keeps closed is started. */
+.groupStarted {
+  flex: none;
+  inline-size: var(--space-2);
+  block-size: var(--space-2);
+  border-radius: var(--radius-full);
+  background: var(--color-started);
+}
+
+/* What's in it, along a line from its arrow. */
+.groupBody {
+  margin-block-start: var(--space-1);
+  margin-inline-start: var(--space-3);
+  padding-inline-start: var(--space-2);
+  border-inline-start: var(--size-hairline) solid var(--color-divider);
+}
+
+.groupEmpty {
+  margin: 0;
+  padding: var(--space-2);
+  color: var(--color-fg-subtle);
+  font: var(--text-small);
 }
 
 .late {
@@ -547,7 +628,8 @@ button.group:hover {
 }
 
 /* These show with the pointer or the keyboard on its card. */
-.card:not(:hover) .cardTool[data-quiet]:not(:focus-visible) {
+.card:not(:hover) .cardTool[data-quiet]:not(:focus-visible),
+.group:not(:hover) .cardTool[data-quiet]:not(:focus-visible) {
   inline-size: 0;
   opacity: 0;
 }

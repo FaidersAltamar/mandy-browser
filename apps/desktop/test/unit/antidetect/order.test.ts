@@ -16,13 +16,20 @@ describe('the profiles’ list', () => {
     expect(names('za')).toEqual(['Tienda 10', 'Tienda 2', 'Álvaro']);
   });
 
-  it('puts those with no group first, and finds by name, group or note, accents aside', () => {
+  it('puts those with no group last, and finds by name, group or note, accents aside', () => {
     const list = (search: string) => listProfiles(profiles, settings, { order: 'mine', search }).map((g) => [g.group, g.profiles.map((p) => p.id)]);
-    expect(list('')).toEqual([['', ['b', 'c']], ['Ventas', ['a']]]);
+    expect(list('')).toEqual([['Ventas', ['a']], ['', ['b', 'c']]]);
     expect(list('alvaro')).toEqual([['', ['c']]]);
     expect(list('ventas')).toEqual([['Ventas', ['a']]]);
     expect(list('mexico')).toEqual([['Ventas', ['a']]]);
     expect(list('nadie')).toEqual([]);
+  });
+
+  it('keeps the groups in the order you gave them, and by name when sorted', () => {
+    const grouped = { identity: { ...settings.identity, options: { ...DEFAULT_ANTIDETECT_OPTIONS, groups: ['Ventas', 'Anuncios'] }, chords: { ...settings.identity.chords, b: cleanIdentity({ about: { group: 'Anuncios' } }), c: cleanIdentity({ about: { group: 'Bodega' } }) } } };
+    const groups = (order: 'mine' | 'az') => listProfiles(profiles, grouped, { order, search: '' }).map((g) => g.group);
+    expect(groups('mine')).toEqual(['Ventas', 'Anuncios', 'Bodega']);
+    expect(groups('az')).toEqual(['Anuncios', 'Bodega', 'Ventas']);
   });
 
   it('puts the pinned ones first, out of their group', () => {

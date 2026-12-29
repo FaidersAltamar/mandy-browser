@@ -2522,7 +2522,10 @@ function run(draft: Draft<State>, cmd: Command, ctx: Context, effects: Effect[])
       const to = cmd.to?.trim().slice(0, MAX_GROUP).trim() ?? null;
       if (to === '') return;
       const groups = cmd.from === null ? [...antidetectOptions(draft.settings).groups, ...(to ? [to] : [])] : renameGroup(draft, cmd.from, to, ctx.now);
-      draft.settings.identity.options = cleanOptions({ ...antidetectOptions(draft.settings), groups });
+      const options = antidetectOptions(draft.settings);
+      // Closed or open, it stays so by its new name.
+      const folded = options.folded.flatMap((g) => (g !== cmd.from ? [g] : to ? [to] : []));
+      draft.settings.identity.options = cleanOptions({ ...options, groups, folded });
       return;
     }
 

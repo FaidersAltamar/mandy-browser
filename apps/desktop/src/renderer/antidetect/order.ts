@@ -29,11 +29,14 @@ export interface Listed<T> {
 type Profile = Pick<Chord, 'id' | 'name' | 'profileId' | 'createdAt'>;
 const plain = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 
-/** The pinned ones, then by group, those with none first; `search` looks in names, groups, notes, tags and states. */
+/** What those in no group are folded by, among the groups. */
+export const LOOSE = 'groups:';
+
+/** The pinned ones, then by group, those with none last; the groups go in the order you gave them, or by name when the profiles are sorted. `search` looks in names, groups, notes, tags and states. */
 export function listProfiles<T extends Profile>(profiles: readonly T[], settings: { identity: IdentitySettings }, { order, search, view = 'groups', empty = [] }: { order: Order; search: string; view?: ProfileView; empty?: readonly string[] }): Listed<T>[] {
   const wanted = plain(search.trim());
   const about = (p: T) => identityOf(settings, p).about ?? {};
-  const { states } = antidetectOptions(settings);
+  const { states, groups: arranged } = antidetectOptions(settings);
   const tag = (p: T) => tagName(about(p).tag ?? '');
   const state = (p: T) => states.findIndex((s) => s.id === about(p).state);
   const last = (n: number) => (n < 0 ? states.length : n);
@@ -62,10 +65,12 @@ export function listProfiles<T extends Profile>(profiles: readonly T[], settings
     const group = about(p).group ?? '';
     groups.set(group, [...(groups.get(group) ?? []), p]);
   }
+  // One that came with a profile, not made here, goes after yours.
+  const place = (group: string) => (arranged.includes(group) ? arranged.indexOf(group) : arranged.length);
   const rest = [...groups]
     .filter(([group, list]) => list.length > 0 || empty.includes(group))
-    .sort(([a], [b]) => (a && b ? a.localeCompare(b, 'es', { numeric: true }) : a ? 1 : -1))
-    .map(([group, list]) => ({ key: group, group, pinned: false, profiles: list }));
+    .sort(([a], [b]) => (a && b ? (order === 'mine' ? place(a) - place(b) : 0) || a.localeCompare(b, 'es', { numeric: true }) : a ? -1 : 1))
+    .map(([group, list]) => ({ key: group || LOOSE, group, pinned: false, profiles: list }));
   return pinned.length > 0 ? [{ key: '', group: '', pinned: true, profiles: pinned }, ...rest] : rest;
 }
 

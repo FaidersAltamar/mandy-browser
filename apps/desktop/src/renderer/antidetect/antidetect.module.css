@@ -135,7 +135,7 @@
 
 .dangerPrimary {
   background: var(--color-danger);
-  color: var(--color-base);
+  color: var(--color-danger-fg);
 }
 
 .button:disabled,

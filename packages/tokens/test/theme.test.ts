@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   DANGER,
+  ON_DANGER,
   WARNING,
   PRESETS,
   contrast,
@@ -73,6 +74,14 @@ describe('createChordTheme', () => {
     );
     expect(theme.appearance).toBe('dark');
     expect(theme.vars['--color-base']).not.toBe('transparent');
+  });
+
+  it('keeps text on the red at ≥ 4.5:1, over a window’s glass too', () => {
+    for (const context of contexts) {
+      const { appearance, vars } = createChordTheme({ stops: presetStops('fog'), grain: 0, appearance: 'auto' }, context);
+      expect(contrast(oklchToRgb(ON_DANGER[appearance]), oklchToRgb(DANGER[appearance]))).toBeGreaterThanOrEqual(4.5);
+      expect(vars['--color-danger-fg']).toMatch(/^oklch\(/);
+    }
   });
 
   it('scales grain by appearance', () => {

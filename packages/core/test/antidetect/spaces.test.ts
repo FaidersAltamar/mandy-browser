@@ -208,6 +208,16 @@ describe('what an antidetect space keeps for itself', () => {
     expect(t.box.state.chords['s-two']).toBeUndefined();
   });
 
+  it('a closed group stays closed by its new name, and nothing of it is kept once it’s gone', () => {
+    const t = setup();
+    t.create('A', true);
+    t.run({ t: 'antidetect.options', options: { groups: ['Ventas', 'Anuncios'], folded: ['Ventas'] } });
+    t.run({ t: 'antidetect.group', from: 'Ventas', to: 'Tiendas' });
+    expect(antidetectOptions(t.box.state.settings)).toMatchObject({ groups: ['Tiendas', 'Anuncios'], folded: ['Tiendas'] });
+    t.run({ t: 'antidetect.group', from: 'Tiendas', to: null });
+    expect(antidetectOptions(t.box.state.settings)).toMatchObject({ groups: ['Anuncios'], folded: [] });
+  });
+
   it('one is moved before another, and joins its group', () => {
     const t = setup();
     const [a, b, c] = ['A', 'B', 'C'].map((name) => t.create(name, true));

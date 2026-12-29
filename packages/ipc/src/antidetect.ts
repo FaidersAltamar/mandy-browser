@@ -220,6 +220,7 @@ export const antidetectCommands = [
       folders: Folders.optional(),
       looks: Looks.optional(),
       folded: z.array(z.string().max(100)).max(500).optional(),
+      groups: z.array(z.string().max(100)).max(MAX_GROUPS).optional(),
     }),
   }),
   z.object({ t: z.literal('antidetect.about'), chordIds: z.array(z.string().min(1).max(64)).max(2000), about: z.strictObject({ group: label(MAX_GROUP), tag: label(MAX_LABEL), state: label(64), due: label(10), remark: label(MAX_REMARK), pinned: z.boolean().nullable().optional() }) }),

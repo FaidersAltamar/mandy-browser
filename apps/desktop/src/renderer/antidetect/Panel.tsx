@@ -19,17 +19,23 @@ import {
   type ProfileView,
   type State,
 } from '@chord/core';
-import { ChevronDown, ChevronRight, Ellipsis, EllipsisVertical, FolderInput, Lock, LockOpen, Menu, RotateCcw, Search, Tag, Trash2, X } from 'lucide-react';
-import { useEffect, useRef, useState, type DragEvent, type MouseEvent, type ReactNode } from 'react';
+import { ChevronRight, Ellipsis, EllipsisVertical, Folder, FolderInput, FolderOpen, Inbox, Lock, LockOpen, Menu, Pin, Plus, RotateCcw, Search, Tag, Trash2, X } from 'lucide-react';
+import { useEffect, useRef, useState, type DragEvent, type ReactNode } from 'react';
 import { api } from '../shell/api';
 import { platformName } from './logos';
 import { Avatar, StateDot, TagMark } from './look';
-import { dueAmong, listProfiles, ORDERS, VIEWS, type Order } from './order';
+import { dueAmong, listProfiles, LOOSE, ORDERS, VIEWS, type Order } from './order';
 import { startProfile, under } from './ShellParts';
 import styles from './window.module.css';
 
 const ICON = { size: 15, strokeWidth: 1.75, 'aria-hidden': true } as const;
 const DRAG = 'application/x-mandy-profile';
+const GROUP_DRAG = 'application/x-mandy-group';
+/** The upper half of what's under the pointer, or the lower. */
+const sideOf = (e: DragEvent) => {
+  const r = e.currentTarget.getBoundingClientRect();
+  return e.clientY > r.top + r.height / 2 ? 'after' : 'before';
+};
 
 export function ProfilePanel({
   state,
@@ -53,8 +59,8 @@ export function ProfilePanel({
   const [search, setSearch] = useState('');
   const [startedOnly, setStartedOnly] = useState(false);
   const [dueWanted, setDueOnly] = useState(false);
-  /** The group a profile is dragged over. */
-  const [overGroup, setOverGroup] = useState<string | null>(null);
+  /** The group something is dragged over: a profile goes into it, another group beside it. */
+  const [overGroup, setOverGroup] = useState<{ key: string; at: 'into' | 'before' | 'after' } | null>(null);
   const now = useNow();
   const [picks, setPicked] = useState<ReadonlySet<string>>(new Set());
   /** Null: not selecting. */
@@ -85,8 +91,21 @@ export function ProfilePanel({
   const chosen = visible.filter((c) => picked?.has(c.id)).map((c) => c.id);
   // Dragged only where the order shown is the one it changes.
   const movable = !options.locked && order === 'mine' && view === 'groups' && !filtered && !search.trim() && !picked;
-  const set = (change: { notes?: boolean; locked?: boolean; order?: Order; view?: ProfileView; folded?: string[] }) => void api.state.dispatch({ t: 'antidetect.options', options: change });
+  const named = groups.filter((g) => g.group && !g.pinned).map((g) => g.group);
+  /** With one there, those in none are under a name too. */
+  const titled = view !== 'groups' || named.length > 0;
+  const foldable = groups.filter((g) => !g.pinned && titled).map((g) => g.key);
+  const allFolded = foldable.length > 0 && foldable.every((key) => options.folded.includes(key));
+  const set = (change: { groups?: string[]; notes?: boolean; locked?: boolean; order?: Order; view?: ProfileView; folded?: string[] }) => void api.state.dispatch({ t: 'antidetect.options', options: change });
   const mark = (about: Pick<AboutChange, 'group' | 'tag' | 'state' | 'pinned'>, chordIds = chosen) => void api.state.dispatch({ t: 'antidetect.about', chordIds, about });
+
+  /** A group goes before another, or last (null). */
+  const placeGroup = (group: string, before: string | null) => {
+    if (group === before) return;
+    const others = named.filter((g) => g !== group);
+    const at = before === null ? -1 : others.indexOf(before);
+    set({ groups: others.toSpliced(at < 0 ? others.length : at, 0, group) });
+  };
 
   const select = (ids: Iterable<string>) => {
     setPicked(new Set(ids));
@@ -114,6 +133,9 @@ export function ProfilePanel({
           label: 'Organizar lista',
           submenu: [...(staged ? [...VIEWS.map((v) => ({ id: `view:${v.value}`, label: v.label, checked: v.value === view })), {}] : []), ...ORDERS.map((o) => ({ id: `order:${o.value}`, label: o.label, checked: o.value === order, enabled: view === 'groups' }))],
         },
+        { id: 'group', label: 'Nuevo grupo' },
+        { id: 'fold', label: allFolded ? 'Abrir todos los grupos' : 'Cerrar todos los grupos', enabled: foldable.length > 0 },
+        {},
         { id: 'started', label: 'Mostrar solo iniciados', checked: startedOnly },
         ...(staged ? [{ id: 'due', label: 'Plazo vencido u hoy', checked: dueOnly }] : []),
         { id: 'locked', label: 'Proteger organización', checked: options.locked },
@@ -139,6 +161,8 @@ export function ProfilePanel({
     const shown = VIEWS.find((v) => id === `view:${v.value}`);
     if (wanted) set({ order: wanted.value });
     else if (shown) set({ view: shown.value });
+    else if (id === 'group') void api.antidetect.show('groupname');
+    else if (id === 'fold') set({ folded: allFolded ? options.folded.filter((g) => !foldable.includes(g)) : [...new Set([...options.folded, ...foldable])] });
     else if (id === 'due') setDueOnly(!dueOnly);
     else if (id?.startsWith('state:')) mark({ state: id.slice(6) || null });
     else if (id === 'select') select([]);
@@ -171,12 +195,12 @@ export function ProfilePanel({
     else if (id?.startsWith('ask:')) ask(id.slice(4) as 'group');
   };
 
-  const groupMenu = async (e: MouseEvent, group: string) => {
-    e.preventDefault();
+  const groupMenu = async (group: string, where: { x: number; y: number; width: number; height: number }) => {
     // All of them, whatever the list is showing.
     const ids = all.filter((c) => identityOf(state.settings, c).about?.group === group).map((c) => c.id);
     const running = ids.filter((id) => started.has(id));
     const rename = (to: string | null) => void api.state.dispatch({ t: 'antidetect.group', from: group, to });
+    const at = named.indexOf(group);
     const id = await api.antidetect.menu(
       [
         { id: 'pause', label: 'Pausar todos', enabled: running.length > 0 },
@@ -185,6 +209,9 @@ export function ProfilePanel({
         { id: 'select', label: 'Seleccionar sus perfiles', enabled: ids.length > 0 },
         { id: 'group', label: 'Mover a otro grupo', enabled: ids.length > 0 },
         { id: 'edit', label: 'Editar grupo' },
+        {},
+        { id: 'up', label: 'Subir', enabled: movable && at > 0 },
+        { id: 'down', label: 'Bajar', enabled: movable && at < named.length - 1 },
         {},
         ids.length === 0
           ? { id: 'undo', label: 'Eliminar grupo' }
@@ -196,13 +223,15 @@ export function ProfilePanel({
               ],
             },
       ],
-      { x: e.clientX, y: e.clientY, width: 0, height: 0 },
+      where,
     );
     if (id === 'undo') rename(null);
     else if (id === 'erase') {
       await api.antidetect.trash(ids, true);
       rename(null);
     } else if (id === 'pause') void api.antidetect.pause(running);
+    else if (id === 'up') placeGroup(group, named[at - 1] ?? null);
+    else if (id === 'down') placeGroup(group, named[at + 2] ?? null);
     else if (id === 'new') void api.antidetect.quick(true, group);
     else if (id === 'edit') void api.antidetect.show('groupname', [group]);
     else if (id === 'group') ask('group', ids);
@@ -285,76 +314,134 @@ export function ProfilePanel({
           </button>
         )}
         {groups.map(({ key, group, pinned, profiles }) => {
+          const headed = pinned || titled;
           // What you look for is shown wherever it is.
-          const folded = !pinned && Boolean(group) && !search.trim() && options.folded.includes(key);
+          const folded = !pinned && titled && !search.trim() && options.folded.includes(key);
           const { late } = view === 'states' ? dueAmong(profiles, state.settings, now) : { late: 0 };
+          const name = pinned ? 'Fijados' : group || 'Sin grupo';
+          const own = view === 'groups' && !pinned && group !== '';
+          const into = view === 'groups' && !pinned;
+          const inIt = profiles.map((c) => c.id);
+          const chosenIn = inIt.filter((id) => picked?.has(id)).length;
+          const runningIn = profiles.filter((c) => started.has(c.id)).length;
+          const over = overGroup?.key === key ? overGroup.at : undefined;
+          const about = `${profiles.length === 0 ? 'Sin perfiles' : profiles.length === 1 ? '1 perfil' : `${profiles.length} perfiles`}\n${startedIn(profiles)}`;
+          const GroupIcon = pinned ? Pin : key === LOOSE ? Inbox : view === 'tags' ? Tag : folded ? Folder : FolderOpen;
+          const label = (
+            <>
+              {view === 'states' && !pinned ? <StateDot color={options.states.find((s) => s.name === group)?.color ?? null} /> : <GroupIcon {...ICON} />}
+              <span className={styles.groupName}>{name}</span>
+              {late > 0 && (
+                <span className={styles.late}>
+                  {late} {late === 1 ? 'vencido' : 'vencidos'}
+                </span>
+              )}
+              {folded && runningIn > 0 && <span className={styles.groupStarted} role="img" aria-label={startedIn(profiles)} />}
+              <span className={styles.groupCount}>{chosenIn > 0 ? `${chosenIn} de ${profiles.length}` : profiles.length}</span>
+            </>
+          );
           return (
-            <div key={`${pinned} ${key}`} role="group" aria-label={pinned ? 'Fijados' : group || 'Sin grupo'}>
-              {pinned && <p className={styles.group}>Fijados</p>}
-              {!pinned && group && (
-                <button
-                  type="button"
+            <div key={`${pinned} ${key}`} className={styles.section} role="group" aria-label={name}>
+              {pinned && <div className={styles.group}>{label}</div>}
+              {!pinned && headed && (
+                <div
                   className={styles.group}
-                  data-over={overGroup === key || undefined}
+                  data-over={over}
+                  // Closed, it says the profile you're in is one of its own.
+                  data-current={(folded && inIt.includes(chordId)) || undefined}
                   onDragOver={(e) => {
-                    if (!movable || !e.dataTransfer.types.includes(DRAG)) return;
+                    const { types } = e.dataTransfer;
+                    if (!movable || !(types.includes(GROUP_DRAG) ? own : into && types.includes(DRAG))) return;
                     e.preventDefault();
-                    setOverGroup(key);
+                    setOverGroup({ key, at: types.includes(GROUP_DRAG) ? sideOf(e) : 'into' });
                   }}
                   onDragLeave={() => setOverGroup(null)}
                   onDrop={(e) => {
                     setOverGroup(null);
-                    const moved = e.dataTransfer.getData(DRAG);
-                    if (moved) mark({ group }, [moved]);
+                    const profile = e.dataTransfer.getData(DRAG);
+                    const dragged = e.dataTransfer.getData(GROUP_DRAG);
+                    if (dragged) placeGroup(dragged, sideOf(e) === 'before' ? group : (named[named.indexOf(group) + 1] ?? null));
+                    else if (profile) mark({ group: group || null }, [profile]);
                   }}
-                  aria-expanded={!folded}
-                  title={`${profiles.length === 0 ? 'Sin perfiles' : profiles.length === 1 ? '1 perfil' : `${profiles.length} perfiles`}\n${startedIn(profiles)}`}
-                  onClick={() => set({ folded: folded ? options.folded.filter((g) => g !== key) : [...options.folded, key] })}
-                  onContextMenu={(e) => view === 'groups' && void groupMenu(e, group)}
+                  onContextMenu={(e) => {
+                    e.preventDefault();
+                    if (own) void groupMenu(group, { x: e.clientX, y: e.clientY, width: 0, height: 0 });
+                  }}
                 >
-                  {folded ? <ChevronRight size={12} aria-hidden /> : <ChevronDown size={12} aria-hidden />}
-                  <span className={styles.groupName}>{group}</span>
-                  {late > 0 && (
-                    <span className={styles.late}>
-                      {late} {late === 1 ? 'vencido' : 'vencidos'}
-                    </span>
+                  <button
+                    type="button"
+                    className={styles.groupOpen}
+                    aria-expanded={!folded}
+                    title={about}
+                    draggable={movable && own}
+                    onDragStart={(e) => e.dataTransfer.setData(GROUP_DRAG, group)}
+                    onClick={() => set({ folded: folded ? options.folded.filter((g) => g !== key) : [...options.folded, key] })}
+                  >
+                    <ChevronRight className={styles.groupArrow} size={12} aria-hidden />
+                    {label}
+                  </button>
+                  {picked && inIt.length > 0 && (
+                    <button
+                      type="button"
+                      className={styles.link}
+                      aria-label={`${chosenIn === inIt.length ? 'Quitar' : 'Seleccionar'} los de ${name}`}
+                      onClick={() => select(chosenIn === inIt.length ? [...picked].filter((id) => !inIt.includes(id)) : [...picked, ...inIt])}
+                    >
+                      {chosenIn === inIt.length ? 'Ninguno' : 'Todos'}
+                    </button>
                   )}
-                  <span>{profiles.length}</span>
-                </button>
+                  {own && !picked && (
+                    <>
+                      <button type="button" className={styles.cardTool} data-quiet aria-label={`Nuevo perfil en ${name}`} title="Nuevo perfil en este grupo" onClick={() => void api.antidetect.quick(true, group)}>
+                        <Plus {...ICON} />
+                      </button>
+                      <button type="button" className={styles.cardTool} data-quiet aria-label={`Opciones de ${name}`} aria-haspopup="menu" title="Opciones del grupo" onClick={(e) => void groupMenu(group, under(e.currentTarget))}>
+                        <EllipsisVertical {...ICON} />
+                      </button>
+                    </>
+                  )}
+                </div>
               )}
-              {!folded &&
-                profiles.map((c) => (
-                  <Card
-                    key={c.id}
-                    state={state}
-                    chord={c}
-                    current={c.id === chordId}
-                    started={started.has(c.id)}
-                    notes={options.notes}
-                    hover={options.card && !picked}
-                    states={options.states}
-                    now={now}
-                    movable={movable}
-                    all={all}
-                    picked={picked ? picked.has(c.id) : null}
-                    onOpen={(many) => (picked || many ? toggle(c.id) : startProfile(state, windowId, c.id))}
-                    onState={(button, now) => void stateMenu(button, c.id, now)}
-                  />
-                ))}
+              {!folded && (
+                <div className={headed && !pinned ? styles.groupBody : undefined}>
+                  {profiles.length === 0 && <p className={styles.groupEmpty}>{movable ? 'Vacío. Arrastra aquí un perfil.' : 'Vacío'}</p>}
+                  {profiles.map((c) => (
+                    <Card
+                      key={c.id}
+                      state={state}
+                      chord={c}
+                      current={c.id === chordId}
+                      started={started.has(c.id)}
+                      notes={options.notes}
+                      hover={options.card && !picked}
+                      states={options.states}
+                      now={now}
+                      movable={movable}
+                      all={all}
+                      picked={picked ? picked.has(c.id) : null}
+                      onOpen={(many) => (picked || many ? toggle(c.id) : startProfile(state, windowId, c.id))}
+                      onState={(button, now) => void stateMenu(button, c.id, now)}
+                    />
+                  ))}
+                </div>
+              )}
             </div>
           );
         })}
-        <p className={styles.total}>
-          {visible.length === all.length
-            ? `${all.length} ${all.length === 1 ? 'perfil' : 'perfiles'}`
-            : visible.length > 0
-              ? `${visible.length} de ${all.length} perfiles`
-              : filtered && !search.trim()
-                ? dueOnly
-                  ? 'Ningún plazo vencido o para hoy'
-                  : 'Ningún perfil iniciado'
-                : 'Ningún perfil coincide'}
-        </p>
+        {/* How many there are is said above: here, only what isn't being shown. */}
+        {(all.length === 0 || visible.length < all.length) && (
+          <p className={styles.total}>
+            {all.length === 0
+              ? 'Aún no hay perfiles'
+              : visible.length > 0
+                ? `${visible.length} de ${all.length} perfiles`
+                : filtered && !search.trim()
+                  ? dueOnly
+                    ? 'Ningún plazo vencido o para hoy'
+                    : 'Ningún perfil iniciado'
+                  : 'Ningún perfil coincide'}
+          </p>
+        )}
       </div>
       {toasts}
       {picked ? (
@@ -433,10 +520,6 @@ function Card({
   ]
     .filter(Boolean)
     .join('\n');
-  const side = (e: DragEvent) => {
-    const r = e.currentTarget.getBoundingClientRect();
-    return e.clientY > r.top + r.height / 2 ? 'after' : 'before';
-  };
   const drop = (moved: string, after: boolean) => {
     const others = all.filter((c) => c.id !== moved);
     const at = others.findIndex((c) => c.id === chord.id);
@@ -457,13 +540,13 @@ function Card({
       onDragOver={(e) => {
         if (!movable || !e.dataTransfer.types.includes(DRAG)) return;
         e.preventDefault();
-        setOver(side(e));
+        setOver(sideOf(e));
       }}
       onDragLeave={() => setOver(null)}
       onDrop={(e) => {
         setOver(null);
         const moved = e.dataTransfer.getData(DRAG);
-        if (moved && moved !== chord.id) drop(moved, side(e) === 'after');
+        if (moved && moved !== chord.id) drop(moved, sideOf(e) === 'after');
       }}
       onContextMenu={(e) => {
         e.preventDefault();

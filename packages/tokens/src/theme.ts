@@ -110,6 +110,12 @@ export const DANGER: Record<Appearance, Oklch> = {
   dark: { l: 0.74, c: 0.15, h: 25 },
 };
 
+/** Text on that red, as on a button that deletes: at ≥ 4.5:1. Never `--color-base`, which is transparent over a window's glass. */
+export const ON_DANGER: Record<Appearance, Oklch> = {
+  light: { l: 1, c: 0, h: 0 },
+  dark: { l: 0.2, c: 0.04, h: 25 },
+};
+
 /**
  * Something isn't working as you set it and you might act on it (DESIGN.md §4.5, used sparingly): Settings → Privacy's
  * *Not blocking in Work* (#284). A warm amber, apart from danger's red, at ≥ 4.5:1 on every plain surface (as danger
@@ -344,6 +350,7 @@ export function createChordTheme(input: ChordThemeInput, context: ThemeContext):
       '--color-accent-fg': accentFg,
       '--color-focus-ring': cssOklch(ring),
       '--color-danger': cssOklch(DANGER[appearance]),
+      '--color-danger-fg': cssOklch(ON_DANGER[appearance]),
       '--color-warning': cssOklch(WARNING[appearance]),
       '--color-started': cssOklch(STARTED[appearance]),
       '--color-agent': cssOklch(AGENT[appearance].fg),
