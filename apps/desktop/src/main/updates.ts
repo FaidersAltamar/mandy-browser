@@ -6,8 +6,8 @@
  * version in the background and offers "Restart to update". Elsewhere it
  * says the version is out, with a link to the release.
  *
- * Unauthenticated GitHub API calls are limited to 60 an hour per address, so
- * this asks rarely, backs off after a failure, and never retries in a loop.
+ * Unauthenticated GitHub API calls are limited to 60 an hour per address, which
+ * a VPN's or a proxy's many users share, so it's asked last (FEEDS), and this asks rarely, backs off after a failure, and never retries in a loop.
  * Failures are silent; Settings → About shows the last answer.
  */
 import { LITE } from '@chord/core';
@@ -16,7 +16,7 @@ import { app, session, type Session } from 'electron';
 import { inFlatpak } from './identity';
 import { proxies } from './proxy';
 import { newerRelease, type Release } from './releases';
-import { RELEASES_API } from './update-signing';
+import { RELEASES_API, RELEASES_PAGE } from './update-signing';
 
 /** What updates.ts needs from update-installer.ts (an interface, so tests can stand in for it). */
 interface Installer {
@@ -27,8 +27,11 @@ interface Installer {
   startAgain(): { execPath?: string } | null;
 }
 
-/** Mandy's own releases (mandy-descargas' instaladores.yml publishes them). */
-const FEED = `${RELEASES_API}?per_page=20`;
+/**
+ * Mandy's own releases (mandy-descargas' instaladores.yml publishes them). First the newest one's own `version.json`, in the
+ * API's shape: a plain download, with no limit per address. The API is for when it isn't there.
+ */
+const FEEDS = [`${RELEASES_PAGE}latest/download/version.json`, `${RELEASES_API}?per_page=20`];
 const HOUR_MS = 3_600_000;
 const DAY_MS = 24 * HOUR_MS;
 /** Let launch settle before the first check. */
@@ -49,8 +52,8 @@ export interface UpdateCheckerOptions {
 
 export class UpdateChecker {
   /** Development and E2E only: a local feed, checked a second after launch. A Flatpak doesn't check at all. */
-  private readonly feed = inFlatpak || LITE ? undefined : app.isPackaged ? FEED : process.env['CHORD_UPDATE_FEED'];
-  private last: UpdateStatus = this.feed ? { state: 'idle' } : { state: inFlatpak ? 'managed' : 'unavailable' };
+  private readonly feeds = inFlatpak || LITE ? [] : app.isPackaged ? FEEDS : [process.env['CHORD_UPDATE_FEED'] ?? ''].filter(Boolean);
+  private last: UpdateStatus = this.feeds.length > 0 ? { state: 'idle' } : { state: inFlatpak ? 'managed' : 'unavailable' };
   private timer: ReturnType<typeof setTimeout> | undefined;
   private failures = 0;
   private readonly announced = new Set<string>();
@@ -63,7 +66,7 @@ export class UpdateChecker {
   constructor(private readonly options: UpdateCheckerOptions) {}
 
   start(): void {
-    if (this.feed) this.schedule(app.isPackaged ? FIRST_CHECK_MS : 1000);
+    if (this.feeds.length > 0) this.schedule(app.isPackaged ? FIRST_CHECK_MS : 1000);
   }
 
   status(): UpdateStatus {
@@ -72,7 +75,7 @@ export class UpdateChecker {
 
   /** Settings → About → "Check now": works with automatic checks off, and doesn't toast (the answer is on screen). */
   async checkNow(): Promise<UpdateStatus> {
-    if (!this.feed) return this.last;
+    if (this.feeds.length === 0) return this.last;
     if (this.last.state === 'downloading' || this.last.state === 'ready') return this.last;
     if ('checkedAt' in this.last && Date.now() - this.last.checkedAt < MANUAL_REPEAT_MS) return this.last;
     const status = await this.check();
@@ -142,13 +145,7 @@ export class UpdateChecker {
   private async check(): Promise<UpdateStatus> {
     this.last = { state: 'checking' };
     try {
-      const response = await (await this.session()).fetch(this.feed!, {
-        credentials: 'omit',
-        signal: AbortSignal.timeout(TIMEOUT_MS),
-        headers: { accept: 'application/vnd.github+json', 'x-github-api-version': '2022-11-28' },
-      });
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      const release = newerRelease(await response.json(), app.getVersion());
+      const release = newerRelease(await this.ask(), app.getVersion());
       this.release = release;
       this.failures = 0;
       this.last = release
@@ -159,6 +156,26 @@ export class UpdateChecker {
       this.last = { state: 'failed', checkedAt: Date.now() };
     }
     return this.last;
+  }
+
+  /** The first feed that answers. */
+  private async ask(): Promise<unknown> {
+    const ses = await this.session();
+    let failure: unknown;
+    for (const feed of this.feeds) {
+      try {
+        const response = await ses.fetch(feed, {
+          credentials: 'omit',
+          signal: AbortSignal.timeout(TIMEOUT_MS),
+          headers: feed.startsWith(RELEASES_API) ? { accept: 'application/vnd.github+json', 'x-github-api-version': '2022-11-28' } : {},
+        });
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        return (await response.json()) as unknown;
+      } catch (error) {
+        failure = error;
+      }
+    }
+    throw failure;
   }
 
   /** In memory: the check keeps nothing between runs. Through the proxy for every chord, once it's in place. */

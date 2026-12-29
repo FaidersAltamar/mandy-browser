@@ -76,7 +76,13 @@ function installed() {
 const running = () => (process.platform === 'win32' ? run('tasklist', ['/FI', 'IMAGENAME eq Mandy.exe', '/NH']).includes('Mandy.exe') : run('pgrep', ['-f', process.platform === 'darwin' ? executable : `Mandy-${wanted}|/tmp/.mount_|appimage_extracted`]) !== '');
 
 console.log(`Antes: ${installed()}`);
-const ready = await until('la actualización, descargada y lista', 600, async () => (gone ? fail('Mandy se cerró sola') : evaluate(`chord.updates.ready().then((r) => r && r.name)`)));
+// Lo que contesta GitHub a esta máquina: su API limita las consultas por dirección, y aquí se comparten.
+const CASA = 'FaidersAltamar/mandy-descargas';
+for (const url of [`https://github.com/${CASA}/releases/latest/download/version.json`, `https://api.github.com/repos/${CASA}/releases?per_page=20`]) {
+  const reply = await fetch(url).catch((error) => ({ status: error.message, headers: new Headers() }));
+  console.log(`${reply.status} ${url} (quedan: ${reply.headers.get('x-ratelimit-remaining') ?? 'sin límite'})`);
+}
+const ready = await until('la actualización, descargada y lista', 300, async () => (gone ? fail('Mandy se cerró sola') : evaluate(`chord.updates.ready().then((r) => r && r.name)`)));
 console.log(`Lista: ${ready}`);
 void evaluate('chord.updates.restart()');
 await until('que la copia vieja se cierre', 60, () => gone);

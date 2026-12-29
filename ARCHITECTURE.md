@@ -972,7 +972,7 @@ To pull a bad release, Chord ships a higher version, because electron-updater ha
 
 **Notify and install.**
 
-- **Checking.** Installed builds only, with Settings → About → "Check for updates automatically" (on by default). The check runs 30 s after launch, then daily. It asks GitHub's release list, unauthenticated, through an in-memory session that never sends cookies. The newest SemVer release counts. Drafts never count, and pre-releases count only for someone already running one. Only release-page links are trusted.
+- **Checking.** Installed builds only, with Settings → About → "Check for updates automatically" (on by default). The check runs 30 s after launch, then daily. It asks the newest release's own `version.json`, which has no limit per address, then GitHub's release list, unauthenticated, through an in-memory session that never sends cookies. The newest SemVer release counts. Drafts never count, and pre-releases count only for someone already running one. Only release-page links are trusted.
 - **Failures** are silent, with backoff: 1 h, 2 h, 4 h, then daily.
 - **Notify only** is the fallback for an unsigned or wrongly signed manifest, a manifest with no file for this build, the `.deb` and `.rpm` (their package managers update them), unpacked folders, development builds, and builds made before the key existed. So is a Mac copy that's ad-hoc signed, or run from its disk image.
 - **Where releases live.** In `FaidersAltamar/mandy-descargas`, public, with the installers and the workflow that makes them; the source may be private. It reads the source with a read-only deploy key.
